@@ -818,5 +818,127 @@ db.profileRows[U.D] = { title22_package: null, title22_training_included: false,
     'binder email (f): package+binder cart -- plan and binder both stamped');
 }
 
+
+// ---------- Line-aware refunds (2026-11-27): binder + staff lines ----------
+// The suite's fetch stub has no Stripe invoice/subscription reads, so
+// this section installs an augmented stub for its own cases and
+// restores the original afterwards. The test env has no email config,
+// so email sends surface as SKIPPED notes in the response warning.
+const stripeData = { invoices: {}, subsById: {}, subsByCustomer: {} };
+const origFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  const method = init.method || 'GET';
+  if (url.startsWith('https://api.stripe.com/v1/invoices/')) {
+    const id = decodeURIComponent(url.split('/').pop());
+    const inv = stripeData.invoices[id];
+    return new Response(JSON.stringify(inv || {}), { status: inv ? 200 : 404 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions?customer=')) {
+    const cid = new URL(url).searchParams.get('customer');
+    return new Response(JSON.stringify({ data: stripeData.subsByCustomer[cid] || [] }), { status: 200 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/') && method === 'POST') {
+    const id = decodeURIComponent(url.split('/').pop());
+    return new Response(JSON.stringify(stripeData.subsById[id] || { id }), { status: 200 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/')) {
+    const id = decodeURIComponent(url.split('/').pop());
+    const sub = stripeData.subsById[id];
+    return new Response(JSON.stringify(sub || {}), { status: sub ? 200 : 404 });
+  }
+  return origFetch(url, init);
+};
+const BINDER30P = CHECKOUT_PRICES.binderStandalone;
+const BINDER20P = CHECKOUT_PRICES.binderWithPackage;
+const STAFF5P = CHECKOUT_PRICES.staffBundle;
+const refundCharge = (id, cusKey, amount, refunded, extra = {}) => ({
+  type: 'charge.refunded',
+  data: { object: { id, customer: CUS[cusKey], amount, amount_refunded: refunded, payment_intent: 'pi_' + id, ...extra } },
+});
+{
+  // (g) Binder-only full refund, invoice route: binder off, buyer
+  // email attempted under its own template name.
+  stripeData.invoices['inv_g'] = { id: 'inv_g', subscription: 'sub_g', customer: CUS.A, customer_email: EMAIL.A,
+    lines: { data: [{ price: { id: BINDER30P }, amount: 3000 }] } };
+  stripeData.subsById['sub_g'] = { id: 'sub_g', status: 'active',
+    items: { data: [{ id: 'si_g1', price: { id: BINDER30P, unit_amount: 3000 }, quantity: 1 }] } };
+  db.subs['sub_g'] = { user_id: U.A, stripe_subscription_id: 'sub_g' };
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_g', 'A', 3000, 3000, { invoice: 'inv_g' }));
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.A && p.body.title22_binder_addon === false),
+    'refund (g): binder-only full refund -- binder flag off');
+  ok(typeof body.warning === 'string' && body.warning.includes('refund_binder_removed'),
+    'refund (g): binder buyer email attempted (SKIPPED note names the template)');
+}
+{
+  // (h) Package + binder cart, full refund, FALLBACK route (the
+  // live dahlia shape: no invoice on the charge): the package tail
+  // runs AND the binder line unwinds beside it.
+  const cartSub = { id: 'sub_h', customer: CUS.A, created: 100, status: 'active', latest_invoice: 'inv_h',
+    items: { data: [
+      { id: 'si_h1', price: { id: PKG1, unit_amount: 2900 }, quantity: 1 },
+      { id: 'si_h2', price: { id: BINDER20P, unit_amount: 2000 }, quantity: 1 },
+    ] } };
+  stripeData.subsByCustomer[CUS.A] = [cartSub];
+  stripeData.subsById['sub_h'] = cartSub;
+  stripeData.invoices['inv_h'] = { id: 'inv_h', charge: 'ch_h', subscription: 'sub_h' };
+  db.subs['sub_h'] = { user_id: U.A, stripe_subscription_id: 'sub_h' };
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_h', 'A', 4900, 4900));
+  ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.A && p.body.title22_training_included === false && p.body.title22_package === null),
+    'refund (h): cart refund -- package tail ran (training off, package cleared)');
+  ok(patchesSince(before).some(p => p.userId === U.A && p.body.title22_binder_addon === false),
+    'refund (h): cart refund -- binder line unwound beside the package');
+}
+{
+  // (i) Binder + staff full refund, invoice route: both flags off.
+  stripeData.invoices['inv_i'] = { id: 'inv_i', subscription: 'sub_i', customer: CUS.A, customer_email: EMAIL.A,
+    lines: { data: [{ price: { id: BINDER30P }, amount: 3000 }, { price: { id: STAFF5P }, amount: 500 }] } };
+  stripeData.subsById['sub_i'] = { id: 'sub_i', status: 'active',
+    items: { data: [
+      { id: 'si_i1', price: { id: BINDER30P, unit_amount: 3000 }, quantity: 1 },
+      { id: 'si_i2', price: { id: STAFF5P, unit_amount: 500 }, quantity: 1 },
+    ] } };
+  db.subs['sub_i'] = { user_id: U.A, stripe_subscription_id: 'sub_i' };
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_i', 'A', 3500, 3500, { invoice: 'inv_i' }));
+  ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.A && p.body.title22_binder_addon === false)
+    && patchesSince(before).some(p => p.userId === U.A && p.body.title22_staff_addon === false),
+    'refund (i): binder+staff refund -- both flags off');
+}
+{
+  // (j) Partial refund equal to the binder line only: binder off,
+  // staff untouched.
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_j', 'A', 3500, 3000, { invoice: 'inv_i' }));
+  ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.A && p.body.title22_binder_addon === false)
+    && !patchesSince(before).some(p => 'title22_staff_addon' in p.body),
+    'refund (j): partial = binder line -- binder off, staff untouched');
+}
+{
+  // (k) Partial refund matching no line: nothing unwinds.
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_k', 'A', 3500, 1200, { invoice: 'inv_i' }));
+  ok(res.status === 200 && patchesSince(before).length === 0,
+    'refund (k): partial matching no line -- no action');
+}
+{
+  // (l) Binder-only full refund, FALLBACK route: the extras pick
+  // finds the binder subscription the involved-reading cannot see.
+  const bSub = { id: 'sub_l', customer: CUS.B, created: 50, status: 'active', latest_invoice: 'inv_l',
+    items: { data: [{ id: 'si_l1', price: { id: BINDER30P, unit_amount: 3000 }, quantity: 1 }] } };
+  stripeData.subsByCustomer[CUS.B] = [bSub];
+  stripeData.subsById['sub_l'] = bSub;
+  stripeData.invoices['inv_l'] = { id: 'inv_l', charge: 'ch_l', subscription: 'sub_l' };
+  db.subs['sub_l'] = { user_id: U.B, stripe_subscription_id: 'sub_l' };
+  const before = db.profilePatches.length;
+  const res = await send(refundCharge('ch_l', 'B', 3000, 3000));
+  ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.B && p.body.title22_binder_addon === false),
+    'refund (l): binder-only refund, fallback route -- binder flag off');
+}
+globalThis.fetch = origFetch;
+
 console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');
 process.exit(fails ? 1 : 0);

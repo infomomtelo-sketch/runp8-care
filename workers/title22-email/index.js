@@ -181,6 +181,38 @@ function emailTemplate(template, payload) {
       `,
     };
   }
+  if (template === 'refund_binder_removed') {
+    // The binder line's refund email (2026-11-27, Eli's rule A):
+    // a refunded binder line turns the binder OFF. What the buyer is
+    // owed, said plainly: the refund is complete, the binder is off,
+    // and the records already inside are NOT deleted -- they stay in
+    // the binder store, and if the binder is added again the records
+    // are right where they were left. Anything else on the
+    // subscription keeps running; this email speaks only for the
+    // binder. payload.refund_amount is the binder line's own amount
+    // (stripe-webhook reads it off the line), never the whole
+    // charge's; an unknown variant states no price.
+    const binderPrice = payload.binder === 'with-package'
+      ? '$20/month per home'
+      : payload.binder === 'standalone'
+        ? '$30/month per home'
+        : null;
+    const amount = payload.refund_amount != null && Number.isFinite(Number(payload.refund_amount))
+      ? `$${Number(payload.refund_amount).toFixed(2)}` : null;
+    return {
+      subject: 'Your Resident Binder refund is complete',
+      html: `
+        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">
+          <h2 style="margin:0 0 12px">Your refund is complete.</h2>
+          <p>Hi ${name}, the refund${amount ? ` of <strong>${amount}</strong>` : ''} for your <strong>Resident Binder</strong>${binderPrice ? ` (${binderPrice})` : ''} is complete. The binder is now off.</p>
+          <p>Everything already inside your binder stays kept in the binder store -- nothing is deleted. If you add the binder again later, your MAR, ADL and resident records are right where you left them.</p>
+          <p>Anything else on your Title22 subscription keeps running as normal, and your first home in Title22 stays free.</p>
+          <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
+          <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
+        </div>
+      `,
+    };
+  }
   if (template === 'payment_failed') {
     const info = planInfo(payload);
     const amount = payload.amount_due != null && Number.isFinite(Number(payload.amount_due))
@@ -443,6 +475,41 @@ function addonBlockedEmail(payload) {
 // failed, the Subscription row says so in as many words — this alert is
 // the by-hand fix list, not just a notification.
 function refundOwnerAlertEmail(payload) {
+  if (payload.kind === 'binder') {
+    // The binder line's refund (2026-11-27, Eli's rule A): the
+    // binder is off, and there is NO by-hand half -- the records
+    // stay in the corner untouched, nothing to unenroll, nothing
+    // to delete. This alert is the paper trail, not a task.
+    const binderLabel = payload.binder === 'with-package'
+      ? 'Resident Binder ($20/month per home)'
+      : payload.binder === 'standalone'
+        ? 'Resident Binder ($30/month per home)'
+        : 'Resident Binder';
+    const buyer = payload.buyer_email || '(buyer email not supplied)';
+    const subject = `Refund: ${buyer} -- binder off`;
+    const rows = [
+      ['Buyer account', buyer],
+      ['Refunded', binderLabel],
+      ['Binder', 'Off -- records stay in the binder store, nothing deleted'],
+      ['Subscription', 'Other lines keep running -- nothing swapped'],
+      ['Stripe subscription', payload.subscription_id || '--'],
+      ['Stripe charge', payload.charge_id || '--'],
+    ];
+    return {
+      subject,
+      html:
+        '<div style="font-family:-apple-system,Arial,sans-serif;line-height:1.55;color:#16312b">' +
+        `<h2 style="margin:0 0 4px;font-size:18px">${esc(subject)}</h2>` +
+        `<p style="margin:0 0 14px;color:#5b6b66;font-size:13px">${esc(new Date().toISOString())}</p>` +
+        '<table style="border-collapse:collapse;font-size:14px">' +
+        rows.map(([k, v]) =>
+          `<tr><td style="padding:4px 16px 4px 0;color:#5b6b66;vertical-align:top">${esc(k)}</td>` +
+          `<td style="padding:4px 0"><strong>${esc(v)}</strong></td></tr>`).join('') +
+        '</table>' +
+        `<p style="margin:14px 0 0;font-size:14px">No by-hand step: the binder flag is off and the buyer's email is sent. The home's records stay in the corner -- nothing to delete or export unless the home asks.</p>` +
+        '</div>',
+    };
+  }
   const isAddon = payload.kind === 'addon';
   const info = isAddon
     ? (ADDON_INFO[String(payload.addon || '').toLowerCase()] || { label: 'Staff Training Add-On', price: null })
@@ -900,8 +967,8 @@ async function notifyPayment(request, env) {
   catch { return json({ error: 'Body is not JSON' }, 400); }
 
   const template = body && body.template;
-  if (template !== 'subscription_confirmed' && template !== 'payment_failed' && template !== 'refund_training_removed' && template !== 'binder_confirmed') {
-    return json({ error: 'template must be subscription_confirmed, payment_failed, refund_training_removed or binder_confirmed' }, 400);
+  if (template !== 'subscription_confirmed' && template !== 'payment_failed' && template !== 'refund_training_removed' && template !== 'binder_confirmed' && template !== 'refund_binder_removed') {
+    return json({ error: 'template must be subscription_confirmed, payment_failed, refund_training_removed, binder_confirmed or refund_binder_removed' }, 400);
   }
   const dedupeKey = String((body && body.dedupe_key) || '');
   if (!dedupeKey || dedupeKey.length > 200) {
@@ -1112,8 +1179,8 @@ async function notifyRefundOwner(request, env) {
     return json({ error: 'dedupe_key is required (max 200 chars)' }, 400);
   }
   const kind = String((body && body.kind) || '').toLowerCase();
-  if (kind !== 'package' && kind !== 'addon') {
-    return json({ error: 'kind must be package or addon' }, 400);
+  if (kind !== 'package' && kind !== 'addon' && kind !== 'binder') {
+    return json({ error: 'kind must be package, addon or binder' }, 400);
   }
   const addon = String((body && body.addon) || '').toLowerCase();
   if (kind === 'addon' && !ADDON_INFO[addon]) {
@@ -1141,6 +1208,7 @@ async function notifyRefundOwner(request, env) {
         kind,
         package: kind === 'package' ? pkg : null,
         addon: kind === 'addon' ? addon : null,
+        binder: kind === 'binder' ? (body.binder || null) : null,
         swap_failed: !!body.swap_failed,
         swap_note: body.swap_note || null,
         subscription_id: body.subscription_id || null,

@@ -2331,9 +2331,90 @@ export default {
         case 'charge.refunded': {
           if (typeof obj.amount !== 'number' || obj.amount <= 0) break;
           if ((obj.amount_refunded || 0) < obj.amount) {
-            console.log('charge.refunded: partial refund on charge', obj.id,
-              '($' + ((obj.amount_refunded || 0) / 100).toFixed(2) + ' of $' + (obj.amount / 100).toFixed(2) +
-              ') — no action; full refunds only');
+            // PARTIAL refunds (2026-11-27, line-aware): a partial
+            // unwinds ONLY when it is exactly one component line's
+            // amount on the charge's invoice -- the shape of
+            // "refund the binder, keep the rest" from the
+            // dashboard. The package line is never partially
+            // unwound: Eli's package rule (training off + the $9
+            // swap) is a whole-purchase instrument. Anything else
+            // stays the log-only no-action it has always been.
+            const pInvoiceRef = typeof obj.invoice === 'string' ? obj.invoice
+              : (obj.invoice && obj.invoice.id) || null;
+            let pHandled = false;
+            if (pInvoiceRef) {
+              const pInvoice = (obj.invoice && typeof obj.invoice === 'object')
+                ? obj.invoice : await stripeInvoice(env, pInvoiceRef);
+              if (pInvoice) {
+                const pLines = (pInvoice.lines && pInvoice.lines.data) || [];
+                const matches = pLines.filter(l => l && l.amount === obj.amount_refunded);
+                if (matches.length === 1) {
+                  const pid = linePriceId(matches[0]);
+                  const pBinder = pid && AGREEMENT_ADDON_PRICES[pid];
+                  const pStaff = pid && STAFF_PRICES[pid];
+                  const pAddon = pid && ADDON_PRICES[pid];
+                  if (pBinder || pStaff || pAddon) {
+                    const pSubId = typeof pInvoice.subscription === 'string' ? pInvoice.subscription
+                      : (pInvoice.subscription && pInvoice.subscription.id) || null;
+                    const pEmail = pInvoice.customer_email || await stripeCustomerEmail(env, pInvoice.customer || obj.customer);
+                    const pUser = await resolveUserId(env, { subscriptionId: pSubId, email: pEmail });
+                    if (!pUser) {
+                      console.error('Unattributed partial refund', obj.id, 'email', pEmail || '(none)');
+                      return new Response('No matching user for refund -- will retry', { status: 409 });
+                    }
+                    if (pBinder) {
+                      await patchProfile(env, pUser, { title22_binder_addon: false });
+                      const bNote = await notifyCustomerEmail(env, {
+                        template: 'refund_binder_removed',
+                        dedupe_key: 'refund_binder_buyer:' + obj.id,
+                        user_id: pUser, email: pEmail,
+                        binder: pBinder,
+                        refund_amount: obj.amount_refunded / 100,
+                      });
+                      if (bNote && !warning) warning = bNote;
+                      const aNote = await notifyRefundOwnerAlert(env, {
+                        dedupe_key: 'refund_binder_owner_alert:' + obj.id,
+                        user_id: pUser, buyer_email: pEmail,
+                        kind: 'binder', binder: pBinder,
+                        package: null, addon: null,
+                        swap_failed: false, swap_note: null,
+                        subscription_id: pSubId, charge_id: obj.id,
+                      });
+                      if (aNote && !warning) warning = aNote;
+                    } else if (pStaff) {
+                      await patchProfile(env, pUser, { title22_staff_addon: false });
+                      console.log('charge.refunded: partial refund unwound the Tello Staff line on charge', obj.id);
+                    } else if (pAddon) {
+                      await patchProfile(env, pUser, { title22_training_included: false });
+                      const bNote = await notifyCustomerEmail(env, {
+                        template: 'refund_training_removed',
+                        dedupe_key: 'refund_buyer:' + obj.id,
+                        user_id: pUser, email: pEmail,
+                        plan: null, package: null, training_included: false,
+                        addon: pAddon, refund_kind: 'addon',
+                        records_renewal: false,
+                        refund_amount: obj.amount_refunded / 100,
+                      });
+                      if (bNote && !warning) warning = bNote;
+                      const aNote = await notifyRefundOwnerAlert(env, {
+                        dedupe_key: 'refund_owner_alert:' + obj.id,
+                        user_id: pUser, buyer_email: pEmail,
+                        kind: 'addon', package: null, addon: pAddon,
+                        swap_failed: false, swap_note: null,
+                        subscription_id: pSubId, charge_id: obj.id,
+                      });
+                      if (aNote && !warning) warning = aNote;
+                    }
+                    pHandled = true;
+                  }
+                }
+              }
+            }
+            if (!pHandled) {
+              console.log('charge.refunded: partial refund on charge', obj.id,
+                '($' + ((obj.amount_refunded || 0) / 100).toFixed(2) + ' of $' + (obj.amount / 100).toFixed(2) +
+                ') -- no action; a partial unwinds only on an exact one-line match (binder, staff or training line)');
+            }
             break;
           }
           // Resolution has TWO routes, because the charge's shape
@@ -2346,6 +2427,14 @@ export default {
           // un-stamp, the swap, the emails. Only the reaching differs.
           let invoice = null, refundSubId = null, refundSub = null;
           let tier = null, pkgPriceId = null, addonTier = null;
+          // Line-aware components (2026-11-27): the binder and staff
+          // lines of the same purchase, detected beside the package /
+          // add-on reading in both routes and unwound in the
+          // component tail below. binderAmount is the binder LINE's
+          // own amount in cents -- the buyer email may only ever
+          // name that, never the whole charge's.
+          let binderHit = false, binderVariant = null, binderAmount = null;
+          let staffHit = false, staffKind = null;
           let refundEmail = null;
           // Set only by the fallback route: the refunded subscription
           // already sits on the $9 records-only price — a state only
@@ -2392,6 +2481,15 @@ export default {
                 if (at) { addonTier = at; break; }
               }
             }
+            for (const line of lines) {
+              const pid = linePriceId(line);
+              if (pid && AGREEMENT_ADDON_PRICES[pid]) {
+                binderHit = true;
+                binderVariant = AGREEMENT_ADDON_PRICES[pid];
+                if (typeof line.amount === 'number') binderAmount = line.amount;
+              }
+              if (pid && STAFF_PRICES[pid]) { staffHit = true; staffKind = STAFF_PRICES[pid]; }
+            }
             if (!tier && !addonTier && refundSubId) {
               refundSub = await stripeSubscription(env, refundSubId);
               if (refundSub) {
@@ -2401,6 +2499,18 @@ export default {
                   const p = planFromSubscription(refundSub);
                   if (p.tier && p.tier.pkg) { tier = p.tier; pkgPriceId = p.priceId; }
                 }
+                const bg = agreementAddonFromSubscription(refundSub);
+                if (bg) {
+                  binderHit = true;
+                  binderVariant = AGREEMENT_ADDON_PRICES[bg.priceId] || null;
+                  const bit = ((refundSub.items && refundSub.items.data) || [])
+                    .find(it => it.price && it.price.id === bg.priceId);
+                  if (bit && bit.price && typeof bit.price.unit_amount === 'number') {
+                    binderAmount = bit.price.unit_amount * (bit.quantity || 1);
+                  }
+                }
+                const sf = staffFromSubscription(refundSub);
+                if (sf) { staffHit = true; staffKind = sf.kind; }
               }
             }
             refundEmail = invoice.customer_email || await stripeCustomerEmail(env, invoice.customer || obj.customer);
@@ -2507,13 +2617,66 @@ export default {
                 else alreadyProcessedRecords = true;
               }
             }
+            if (chosen) {
+              const bg = agreementAddonFromSubscription(chosen.sub);
+              if (bg) {
+                binderHit = true;
+                binderVariant = AGREEMENT_ADDON_PRICES[bg.priceId] || null;
+                const bit = ((chosen.sub.items && chosen.sub.items.data) || [])
+                  .find(it => it.price && it.price.id === bg.priceId);
+                if (bit && bit.price && typeof bit.price.unit_amount === 'number') {
+                  binderAmount = bit.price.unit_amount * (bit.quantity || 1);
+                }
+              }
+              const sf = staffFromSubscription(chosen.sub);
+              if (sf) { staffHit = true; staffKind = sf.kind; }
+            } else {
+              // No package / add-on / records candidate: the refunded
+              // purchase may be a binder-only or staff-only
+              // subscription, which the involved-reading above cannot
+              // see. Pick its owner by the same discipline -- latest
+              // invoice naming the charge first, then most recent --
+              // and let the component tail do the whole job.
+              const extras = [];
+              for (const cand of candidates) {
+                const bg = agreementAddonFromSubscription(cand);
+                const sf = staffFromSubscription(cand);
+                if (bg || sf) extras.push({ sub: cand, bg, sf });
+              }
+              let pick = null;
+              for (const x of extras) {
+                const invRef = typeof x.sub.latest_invoice === 'string' ? x.sub.latest_invoice
+                  : (x.sub.latest_invoice && x.sub.latest_invoice.id) || null;
+                if (!invRef) continue;
+                const inv = await stripeInvoice(env, invRef);
+                if (inv && invoiceNamesCharge(inv, obj)) { pick = x; break; }
+              }
+              if (!pick && extras.length) {
+                pick = extras.slice().sort((a, b) => (b.sub.created || 0) - (a.sub.created || 0))[0];
+              }
+              if (pick) {
+                refundSub = pick.sub;
+                refundSubId = pick.sub.id;
+                if (pick.bg) {
+                  binderHit = true;
+                  binderVariant = AGREEMENT_ADDON_PRICES[pick.bg.priceId] || null;
+                  const bit = ((pick.sub.items && pick.sub.items.data) || [])
+                    .find(it => it.price && it.price.id === pick.bg.priceId);
+                  if (bit && bit.price && typeof bit.price.unit_amount === 'number') {
+                    binderAmount = bit.price.unit_amount * (bit.quantity || 1);
+                  }
+                }
+                if (pick.sf) { staffHit = true; staffKind = pick.sf.kind; }
+              }
+            }
             refundEmail = await stripeCustomerEmail(env, customerId);
           }
-          if (!tier && !addonTier && !alreadyProcessedRecords) {
-            // Not a package and not the training add-on — a legacy plan
-            // (no training inside it to cancel) or another product on
-            // the shared account. Nothing in Eli's rule reaches it.
-            console.log('charge.refunded: charge', obj.id, 'is not a package or training add-on charge — nothing to do');
+          if (!tier && !addonTier && !alreadyProcessedRecords && !binderHit && !staffHit) {
+            // Not a package, not the training add-on, and no binder
+            // or staff line either — a legacy plan (no training
+            // inside it to cancel) or another product on the shared
+            // account. Nothing in Eli's rules reaches it.
+            console.log('charge.refunded: charge', obj.id, 'is not a package, training add-on, binder or staff charge — nothing to do');
             break;
           }
 
@@ -2629,43 +2792,85 @@ export default {
               charge_id: obj.id,
             });
             if (alertNote && !warning) warning = alertNote;
-            break;
           }
 
-          // ADD-ON refund: the add-on WAS the training, so cancelling
-          // it is the whole job — flag off, both emails, and NO price
-          // swap (there is no package subscription to continue). The
-          // buyer's plan and package stamps are not touched, and no
-          // subscriptions row is written — the add-on branch of the
-          // subscription handler never writes one either.
-          await patchProfile(env, userId, { title22_training_included: false });
-          const buyerNote = await notifyCustomerEmail(env, {
-            template: 'refund_training_removed',
-            dedupe_key: 'refund_buyer:' + obj.id,
-            user_id: userId,
-            email: refundEmail,
-            plan: null,
-            package: null,
-            training_included: false,
-            addon: addonTier,
-            refund_kind: 'addon',
-            records_renewal: false,
-            refund_amount: obj.amount / 100,
-          });
-          if (buyerNote && !warning) warning = buyerNote;
-          const alertNote = await notifyRefundOwnerAlert(env, {
-            dedupe_key: 'refund_owner_alert:' + obj.id,
-            user_id: userId,
-            buyer_email: refundEmail,
-            kind: 'addon',
-            package: null,
-            addon: addonTier,
-            swap_failed: false,
-            swap_note: null,
-            subscription_id: refundSubId,
-            charge_id: obj.id,
-          });
-          if (alertNote && !warning) warning = alertNote;
+          if (!tier && addonTier) {
+            // ADD-ON refund: the add-on WAS the training, so cancelling
+            // it is the whole job — flag off, both emails, and NO price
+            // swap (there is no package subscription to continue). The
+            // buyer's plan and package stamps are not touched, and no
+            // subscriptions row is written — the add-on branch of the
+            // subscription handler never writes one either.
+            await patchProfile(env, userId, { title22_training_included: false });
+            const buyerNote = await notifyCustomerEmail(env, {
+              template: 'refund_training_removed',
+              dedupe_key: 'refund_buyer:' + obj.id,
+              user_id: userId,
+              email: refundEmail,
+              plan: null,
+              package: null,
+              training_included: false,
+              addon: addonTier,
+              refund_kind: 'addon',
+              records_renewal: false,
+              refund_amount: obj.amount / 100,
+            });
+            if (buyerNote && !warning) warning = buyerNote;
+            const alertNote = await notifyRefundOwnerAlert(env, {
+              dedupe_key: 'refund_owner_alert:' + obj.id,
+              user_id: userId,
+              buyer_email: refundEmail,
+              kind: 'addon',
+              package: null,
+              addon: addonTier,
+              swap_failed: false,
+              swap_note: null,
+              subscription_id: refundSubId,
+              charge_id: obj.id,
+            });
+            if (alertNote && !warning) warning = alertNote;
+          }
+          // COMPONENT tail (2026-11-27, line-aware refunds): the
+          // binder and staff lines of the refunded purchase, alone
+          // or beside the tails above. Eli's binder rule (Nov 27,
+          // "A"): a refunded binder line turns the binder OFF; the
+          // records already inside stay in the corner untouched --
+          // nothing is ever deleted -- and every other line keeps
+          // running. The buyer email names the binder LINE's amount,
+          // never the whole charge's. Staff mirrors the add-on's
+          // flag-off with no buyer email, the staff branch's
+          // standing stance; its owner needs no alert, because
+          // there is no by-hand half to Tello Staff.
+          if (binderHit) {
+            await patchProfile(env, userId, { title22_binder_addon: false });
+            const bNote = await notifyCustomerEmail(env, {
+              template: 'refund_binder_removed',
+              dedupe_key: 'refund_binder_buyer:' + obj.id,
+              user_id: userId,
+              email: refundEmail,
+              binder: binderVariant,
+              refund_amount: binderAmount != null ? binderAmount / 100 : null,
+            });
+            if (bNote && !warning) warning = bNote;
+            const aNote = await notifyRefundOwnerAlert(env, {
+              dedupe_key: 'refund_binder_owner_alert:' + obj.id,
+              user_id: userId,
+              buyer_email: refundEmail,
+              kind: 'binder',
+              binder: binderVariant,
+              package: null,
+              addon: null,
+              swap_failed: false,
+              swap_note: null,
+              subscription_id: refundSubId,
+              charge_id: obj.id,
+            });
+            if (aNote && !warning) warning = aNote;
+          }
+          if (staffHit) {
+            await patchProfile(env, userId, { title22_staff_addon: false });
+            console.log('charge.refunded: Tello Staff line unwound on charge', obj.id, 'for account', userId);
+          }
           break;
         }
 
