@@ -1296,15 +1296,45 @@ function missingBindings(env) {
 // matching that anonymous Payment Link buyers needed becomes the
 // fallback it should always have been (FLOW.md §5).
 const CHECKOUT_ORIGIN = 'https://title22.app';
+// The binder mirror (Eli, Nov 28, 2026): the same cart is sold inside
+// the Resident Binder app, under the same package + agreement rule —
+// ADDITIONAL ONLY, nothing about the Title22 surface changes. The
+// binder's origin may call this route, and a checkout it opens returns
+// to the binder. No other origin gains anything: the route's auth is
+// still the buyer's own Supabase session, verified the same way.
+const BINDER_CHECKOUT_ORIGIN = 'https://binder.title22.app';
+const CHECKOUT_ORIGINS = [CHECKOUT_ORIGIN, BINDER_CHECKOUT_ORIGIN];
+
+function checkoutOriginFor(origin) {
+  return CHECKOUT_ORIGINS.includes(origin) ? origin : null;
+}
 
 function checkoutCors(request) {
-  const origin = request.headers.get('origin') || '';
-  if (origin !== CHECKOUT_ORIGIN) return {};
+  const origin = checkoutOriginFor(request.headers.get('origin') || '');
+  if (!origin) return {};
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Vary': 'Origin',
+  };
+}
+
+// Where a finished checkout lands. Default: Title22, exactly as today.
+// return_to 'binder' is honoured ONLY when the request itself came
+// from the binder's origin — a Title22 caller cannot send its buyers
+// to the binder, and no other return address can be named at all.
+function checkoutReturnUrls(request, body) {
+  const origin = request.headers.get('origin') || '';
+  if (body && body.return_to === 'binder' && origin === BINDER_CHECKOUT_ORIGIN) {
+    return {
+      success: BINDER_CHECKOUT_ORIGIN + '/app/?checkout=success',
+      cancel: BINDER_CHECKOUT_ORIGIN + '/app/?checkout=cancel',
+    };
+  }
+  return {
+    success: CHECKOUT_ORIGIN + '/?checkout=success',
+    cancel: CHECKOUT_ORIGIN + '/?checkout=cancel',
   };
 }
 
@@ -1461,8 +1491,9 @@ async function handleCheckout(request, env) {
   form.set('subscription_data[metadata][account_id]', user.id);
   form.set('subscription_data[metadata][cart]', items.map(it => it.kind).join('+'));
   if (user.email) form.set('customer_email', user.email);
-  form.set('success_url', CHECKOUT_ORIGIN + '/?checkout=success');
-  form.set('cancel_url', CHECKOUT_ORIGIN + '/?checkout=cancel');
+  const returnUrls = checkoutReturnUrls(request, body);
+  form.set('success_url', returnUrls.success);
+  form.set('cancel_url', returnUrls.cancel);
 
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',
@@ -2904,4 +2935,4 @@ export default {
 // Named exports for the test suite (test.mjs), following the convention of
 // the other Workers in this repo: the default export above is the Worker
 // itself; these are the pure pieces a test can check without a network.
-export { PRICE_PLANS, ADDON_PRICES, ADDON_TIERS, addonFromSubscription, AGREEMENT_ADDON_PRICES, agreementAddonFromSubscription, STAFF_PRICES, staffFromSubscription, CHECKOUT_PRICES, computeCheckoutLines, normaliseCheckoutCart, hasFiledBinderAgreement, hasFiledPackageAgreement, recordsOnlyFromSubscription, checkoutAccountEmail, portionForBeds, cappedPortion, splitAmounts };
+export { PRICE_PLANS, ADDON_PRICES, ADDON_TIERS, addonFromSubscription, AGREEMENT_ADDON_PRICES, agreementAddonFromSubscription, STAFF_PRICES, staffFromSubscription, CHECKOUT_PRICES, computeCheckoutLines, normaliseCheckoutCart, hasFiledBinderAgreement, hasFiledPackageAgreement, recordsOnlyFromSubscription, checkoutAccountEmail, portionForBeds, cappedPortion, splitAmounts, checkoutOriginFor, checkoutReturnUrls };
