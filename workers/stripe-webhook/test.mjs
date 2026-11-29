@@ -421,8 +421,9 @@ const patchesSince = n => db.profilePatches.slice(n);
 
 ok(AGREEMENT_ADDON_PRICES && AGREEMENT_ADDON_PRICES['price_1Ug6wxAH9qPFLg89CFw5tymd'] === 'with-package'
   && AGREEMENT_ADDON_PRICES['price_1Ug6z2AH9qPFLg8916PYrvMJ'] === 'standalone'
-  && Object.keys(AGREEMENT_ADDON_PRICES).length === 2,
-  'binder guard: AGREEMENT_ADDON_PRICES holds exactly the two Resident Binder prices created Nov 26, 2026');
+  && AGREEMENT_ADDON_PRICES['price_1UhGJDAH9qPFLg89wVJ3Zryu'] === 'per-resident'
+  && Object.keys(AGREEMENT_ADDON_PRICES).length === 3,
+  'binder guard: AGREEMENT_ADDON_PRICES holds exactly the three Resident Binder prices (Nov 26 pair + the Nov 29 per-resident price)');
 {
   const r = agreementAddonFromSubscription(binderSubEvent('sub_probe', 'A').data.object);
   ok(r && r.viaFallback === 'metadata' && r.priceId === BINDER_PRICE,
@@ -526,14 +527,40 @@ const ACCT_NONE = { packageOnAccount: false, trainingIncluded: false, binderOnAc
 }
 {
   const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 2, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.length === 1 && r.items[0].price === 'price_1Ug6z2AH9qPFLg8916PYrvMJ' && r.items[0].quantity === 2,
-    'cart math: binder with an agreement prices at the $30 standalone price, per home');
+  ok(r.unpriced.length === 0 && r.items.length === 1 && r.items[0].price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && r.items[0].quantity === 2,
+    'cart math: binder with an agreement and no declared residents prices per resident, floored at one per home');
+}
+{
+  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, binderResidents: 6, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
+  ok(r.unpriced.length === 0 && r.items.length === 1 && r.items[0].price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && r.items[0].quantity === 6,
+    'cart math: standalone binder prices at the $5 per-resident price, quantity = declared residents');
+}
+{
+  const r = computeCheckoutLines({ package: 'pkg1', trainingTier: null, binderHomes: 2, binderResidents: 9, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
+  ok(r.unpriced.length === 0 && r.items.some(i => i.price === 'price_1Ug6wxAH9qPFLg89CFw5tymd' && i.quantity === 2),
+    'cart math: binder beside a package keeps the $20 per-home package price (option A)');
+}
+{
+  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, binderResidents: 4, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true, packageOnAccount: true });
+  ok(r.items.some(i => i.price === 'price_1Ug6wxAH9qPFLg89CFw5tymd' && i.quantity === 1),
+    'cart math: binder on an account that already has a package keeps the $20 per-home price');
+}
+ok(normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: 501 }) === null
+  && normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: -1 }) === null
+  && normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: 2.5 }) === null
+  && normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0 }).binderResidents === 0
+  && normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: 12 }).binderResidents === 12,
+  'cart shape: resident counts are whole numbers 0-500; a missing count reads as 0');
+{
+  const a = agreementAddonFromSubscription({ items: { data: [{ price: { id: 'price_1UhGJDAH9qPFLg89wVJ3Zryu' } }] } });
+  ok(a && a.priceId === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && AGREEMENT_ADDON_PRICES[a.priceId] === 'per-resident',
+    'agreement add-on recognizer: the $5 per-resident price names a binder line');
 }
 {
   const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 1 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.some(i => i.price === 'price_1Ug6z2AH9qPFLg8916PYrvMJ')
+  ok(r.unpriced.length === 0 && r.items.some(i => i.price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu')
     && r.items.some(i => i.price === 'price_1Ug73VAH9qPFLg894objAdv5'),
-    'cart math: binder + staff prices both lines — binder at $30 standalone, staff at the $5 binder price');
+    'cart math: binder + staff prices both lines — binder per resident, staff at the $5 binder price');
 }
 {
   const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 0, staffHomes: 3 }, ACCT_NONE);
@@ -682,15 +709,15 @@ db.agreements.add('fb0');  // B signs, in the app, between the two attempts
 {
   const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: null, trainingTier: null, binderHomes: 1, staffHomes: 0 } } }), env);
   const f = db.lastCheckoutForm;
-  ok(res.status === 200 && f && f.get('line_items[0][price]') === 'price_1Ug6z2AH9qPFLg8916PYrvMJ' && f.get('line_items[0][quantity]') === '1',
-    'checkout route: binder after signing checks out at the $30 standalone price');
+  ok(res.status === 200 && f && f.get('line_items[0][price]') === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && f.get('line_items[0][quantity]') === '1',
+    'checkout route: binder after signing checks out at the $5 per-resident price, floored at one resident for the home');
 }
 {
   const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: null, trainingTier: null, binderHomes: 1, staffHomes: 1 } } }), env);
   const f = db.lastCheckoutForm;
   const sentPrices = f ? [f.get('line_items[0][price]'), f.get('line_items[1][price]')] : [];
-  ok(res.status === 200 && sentPrices.includes('price_1Ug6z2AH9qPFLg8916PYrvMJ') && sentPrices.includes('price_1Ug73VAH9qPFLg894objAdv5'),
-    'checkout route: binder + staff checks out with both lines — binder $30, staff at the $5 binder price');
+  ok(res.status === 200 && sentPrices.includes('price_1UhGJDAH9qPFLg89wVJ3Zryu') && sentPrices.includes('price_1Ug73VAH9qPFLg894objAdv5'),
+    'checkout route: binder + staff checks out with both lines — binder per resident, staff at the $5 binder price');
 }
 {
   const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: 'pkg2', trainingTier: 'small', binderHomes: 0, staffHomes: 0 } } }), env);

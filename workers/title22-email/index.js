@@ -165,7 +165,9 @@ function emailTemplate(template, payload) {
       ? '$20/month per home'
       : payload.binder === 'standalone'
         ? '$30/month per home'
-        : null;
+        : payload.binder === 'per-resident'
+          ? '$5/month per resident'
+          : null;
     return {
       subject: 'Your Resident Binder is active',
       html: `
@@ -196,7 +198,9 @@ function emailTemplate(template, payload) {
       ? '$20/month per home'
       : payload.binder === 'standalone'
         ? '$30/month per home'
-        : null;
+        : payload.binder === 'per-resident'
+          ? '$5/month per resident'
+          : null;
     const amount = payload.refund_amount != null && Number.isFinite(Number(payload.refund_amount))
       ? `$${Number(payload.refund_amount).toFixed(2)}` : null;
     return {
@@ -484,7 +488,9 @@ function refundOwnerAlertEmail(payload) {
       ? 'Resident Binder ($20/month per home)'
       : payload.binder === 'standalone'
         ? 'Resident Binder ($30/month per home)'
-        : 'Resident Binder';
+        : payload.binder === 'per-resident'
+          ? 'Resident Binder ($5/month per resident)'
+          : 'Resident Binder';
     const buyer = payload.buyer_email || '(buyer email not supplied)';
     const subject = `Refund: ${buyer} -- binder off`;
     const rows = [

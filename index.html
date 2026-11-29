@@ -4907,6 +4907,7 @@ const T22_CART_TABLE = {
   ],
   binderWithPackage: 20,
   binderStandalone: 30,
+  binderPerResident: 5,
   staffRegular: 10,
   staffBundle: 5,
 };
@@ -4917,7 +4918,7 @@ const T22_CART_TABLE = {
 // same commit. While a flag is false, a cart holding that line shows
 // why it cannot be checked out — the line is never dropped quietly,
 // and the server refuses it by name as well.
-const T22_CART_PRICE_READY = { binderWithPackage: true, binderStandalone: true, staffBundle: true, staffRegular: true };
+const T22_CART_PRICE_READY = { binderWithPackage: true, binderStandalone: true, binderPerResident: true, staffBundle: true, staffRegular: true };
 
 function t22TrainingTierForBeds(beds) {
   for (const t of T22_CART_TABLE.trainingTiers) if (beds <= t.maxBeds) return t;
@@ -4928,7 +4929,7 @@ function t22TrainingTierForBeds(beds) {
 //          trainingIncluded, binderActive, staffActive,
 //          agreementKnown, agreementFiled,
 //          pkgAgreementKnown, pkgAgreementFiled,
-//          sel: { pkg, training, binder, binderHomes, staff, staffHomes } }
+//          sel: { pkg, training, binder, binderHomes, binderResidents, staff, staffHomes } }
 // output: { lines, haveLines, total, unpricedNames,
 //           modes: { training, binder, staff }, binderUnit, staffUnit,
 //           tier, pkgAgreementBlocked, pkgAgreementUnknown }
@@ -4972,17 +4973,30 @@ function t22CartCompute(input) {
     binderMode = 'unknown';
   } else {
     binderMode = 'offer';
-    binderUnit = pkgPresent ? T22_CART_TABLE.binderWithPackage : T22_CART_TABLE.binderStandalone;
+    binderUnit = pkgPresent ? T22_CART_TABLE.binderWithPackage : T22_CART_TABLE.binderPerResident;
     if (sel.binder) {
-      lines.push({
-        kind: 'binder',
-        label: 'Resident Binder — ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
-        detail: pkgPresent
-          ? 'Binder: $20 per home — the package price. On its own it is $30.'
-          : 'Binder: $30 per home — on its own. With a package it is $20.',
-        amount: binderUnit * sel.binderHomes,
-        unpriced: !(pkgPresent ? T22_CART_PRICE_READY.binderWithPackage : T22_CART_PRICE_READY.binderStandalone),
-      });
+      if (pkgPresent) {
+        lines.push({
+          kind: 'binder',
+          label: 'Resident Binder — ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
+          detail: 'Binder: $20 per home — the package price. On its own it is $5 per resident.',
+          amount: binderUnit * sel.binderHomes,
+          unpriced: !T22_CART_PRICE_READY.binderWithPackage,
+        });
+      } else {
+        // Per-resident (Eli, Nov 29, 2026): on its own the binder is
+        // $5 per resident. The count is the roster the buyer declares
+        // here, never less than one per home, and the roster sync
+        // keeps it true after purchase.
+        const residents = Math.max(sel.binderResidents || 0, sel.binderHomes);
+        lines.push({
+          kind: 'binder',
+          label: 'Resident Binder — ' + residents + (residents === 1 ? ' resident' : ' residents') + ' · ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
+          detail: 'Binder: $5 per resident per month, counted from your binder roster — it goes up and down as your roster changes. With a package it is $20 per home.',
+          amount: binderUnit * residents,
+          unpriced: !T22_CART_PRICE_READY.binderPerResident,
+        });
+      }
     }
   }
   // Tello Staff: on, or offered at the computed per-home price.
@@ -5021,7 +5035,7 @@ function t22CartCompute(input) {
 // === END CART LOGIC ===
 
 const T22_CHECKOUT_URL = 'https://stripe-webhook.infomomtelo.workers.dev/checkout';
-let t22CartSel = { pkg: null, training: false, binder: false, binderHomes: 1, staff: false, staffHomes: 1 };
+let t22CartSel = { pkg: null, training: false, binder: false, binderHomes: 1, binderResidents: 1, staff: false, staffHomes: 1 };
 let t22CartCtx = null;        // last gathered account state + compute result
 let t22CartProbe = null;      // null = not probed yet, true/false = the /checkout route answered
 let t22CartBinderWanted = false;  // binder toggled on, waiting on the agreement signature
@@ -5259,6 +5273,8 @@ async function renderCheckoutPanel(force) {
       pkgAgreement: pkgAgr.agreement || null,
     };
     if (t22CartSel.binderHomes < 1 || t22CartSel.binderHomes > Math.max(1, t22CartCtx.ownedHomes)) t22CartSel.binderHomes = Math.max(1, t22CartCtx.ownedHomes);
+    if (!(t22CartSel.binderResidents >= t22CartSel.binderHomes)) t22CartSel.binderResidents = t22CartSel.binderHomes;
+    if (t22CartSel.binderResidents > 500) t22CartSel.binderResidents = 500;
     if (t22CartSel.staffHomes < 1 || t22CartSel.staffHomes > Math.max(1, t22CartCtx.ownedHomes)) t22CartSel.staffHomes = Math.max(1, t22CartCtx.ownedHomes);
   }
   const ctx = t22CartCtx;
@@ -5314,8 +5330,9 @@ async function renderCheckoutPanel(force) {
   } else {
     const on = t22CartSel.binder;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Resident Binder — $${r.binderUnit}/mo per home</div><div style="font-size:12px;color:var(--text2)">${r.binderUnit === 20 ? 'The package price — with any Title22 package. On its own it is $30.' : 'On its own. With a Title22 package it is $20.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Resident Binder — $${r.binderUnit}/mo ${r.binderUnit === 20 ? 'per home' : 'per resident'}</div><div style="font-size:12px;color:var(--text2)">${r.binderUnit === 20 ? 'The package price — with any Title22 package. On its own it is $5 per resident.' : 'On its own — counted from your binder roster. With a Title22 package it is $20 per home.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
       + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',-1)">−</button><strong>${t22CartSel.binderHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',1)">+</button></div>` : '')
+      + (on && r.binderUnit === 5 ? `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:13px">Residents covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(-1)">−</button><strong>${Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes)}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(1)">+</button></div>` : '')
       + (ctx.agreementFiled
         ? `<div style="font-size:12px;color:var(--teal);margin-top:8px">Agreement on file — signed ${esc(ctx.agreement.signer_name)}, ${esc(new Date(ctx.agreement.signed_at).toLocaleDateString())}.</div>`
         : `<div style="font-size:12px;color:var(--text2);margin-top:8px">Starts with a signed agreement — tapping Add opens it here, in Title22. No signed agreement, no resident binder.</div>`)
@@ -5416,6 +5433,12 @@ function t22CartHomes(which, delta) {
   renderCheckoutPanel();
 }
 
+function t22CartResidents(delta) {
+  const lo = Math.max(1, t22CartSel.binderHomes || 1);
+  t22CartSel.binderResidents = Math.min(500, Math.max(lo, (t22CartSel.binderResidents || lo) + delta));
+  renderCheckoutPanel();
+}
+
 async function t22CartCheckout(btn) {
   if (!t22CartCtx) return;
   const r = t22CartCompute({ ...t22CartCtx, sel: t22CartSel });
@@ -5424,6 +5447,7 @@ async function t22CartCheckout(btn) {
     package: t22CartSel.pkg,
     trainingTier: (t22CartSel.training && r.modes.training === 'offer') ? r.tier.tier : null,
     binderHomes: t22CartSel.binder ? t22CartSel.binderHomes : 0,
+    binderResidents: t22CartSel.binder ? Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes) : 0,
     staffHomes: t22CartSel.staff ? t22CartSel.staffHomes : 0,
   };
   if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout…'; }

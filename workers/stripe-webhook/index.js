@@ -148,6 +148,7 @@ const ADDON_PRODUCTS = Object.fromEntries(
 const AGREEMENT_ADDON_PRICES = {
   'price_1Ug6wxAH9qPFLg89CFw5tymd': 'with-package',  // $20/mo per home with a Title22 package
   'price_1Ug6z2AH9qPFLg8916PYrvMJ': 'standalone',    // $30/mo per home on its own
+  'price_1UhGJDAH9qPFLg89wVJ3Zryu': 'per-resident', // $5/mo per resident on its own — created in Stripe Nov 29, 2026
 };
 
 // The Tello Staff Add-On price (one-checkout prep, 2026-11-25). Tello
@@ -193,6 +194,7 @@ const CHECKOUT_PRICES = {
   },
   binderWithPackage: 'price_1Ug6wxAH9qPFLg89CFw5tymd',  // Resident Binder $20/mo per home — created in Stripe Nov 26, 2026
   binderStandalone: 'price_1Ug6z2AH9qPFLg8916PYrvMJ',   // Resident Binder $30/mo per home — created in Stripe Nov 26, 2026
+  binderPerResident: 'price_1UhGJDAH9qPFLg89wVJ3Zryu',   // Resident Binder $5/mo per resident — created in Stripe Nov 29, 2026
   staffRegular: 'price_1UZHsXAH9qPFLg89SZaz4ISX',  // $10/mo per home — STAFF_PRICES above
   staffBundle: 'price_1Ug73VAH9qPFLg894objAdv5',        // Tello Staff $5/mo per home with the binder — created in Stripe Nov 26, 2026
 };
@@ -202,6 +204,7 @@ const CHECKOUT_PRICES = {
 const CHECKOUT_LINE_NAMES = {
   binderWithPackage: 'Resident Binder',
   binderStandalone: 'Resident Binder',
+  binderPerResident: 'Resident Binder',
   staffBundle: 'Tello Staff at the $5 binder price',
 };
 
@@ -209,14 +212,17 @@ const CHECKOUT_LINE_NAMES = {
 // reasons this cart cannot be checked out. The /checkout route is a
 // thin shell over this; the test suite drives it directly. Prices are
 // COMPUTED here, never taken from the client: the binder is $20/home
-// when a package is in the cart or already on the account, $30/home
-// otherwise; staff is $5/home when the binder is in the cart or
+// when a package is in the cart or already on the account, and
+// $5/resident otherwise (Eli, Nov 29, 2026 — the quantity is the
+// roster count the buyer declared, floored at one per home; the
+// roster sync keeps it true after purchase); staff is $5/home when the binder is in the cart or
 // already on the account, $10/home otherwise (FLOW.md §1 — "binder
 // present", the same reading for both).
 //
 // cart:    { package: 'pkg1'|'pkg2'|'pkg3'|null,
 //            trainingTier: 'small'|'medium'|'large'|'xl'|null,
-//            binderHomes: int >= 0, staffHomes: int >= 0 }
+//            binderHomes: int >= 0, staffHomes: int >= 0,
+//            binderResidents: int >= 0 }
 // account: { packageOnAccount, trainingIncluded, binderOnAccount,
 //            staffOnAccount, agreementFiled, packageAgreementFiled }
 //            (all booleans; the two agreement flags are the two doors —
@@ -255,9 +261,14 @@ function computeCheckoutLines(cart, account) {
     } else if (!account.agreementFiled) {
       errors.push('The Resident Binder needs the signed agreement first — sign it in Billing, then come back to your checkout.');
     } else {
-      const slot = hasPkg ? 'binderWithPackage' : 'binderStandalone';
-      if (!CHECKOUT_PRICES[slot]) unpriced.push(CHECKOUT_LINE_NAMES[slot]);
-      else items.push({ price: CHECKOUT_PRICES[slot], quantity: cart.binderHomes, kind: 'binder' });
+      if (hasPkg) {
+        if (!CHECKOUT_PRICES.binderWithPackage) unpriced.push(CHECKOUT_LINE_NAMES.binderWithPackage);
+        else items.push({ price: CHECKOUT_PRICES.binderWithPackage, quantity: cart.binderHomes, kind: 'binder' });
+      } else if (!CHECKOUT_PRICES.binderPerResident) {
+        unpriced.push(CHECKOUT_LINE_NAMES.binderPerResident);
+      } else {
+        items.push({ price: CHECKOUT_PRICES.binderPerResident, quantity: Math.max(cart.binderResidents || 0, cart.binderHomes), kind: 'binder' });
+      }
     }
   }
   if (cart.staffHomes > 0) {
@@ -287,8 +298,9 @@ function normaliseCheckoutCart(raw) {
   const homes = v => (Number.isInteger(v) && v >= 0 && v <= 50) ? v : null;
   const binderHomes = homes(raw.binderHomes == null ? 0 : raw.binderHomes);
   const staffHomes = homes(raw.staffHomes == null ? 0 : raw.staffHomes);
-  if (binderHomes === null || staffHomes === null) return null;
-  return { package: pkg, trainingTier: tier, binderHomes, staffHomes };
+  const binderResidents = (Number.isInteger(raw.binderResidents) && raw.binderResidents >= 0 && raw.binderResidents <= 500) ? raw.binderResidents : (raw.binderResidents == null ? 0 : null);
+  if (binderHomes === null || staffHomes === null || binderResidents === null) return null;
+  return { package: pkg, trainingTier: tier, binderHomes, staffHomes, binderResidents };
 }
 
 // The plan keys the app actually understands. index.html's TIER_LIMITS and
