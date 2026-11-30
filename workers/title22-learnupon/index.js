@@ -182,8 +182,11 @@ async function handleSso(request, env) {
 // ---- A staff member trains from their own phone -----------------------------
 // The owner makes a link for one staff member and texts it; the staff member
 // opens it anywhere and lands on the portal signed in as their OWN learner.
-// Staff records have no email, so the learner gets an address that names the
-// staff record and no one. migrations/2026-10-06b_learnupon_staff_links.sql.
+// One email per person: when the staff record carries the address the owner
+// invited them with, the learner is that address. A staff record with no
+// email on file still gets an address that names the staff record and no
+// one. migrations/2026-10-06b_learnupon_staff_links.sql,
+// migrations/2026-11-30_team_join_codes.sql.
 const LEARNER_DOMAIN = 'learners.title22.app';
 const LINK_DAYS = 30;
 const APP_TRAIN_URL = 'https://title22.app/train/';
@@ -206,8 +209,10 @@ export function splitName(full) {
 // inv is the shape joinStaffGroup needs (learner_email, first_name,
 // last_name) — or { error: 'link_failed' }. The caller decides what the
 // link is for.
-async function makeStaffInvite(staffId, facilityId, userId, name, env) {
-  const email = staffLearnerEmail(staffId);
+async function makeStaffInvite(staffId, facilityId, userId, name, emailArg, env) {
+  // One email per person: the staff record's email when it has one, the
+  // made-up address only for staff with no email on file.
+  const email = (emailArg || '').trim().toLowerCase() || staffLearnerEmail(staffId);
   // One live link per staff member: a new one switches the old one off.
   const off = await REST(env, `learnupon_staff_invites?staff_id=eq.${staffId}&revoked_at=is.null`, {
     method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
@@ -258,9 +263,13 @@ async function handleStaffLink(request, env) {
   const facilityId = staffId ? await adminStaffFacility(staffId, user.id, env) : null;
   if (!facilityId) return json({ error: 'staff_not_found' }, 404, cors);
 
-  const s = await REST(env, `staff?id=eq.${staffId}&select=full_name`);
-  const name = splitName(s.ok ? ((await s.json())[0] || {}).full_name : '');
-  const made = await makeStaffInvite(staffId, facilityId, user.id, name, env);
+  const s = await REST(env, `staff?id=eq.${staffId}&select=full_name,email`);
+  const row = s.ok ? ((await s.json())[0] || {}) : {};
+  const name = splitName(row.full_name || '');
+  // One email per person: the invited email on the staff record is the
+  // learner's email. The made-up address stays only for staff with no
+  // email on file.
+  const made = await makeStaffInvite(staffId, facilityId, user.id, name, row.email, env);
   if (made.error) return json({ error: 'link_failed' }, 500, cors);
 
   return json({ link: made.link, expires_at: made.expires_at }, 200, { ...cors, 'Cache-Control': 'no-store' });
@@ -315,7 +324,7 @@ async function handleStaffEnrollAll(request, env) {
   if (!facilityId || !(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
 
   // Active is the staff page's definition (active === true).
-  const sres = await REST(env, `staff?facility_id=eq.${encodeURIComponent(facilityId)}&active=eq.true&select=id,full_name&order=full_name`);
+  const sres = await REST(env, `staff?facility_id=eq.${encodeURIComponent(facilityId)}&active=eq.true&select=id,full_name,email&order=full_name`);
   if (!sres.ok) return json({ error: 'staff_lookup_failed' }, 500, cors);
   const people = await sres.json();
 
@@ -323,7 +332,7 @@ async function handleStaffEnrollAll(request, env) {
   for (const person of people) {
     if (!person || !person.id) continue;
     const name = splitName(person.full_name || '');
-    const made = await makeStaffInvite(person.id, facilityId, user.id, name, env);
+    const made = await makeStaffInvite(person.id, facilityId, user.id, name, person.email, env);
     if (made.error) {
       results.push({ staff_id: person.id, name: person.full_name || 'Staff member', status: 'failed', note: 'Could not make the training link.', link: null, expires_at: null });
       continue;

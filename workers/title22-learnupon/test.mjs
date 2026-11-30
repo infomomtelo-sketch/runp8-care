@@ -18,10 +18,12 @@ const STAFF = '11111111-2222-3333-4444-555555555555';
 const STAFF2 = '22222222-3333-4444-5555-666666666666';
 const STAFF_GONE = '33333333-4444-5555-6666-777777777777';
 const OTHER_STAFF = '99999999-2222-3333-4444-555555555555';
+const STAFF_EMAIL = '22222222-2222-3333-4444-555555555555';
 const db = {
-  staff: { [STAFF]: 'fac-1', [STAFF2]: 'fac-1', [STAFF_GONE]: 'fac-1', [OTHER_STAFF]: 'fac-2' },
+  staff: { [STAFF]: 'fac-1', [STAFF2]: 'fac-1', [STAFF_GONE]: 'fac-1', [OTHER_STAFF]: 'fac-2', [STAFF_EMAIL]: 'fac-1' },
   names: { [STAFF]: 'Daniel Reyes', [STAFF2]: 'Maria de la Cruz', [STAFF_GONE]: 'Gone Person', [OTHER_STAFF]: 'Other Home' },
   active: { [STAFF]: true, [STAFF2]: true, [STAFF_GONE]: false, [OTHER_STAFF]: true },
+  staffEmail: { [STAFF_EMAIL]: 'caregiver@example.com' },
   facilities: { 'fac-1': 'u-owner', 'fac-2': 'someone-else' },
   members: [{ facility_id: 'fac-2', user_id: 'u-member', role: 'administrator' }],
   links: [], catalog: [], trainings: [], trainingWrites: [], trainingStatus: 201, invites: [],
@@ -56,11 +58,12 @@ globalThis.fetch = async (url, init = {}) => {
       const onlyActive = q.get('active') === 'eq.true';
       const rows = Object.entries(db.staff).filter(([, f]) => f === fac)
         .filter(([id]) => !onlyActive || db.active[id] === true)
-        .map(([id]) => ({ id, full_name: db.names[id] || 'Staff', active: db.active[id] }));
+        .map(([id]) => ({ id, full_name: db.names[id] || 'Staff', active: db.active[id], email: db.staffEmail[id] || null }));
       return new Response(JSON.stringify(rows), { status: 200 });
     }
-    const s = db.staff[q.get('id').replace('eq.', '')];
-    return new Response(JSON.stringify(s ? [{ facility_id: s }] : []), { status: 200 });
+    const id = q.get('id').replace('eq.', '');
+    const s = db.staff[id];
+    return new Response(JSON.stringify(s ? [{ facility_id: s, email: db.staffEmail[id] || null }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facilities?')) {
     const owner = db.facilities[q.get('id').replace('eq.', '')];
@@ -403,6 +406,14 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(db.links.length === 1 && db.links[0].learner_email === staffLearnerEmail(STAFF) && db.links[0].staff_id === STAFF, 'learner linked to the staff member at once');
   const days = (new Date(r.data.expires_at) - Date.now()) / 86400e3;
   ok(days > 29.9 && days <= 30, 'link lasts 30 days');
+
+  // One email per person: a staff record with an email on file trains as
+  // that address, not as the made-up one.
+  r = await call('/api/learnupon/staff-link', { headers: origin, e: SSO, body: JSON.stringify({ staff_id: STAFF_EMAIL }) });
+  const emailedInv = db.invites.find(i => i.staff_id === STAFF_EMAIL);
+  const emailedLink = db.links.find(l => l.staff_id === STAFF_EMAIL);
+  ok(r.status === 200 && emailedInv && emailedInv.learner_email === 'caregiver@example.com'
+    && emailedLink && emailedLink.learner_email === 'caregiver@example.com', 'staff with an email trains as that email');
 
   // Opening the link shows the welcome page and signs nobody on (a text
   // message's link preview opens links too).
