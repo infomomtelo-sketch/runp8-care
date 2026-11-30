@@ -579,6 +579,9 @@
   .badge-red{background:var(--red-light);color:var(--red)}
   .badge-green{background:var(--green-light);color:var(--green)}
   .badge-gray{background:var(--gray-light);color:var(--gray)}
+  /* Training tab (PR 1): the entitlement card reads as the library — green
+     on white — so it cannot be confused with Billing's receipt rows. */
+  .t22-training-entitlement{border:1.5px solid var(--teal);background:var(--teal-light)}
   .onboard-wrap{min-height:calc(100vh - 65px);display:flex;align-items:center;justify-content:center;padding:2rem;background:var(--gray-bg)}
   .onboard-card{background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:2.5rem;width:100%;max-width:520px}
   .ob-own{margin-top:22px;padding-top:18px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;justify-content:center;font-size:13px;color:var(--text2)}
@@ -835,7 +838,7 @@
         <button id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
         <button id="menu-forms" onclick="switchTab('forms');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-printer"/></svg> Forms</button>
         <button id="menu-inservice" onclick="window.open('/inservice-staff.html','_blank');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clock"/></svg> In-service</button>
-        <button id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-cap"/></svg> Training</button>
+        <button id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
         <button id="menu-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-file"/></svg> Lessons</button>
         <button id="menu-team" onclick="switchTab('team');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-user"/></svg> Team access</button>
         <div data-menu-group="compliance" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">Compliance</div>
@@ -1554,6 +1557,22 @@
       <!-- TRAINING -->
       <div id="tab-training" style="display:none">
         <div class="page-header"><h1>Staff training</h1></div>
+        <!-- Training entitlement (PR 1): what this account has, or the offer
+             when it has nothing yet. Both blocks are filled by
+             renderTrainingTabState() from the existing flags, so the tab can
+             never say "Active" while the add-on prompts are still showing. -->
+        <div class="card t22-training-entitlement" id="training-entitlement-card" style="display:none;margin-bottom:16px">
+          <div class="card-title">What you have <span class="badge badge-green">Active</span></div>
+          <div id="training-entitlement-body" style="display:grid;gap:8px;font-size:13px;line-height:1.6"></div>
+        </div>
+        <div class="card" id="training-offer-block" style="display:none;margin-bottom:16px">
+          <div class="card-title">Staff training</div>
+          <div id="training-offer-body" style="font-size:13px;color:var(--text2);line-height:1.6"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-primary" style="font-size:13px" onclick="switchTab('billing')">Choose a package in Billing</button>
+            <a class="btn btn-outline" style="font-size:13px" href="https://title22-addon-pay.pages.dev/" target="_blank" rel="noopener">See courses &amp; prices</a>
+          </div>
+        </div>
         <div class="card">
           <div class="card-title">What each person still needs</div>
           <div class="t22-search"><input type="search" id="training-search" placeholder="Search by staff name (hours and history)" aria-label="Search training by staff name" autocomplete="off" oninput="t22SearchInput('training-search',renderTrainings)"/><span id="training-search-count" class="t22-search-count" aria-live="polite"></span></div>
@@ -6342,6 +6361,57 @@ function applyTierUI(){
   if(dtc)dtc.style.display=t22TrainingIncluded?'none':'';
   const btr=document.getElementById('billing-training-addon-row');
   if(btr)btr.style.display=t22TrainingIncluded?'none':'';
+  // The Training tab reads the same flag, so its state can never disagree
+  // with these two prompts.
+  renderTrainingTabState();
+}
+
+// Training tab state (PR 1): entitlement card, pre-payment offer block, and
+// the Training menu item, all from the existing flags t22TrainingIncluded /
+// t22Package. Prices are read from T22_CART_TABLE, never written here.
+// The menu hover keeps the active tint instead of washing it out.
+function t22TrainingMenuHover(el,over){
+  if(!el)return;
+  if(t22TrainingIncluded){el.style.background='var(--teal-light)';return;}
+  el.style.background=over?'var(--gray-bg)':'none';
+}
+function renderTrainingTabState(){
+  const on=!!t22TrainingIncluded;
+  const card=document.getElementById('training-entitlement-card');
+  const offer=document.getElementById('training-offer-block');
+  if(card)card.style.display=on?'':'none';
+  if(offer)offer.style.display=on?'none':'';
+  const body=document.getElementById('training-entitlement-body');
+  if(on&&body){
+    const pkgs=(typeof T22_CART_TABLE!=='undefined'&&T22_CART_TABLE.packages)||{};
+    let name='Staff Training Add-On',homes='The homes on this account',note='Online staff courses from Community Training Connection.';
+    if(t22Package&&pkgs[t22Package]){
+      const p=pkgs[t22Package];
+      name=p.name+' ($'+p.price+'/mo)';
+      homes=t22Package==='pkg1'?'1 home':(t22Package==='pkg2'?'Up to 5 homes':'6 or more homes');
+      note=p.detail;
+    }
+    body.innerHTML=
+      '<div><div style="color:var(--text2);font-size:12px">What you have</div><div style="font-weight:600">'+esc(name)+'</div></div>'
+      +'<div><div style="color:var(--text2);font-size:12px">Homes covered</div><div>'+esc(homes)+'</div></div>'
+      +'<div><div style="color:var(--text2);font-size:12px">Status</div><div><span class="badge badge-green">Active</span></div></div>'
+      +'<div style="color:var(--text2)">'+esc(note)+'</div>'
+      +'<div>Includes 49 courses + 9 bundles.</div>';
+  }
+  const obody=document.getElementById('training-offer-body');
+  if(!on&&obody){
+    const pkgs=(typeof T22_CART_TABLE!=='undefined'&&T22_CART_TABLE.packages)||{};
+    const tiers=(typeof T22_CART_TABLE!=='undefined'&&T22_CART_TABLE.trainingTiers)||[];
+    const pkgList=Object.keys(pkgs).map(k=>pkgs[k].name+' — $'+pkgs[k].price+'/mo').join(', ');
+    const range=tiers.length?'$'+tiers[0].price+'–$'+tiers[tiers.length-1].price+'/mo by licensed beds':'';
+    obody.innerHTML='Staff training is not on this account yet. Training is included in every package ('+esc(pkgList)+')'
+      +', or as the Staff Training Add-On for plans from before the packages'+(range?' ('+esc(range)+')':'')
+      +'. Choose a package in Billing, or see the courses and prices.';
+  }
+  const menu=document.getElementById('menu-training');
+  const badge=document.getElementById('menu-training-badge');
+  if(menu){menu.style.background=on?'var(--teal-light)':'';menu.style.color=on?'var(--teal)':'';}
+  if(badge)badge.style.display=on?'':'none';
 }
 
 // Re-check the account after a failed read, without making anyone reload.
@@ -12661,6 +12731,7 @@ let pendingTrainingCert=null;   // file chosen on the Log training form
 let trainingCertTarget=null;    // training id an attach button is filing to
 
 async function loadTrainings(){
+  renderTrainingTabState();
   if(!currentFacility)return;
   const dEl=document.getElementById('tr-date');
   if(dEl&&!dEl.value)dEl.value=new Date().toISOString().slice(0,10);
