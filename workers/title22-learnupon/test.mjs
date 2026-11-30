@@ -3,7 +3,7 @@
 // Payloads are LearnUpon's documented examples, with invented learners.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import worker, { signV1, signV2, toRow, sqssoUrl, courseToEntries, pacificDate, staffLearnerEmail, splitName, joinStaffGroup, staffGroupReady } from './index.js';
+import worker, { signV1, signV2, toRow, sqssoUrl, courseToEntries, pacificDate, staffLearnerEmail, splitName, joinStaffGroup, staffGroupReady, fileCompletion, listEnrollmentsByEmail } from './index.js';
 const T22T = createRequire(import.meta.url)('../../training-rules.js');
 
 let fails = 0;
@@ -88,9 +88,9 @@ globalThis.fetch = async (url, init = {}) => {
       db.links.push({ ...JSON.parse(init.body), created_at: new Date().toISOString() });
       return new Response('', { status: 201 });
     }
-    const email = q.get('learner_email').replace('eq.', '');
-    const before = q.get('created_at').replace('lte.', '');
-    const hit = db.links.filter(l => l.learner_email === email && l.created_at <= before)
+    const email = q.get('learner_email') ? q.get('learner_email').replace('eq.', '') : null;
+    const before = q.get('created_at') ? q.get('created_at').replace('lte.', '') : null;
+    const hit = db.links.filter(l => (!email || l.learner_email === email) && (!before || l.created_at <= before))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     return new Response(JSON.stringify(hit ? [hit] : []), { status: 200 });
   }
@@ -99,6 +99,11 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify(c ? [c] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/staff_trainings')) {
+    if (!init.method || init.method === 'GET') {
+      const ref = q.get('source_ref');
+      const rows = ref ? db.trainings.filter(t => t.source_ref === ref.replace('eq.', '')) : db.trainings;
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
     if (db.trainingStatus !== 201) return new Response('nope', { status: db.trainingStatus });
     db.trainingWrites.push({ url, init, rows: JSON.parse(init.body) });
     for (const r of JSON.parse(init.body)) {
@@ -137,6 +142,12 @@ globalThis.fetch = async (url, init = {}) => {
       // A portal that moves its API: fetch would replay this POST as a GET.
       return new Response('', { status: 301, headers: { location: url.replace('https://portal.example/', 'https://portal2.example/') } });
     }
+    if (path.startsWith('enrollments/search')) {
+      const email = new URL(url).searchParams.get('email');
+      if (email === 'gone@example.com') return new Response('{}', { status: 404 });
+      const rows = portal.enrollmentRows.filter(e => e.email === email);
+      return new Response(JSON.stringify({ enrollments: rows }), { status: 200, headers: { 'LU-Has-Next-Page': 'false' } });
+    }
     if (path === 'enrollments' && init.method === 'POST') {
       const raw = JSON.parse(init.body).Enrollment;
       // As the live portal does: the user by email, the course by course_id;
@@ -152,7 +163,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   return new Response('unexpected ' + url, { status: 500 });
 };
-const portal = { calls: [], users: [], members: [], enrollments: [], mode: 'ok' };
+const portal = { calls: [], users: [], members: [], enrollments: [], enrollmentRows: [], mode: 'ok' };
 
 async function call(path, { method = 'POST', body = '', headers = {}, e = env } = {}) {
   inserts = [];
@@ -623,6 +634,101 @@ const v2Headers = (body, secret = SECRET) => ({
   r = await enrollAll('fac-1', owner, SSO);
   ok(r.status === 200 && r.data.results.every(x => x.status === 'not_configured' && x.link && x.note), 'enroll-all: no portal keys -> not configured, link still made');
   ok(portal.calls.length === before, 'enroll-all: not configured -> no portal call at all');
+}
+
+// Pull a home's completions from the portal: who is learning what.
+{
+  const SSO = { ...env, LEARNUPON_SQSSO_SECRET: 'sso-secret', LEARNUPON_PORTAL_URL: 'https://portal.example' };
+  const KEYS = { ...SSO, LEARNUPON_API_USERNAME: 'api-user', LEARNUPON_API_PASSWORD: 'api-pass' };
+  const OPEN = { ...KEYS, STAFF_LINKS_OPEN: 'true' };
+  const OFF = { ...KEYS, STAFF_LINKS_OPEN: 'false' };
+  const owner = { Origin: 'https://title22.app', Authorization: 'Bearer owner' };
+  const member = { Origin: 'https://title22.app', Authorization: 'Bearer member' };
+  const sync = (facilityId, headers, e, body) => call('/api/learnupon/sync-completions', {
+    headers, e, body: body !== undefined ? body : JSON.stringify({ facility_id: facilityId }),
+  });
+  const STAFF_SYNTH = '44444444-5555-6666-7777-888888888888';
+  db.active[STAFF_EMAIL] = true; db.names[STAFF_EMAIL] = 'Carol Example';
+  db.staff[STAFF_SYNTH] = 'fac-1'; db.names[STAFF_SYNTH] = 'Synth Only';
+  db.active[STAFF_SYNTH] = true; db.staffEmail[STAFF_SYNTH] = 'synth@example.com';
+  db.links.length = 0; db.trainings.length = 0; db.trainingWrites.length = 0; db.trainingStatus = 201;
+  db.catalog.length = 0;
+  db.catalog.push({ id: 'c-sync-1', external_ref: '5321597', title: "Residents' Rights for ARF", credit_hours: 1, topic_hours: {}, delivery: 'self_paced', counts_toward: 'direct_care', phase: null });
+  portal.enrollmentRows.length = 0; portal.users.length = 0; portal.enrollments.length = 0; portal.mode = 'ok';
+  portal.enrollmentRows.push(
+    { id: 9001, user_id: 601, course_id: 5321597, course_name: "Residents' Rights for ARF", email: 'caregiver@example.com', status: 'completed', date_completed: '2026-11-30T10:00:00Z', percentage_complete: 100 },
+    { id: 9002, user_id: 601, course_id: 9999, course_name: 'A course with no catalog row', email: 'caregiver@example.com', status: 'completed', date_completed: '2026-11-30T11:00:00Z', percentage_complete: 100 },
+    { id: 9003, user_id: 601, course_id: 5321597, course_name: "Residents' Rights for ARF", email: 'caregiver@example.com', status: 'in_progress', date_completed: null, percentage_complete: 40 },
+    { id: 9005, user_id: 602, course_id: 5321597, course_name: "Residents' Rights for ARF", email: staffLearnerEmail(STAFF_EMAIL), status: 'completed', date_completed: '2026-11-29T10:00:00Z', percentage_complete: 100 },
+    { id: 9006, user_id: 603, course_id: 5321597, course_name: "Residents' Rights for ARF", email: staffLearnerEmail(STAFF_SYNTH), status: 'completed', date_completed: '2026-11-28T10:00:00Z', percentage_complete: 100 },
+  );
+  const byId = (results, id) => results.find(x => x.staff_id === id);
+
+  // The portal list itself: email search, near shapes, unknown address.
+  let listed = await listEnrollmentsByEmail(KEYS, 'caregiver@example.com');
+  ok(!listed.error && listed.enrollments.length === 3 && listed.enrollments.map(e => e.id).join() === '9001,9002,9003', 'enrollments/search by email returns that learner\'s enrollments');
+  ok(listed.enrollments[0].course_id === 5321597 && listed.enrollments[0].status === 'completed' && listed.enrollments[0].date_completed === '2026-11-30T10:00:00Z', 'enrollment row carries course, status and completion date');
+  listed = await listEnrollmentsByEmail(KEYS, 'gone@example.com');
+  ok(!listed.error && listed.enrollments.length === 0, 'unknown address -> empty list, not a failure');
+
+  // First run: finished courses file, in-progress is shown not filed, the
+  // uncatalogued course is named not filed, and no link row was needed.
+  let r = await sync('fac-1', owner, OFF);
+  ok(r.status === 200 && r.data.results.length === 4, 'sync: four active staff on the home');
+  const carol = byId(r.data.results, STAFF_EMAIL);
+  ok(carol && carol.status === 'synced' && carol.synced === 2 && carol.already_filed === 0, 'sync: two completions filed for the emailed staff member');
+  ok(carol && carol.completed.length === 2 && carol.completed.every(x => x.completed_date) && carol.matched_via === 'both', 'sync: both addresses read, dates on the filed completions');
+  ok(carol && carol.in_progress.length === 1 && carol.in_progress[0].status === 'in_progress', 'sync: in-progress shown, not filed');
+  ok(carol && carol.not_filed.length === 1 && /catalog/.test(carol.not_filed[0].reason), 'sync: uncatalogued completion named, not filed');
+  const synth = byId(r.data.results, STAFF_SYNTH);
+  ok(synth && synth.status === 'synced' && synth.synced === 1 && synth.matched_via === 'synthetic', 'sync: learner under the old made-up address still found');
+  ok(byId(r.data.results, STAFF).status === 'no_email' && byId(r.data.results, STAFF2).status === 'no_email', 'sync: staff with no email skipped with a plain note');
+  ok(r.data.counts.synced === 2 && r.data.counts.no_email === 2 && r.data.counts.failed === 0, 'sync: counts say two synced, two without an email');
+  const filed = db.trainings.filter(t => ['learnupon:9001', 'learnupon:9005', 'learnupon:9006'].includes(t.source_ref));
+  ok(filed.length === 3 && filed.every(t => t.hours === 1 && t.facility_id === 'fac-1') && filed.find(t => t.source_ref === 'learnupon:9001').staff_id === STAFF_EMAIL
+    && filed.find(t => t.source_ref === 'learnupon:9006').staff_id === STAFF_SYNTH, 'sync: training rows on the right person and home, no link row needed');
+  ok(!db.trainings.some(t => t.source_ref === 'learnupon:9002' || t.source_ref === 'learnupon:9003'), 'sync: uncatalogued and unfinished enrollments wrote no rows');
+  ok(db.links.filter(l => l.learner_email === 'caregiver@example.com').length === 1
+    && db.links.filter(l => l.learner_email === 'synth@example.com').length === 1, 'sync: a learner-link row is left behind, so the next completion files through the webhook too');
+
+  // Second run: nothing filed twice, nothing doubled.
+  const before = db.trainings.length;
+  r = await sync('fac-1', owner, OFF);
+  const carol2 = byId(r.data.results, STAFF_EMAIL);
+  ok(r.status === 200 && carol2.synced === 0 && carol2.already_filed === 2 && byId(r.data.results, STAFF_SYNTH).already_filed === 1, 'sync again: already on record, not filed twice');
+  ok(db.trainings.length === before && db.links.length === 2, 'sync again: no duplicate training rows, no duplicate link rows');
+
+  // The gate is the same as the per-person link.
+  r = await sync('fac-1', member, OFF);
+  ok(r.status === 403 && db.trainings.length === before, 'sync: switch off, non-owner refused, nothing written');
+  r = await sync('fac-2', member, OPEN);
+  ok(r.status === 200 && r.data.results.length === 1 && r.data.results[0].status === 'no_email', 'sync: switch on, a home\'s administrator syncs their own staff');
+  r = await sync('fac-1', member, OPEN);
+  ok(r.status === 404, 'sync: switch on, still refused for another home\'s staff');
+  r = await sync('not-a-uuid', owner, OPEN);
+  ok(r.status === 404, 'sync: malformed home -> 404');
+  r = await sync(null, owner, OPEN, '{}');
+  ok(r.status === 404, 'sync: no home picked -> 404');
+  r = await call('/api/learnupon/sync-completions', { method: 'GET', headers: owner, e: OPEN });
+  ok(r.status === 405, 'sync: GET -> 405');
+  r = await sync('fac-1', { Origin: 'https://title22.app' }, OPEN);
+  ok(r.status === 401, 'sync: no sign-in -> 401');
+
+  // Portal down: the failure is per person, the rest still sync.
+  portal.mode = 'down';
+  r = await sync('fac-1', owner, OPEN);
+  ok(r.status === 200 && byId(r.data.results, STAFF_EMAIL).status === 'failed' && byId(r.data.results, STAFF_SYNTH).status === 'failed'
+    && byId(r.data.results, STAFF).status === 'no_email' && r.data.counts.failed === 2, 'sync: portal down -> failed per person, the others still reported');
+  portal.mode = 'ok';
+
+  // fileCompletion files without a link row at all — the point of the sync.
+  db.links.length = 0;
+  const direct = await fileCompletion({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_KEY: 'service' },
+    { staffId: STAFF, facilityId: 'fac-1', learnerEmail: 'direct@example.com', courseId: 5321597, enrollmentId: 9100, completedAt: '2026-11-30T12:00:00Z', status: 'completed' });
+  ok(direct.status === 'recorded' && db.trainings.some(t => t.source_ref === 'learnupon:9100' && t.staff_id === STAFF), 'fileCompletion: no link row, completion still files');
+  const nocat = await fileCompletion({ SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_KEY: 'service' },
+    { staffId: STAFF, facilityId: 'fac-1', learnerEmail: 'direct@example.com', courseId: 9999, enrollmentId: 9101, completedAt: '2026-11-30T12:00:00Z', status: 'completed' });
+  ok(nocat.status === 'no_course_hours' && !db.trainings.some(t => t.source_ref === 'learnupon:9101'), 'fileCompletion: no catalog row, nothing invented');
 }
 
 // The course numbers in wrangler.toml are exactly the four the partner gave.
