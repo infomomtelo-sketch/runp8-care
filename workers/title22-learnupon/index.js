@@ -16,6 +16,9 @@
 //   POST /api/learnupon/webhook   the address given to the partner for its portal
 //   POST /api/learnupon/sso       signed sign-on link for the signed-in Title22 user
 //   POST /api/learnupon/staff-link a link the owner texts to ONE staff member
+//   POST /api/learnupon/staff-enroll-all  one tap sets up EVERY active staff
+//                                 member of a home: a link and an enrollment
+//                                 each, same gate as the per-person link
 //   GET  /t/<token>               that link, opened on the staff member's phone
 //                                 (title22.app/train/<token> redirects here)
 //   POST /t/<token>               "Start my training": enrolls the staff
@@ -197,6 +200,41 @@ export function splitName(full) {
   return { first: parts[0] || '', last: parts.slice(1).join(' ') };
 }
 
+// Shared by the per-person link and enroll-all: revoke any live invite for
+// this staff member, store a fresh one (hash only), and record the learner
+// link so completions file to them. Returns { inv, link, expires_at } —
+// inv is the shape joinStaffGroup needs (learner_email, first_name,
+// last_name) — or { error: 'link_failed' }. The caller decides what the
+// link is for.
+async function makeStaffInvite(staffId, facilityId, userId, name, env) {
+  const email = staffLearnerEmail(staffId);
+  // One live link per staff member: a new one switches the old one off.
+  const off = await REST(env, `learnupon_staff_invites?staff_id=eq.${staffId}&revoked_at=is.null`, {
+    method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+    body: JSON.stringify({ revoked_at: new Date().toISOString() }),
+  });
+  if (!off.ok) return { error: 'link_failed' };
+
+  const token = randomBytes(24).toString('base64url');
+  const expires = new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
+  const inv = await REST(env, 'learnupon_staff_invites', {
+    method: 'POST', headers: { 'Prefer': 'return=minimal' },
+    body: JSON.stringify({
+      token_hash: hashToken(token), expires_at: expires, staff_id: staffId, facility_id: facilityId,
+      learner_email: email, first_name: name.first || null, last_name: name.last || null, created_by: userId,
+    }),
+  });
+  if (!inv.ok) return { error: 'link_failed' };
+
+  // Completions by this learner are this staff member's hours from now on.
+  const link = await REST(env, 'learnupon_learner_links', {
+    method: 'POST', headers: { 'Prefer': 'return=minimal' },
+    body: JSON.stringify({ learner_email: email, staff_id: staffId, facility_id: facilityId, linked_by: userId }),
+  });
+  if (!link.ok) return { error: 'link_failed' };
+  return { inv: { learner_email: email, first_name: name.first || null, last_name: name.last || null }, link: APP_TRAIN_URL + token, expires_at: expires };
+}
+
 async function handleStaffLink(request, env) {
   const cors = ssoCors(request);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -222,34 +260,90 @@ async function handleStaffLink(request, env) {
 
   const s = await REST(env, `staff?id=eq.${staffId}&select=full_name`);
   const name = splitName(s.ok ? ((await s.json())[0] || {}).full_name : '');
-  const email = staffLearnerEmail(staffId);
+  const made = await makeStaffInvite(staffId, facilityId, user.id, name, env);
+  if (made.error) return json({ error: 'link_failed' }, 500, cors);
 
-  // One live link per staff member: a new one switches the old one off.
-  const off = await REST(env, `learnupon_staff_invites?staff_id=eq.${staffId}&revoked_at=is.null`, {
-    method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({ revoked_at: new Date().toISOString() }),
-  });
-  if (!off.ok) return json({ error: 'link_failed' }, 500, cors);
+  return json({ link: made.link, expires_at: made.expires_at }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
 
-  const token = randomBytes(24).toString('base64url');
-  const expires = new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
-  const inv = await REST(env, 'learnupon_staff_invites', {
-    method: 'POST', headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({
-      token_hash: hashToken(token), expires_at: expires, staff_id: staffId, facility_id: facilityId,
-      learner_email: email, first_name: name.first || null, last_name: name.last || null, created_by: user.id,
-    }),
-  });
-  if (!inv.ok) return json({ error: 'link_failed' }, 500, cors);
+// ---- Set up training for every active staff member at once -----------------
+// POST /api/learnupon/staff-enroll-all — one tap on the Training tab ("Set
+// up training for all staff"). Same gate as the per-person link
+// (STAFF_LINKS_OPEN or partner-admin), same invite + learner link per
+// person, then the same joinStaffGroup enrollment each person gets when
+// they press "Start my training" on their own link. Runs one person at a
+// time so a slow portal answer for one person never takes the others
+// down; the response carries a per-person outcome, so partial progress
+// is visible. A fresh link is made for every person on every run,
+// exactly as handleStaffLink does — a new link switches the old one off.
+// The courses are the same list joinStaffGroup uses
+// (LEARNUPON_STAFF_COURSE_IDS — the agreement's designated free sample
+// courses, wrangler.toml); the paid catalog is not in that list.
 
-  // Completions by this learner are this staff member's hours from now on.
-  const link = await REST(env, 'learnupon_learner_links', {
-    method: 'POST', headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({ learner_email: email, staff_id: staffId, facility_id: facilityId, linked_by: user.id }),
-  });
-  if (!link.ok) return json({ error: 'link_failed' }, 500, cors);
+// As adminStaffFacility, but for a home directly: the caller owns it or
+// administers it. The id is checked as a safe identifier (letters,
+// digits, hyphens) before it goes into a query — real ids are UUIDs,
+// but the check is the shape, not the format, so a lookup for anything
+// else simply finds nothing.
+async function adminFacility(facilityId, userId, env) {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(String(facilityId))) return false;
+  const f = await REST(env, `facilities?id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(userId)}&select=id`);
+  if (f.ok && (await f.json()).length) return true;
+  const m = await REST(env, `facility_members?facility_id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(userId)}&role=eq.administrator&select=id`);
+  if (!m.ok) return false;
+  return (await m.json()).length > 0;
+}
 
-  return json({ link: APP_TRAIN_URL + token, expires_at: expires }, 200, { ...cors, 'Cache-Control': 'no-store' });
+async function handleStaffEnrollAll(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  // Same gate as the per-person link: every link opened creates a learner
+  // on the partner's portal, so until the partner agrees only the app
+  // owner may do it for a whole home at once.
+  const open = String(env.STAFF_LINKS_OPEN || '').toLowerCase() === 'true';
+  if (!open && !(await isPartnerAdmin(user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
+
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  if (!facilityId || !(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
+
+  // Active is the staff page's definition (active === true).
+  const sres = await REST(env, `staff?facility_id=eq.${encodeURIComponent(facilityId)}&active=eq.true&select=id,full_name&order=full_name`);
+  if (!sres.ok) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  const people = await sres.json();
+
+  const results = [];
+  for (const person of people) {
+    if (!person || !person.id) continue;
+    const name = splitName(person.full_name || '');
+    const made = await makeStaffInvite(person.id, facilityId, user.id, name, env);
+    if (made.error) {
+      results.push({ staff_id: person.id, name: person.full_name || 'Staff member', status: 'failed', note: 'Could not make the training link.', link: null, expires_at: null });
+      continue;
+    }
+    const g = await joinStaffGroup(env, made.inv);
+    if (g.status === 'failed') console.warn('title22-learnupon: staff courses not all set up:', g.note);
+    if (g.status !== 'off') await logStaffJoin(env, made.inv, g, 'title22_staff_enroll_all');
+    // 'ready' can mean just enrolled, or enrolled long ago: the enrollment
+    // steps say which — every one answered "already" means already set up.
+    const enrollSteps = (g.steps || []).filter(x => /^enrollment \d+$/.test(x.step || ''));
+    const allAlready = enrollSteps.length > 0 && enrollSteps.every(x => /already/i.test(x.says || ''));
+    let status = 'enrolled', note = null;
+    if (g.status === 'off') { status = 'not_configured'; note = 'Enrollment is not set up on the course platform yet.'; }
+    else if (g.status === 'failed') { status = 'failed'; note = g.note || 'Enrollment was refused.'; }
+    else if (allAlready) { status = 'already_set_up'; }
+    results.push({ staff_id: person.id, name: person.full_name || 'Staff member', status, note, link: made.link, expires_at: made.expires_at });
+  }
+  const counts = { enrolled: 0, already_set_up: 0, failed: 0, not_configured: 0 };
+  for (const r of results) if (r.status in counts) counts[r.status]++;
+  return json({ results, counts }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 function page(title, text, status) {
@@ -460,13 +554,15 @@ export async function joinStaffGroup(env, inv) {
   }
 }
 
-// One learnupon_events row per "Start my training", so what the portal said is
-// readable later. webhook_version 0 = written by Title22, not a webhook.
-async function logStaffJoin(env, inv, g) {
+// One learnupon_events row per "Start my training" (or per person in an
+// enroll-all run, webhook_type 'title22_staff_enroll_all'), so what the
+// portal said is readable later. webhook_version 0 = written by Title22,
+// not a webhook.
+async function logStaffJoin(env, inv, g, webhookType = 'title22_staff_join') {
   await REST(env, 'learnupon_events', {
     method: 'POST', headers: { 'Prefer': 'return=minimal' },
     body: JSON.stringify({
-      webhook_version: 0, webhook_type: 'title22_staff_join', learner_email: inv.learner_email,
+      webhook_version: 0, webhook_type: webhookType, learner_email: inv.learner_email,
       training_status: g.status, training_note: g.note || null, payload: { steps: g.steps || [], courses: g.courses || null },
     }),
   }).catch(() => null);
@@ -712,6 +808,7 @@ export default {
 
     if (url.pathname === '/api/learnupon/sso') return handleSso(request, env);
     if (url.pathname === '/api/learnupon/staff-link') return handleStaffLink(request, env);
+    if (url.pathname === '/api/learnupon/staff-enroll-all') return handleStaffEnrollAll(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
       if (request.method === 'GET') return handleStaffWelcome(token, env);

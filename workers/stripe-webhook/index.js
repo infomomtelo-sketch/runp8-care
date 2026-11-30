@@ -1137,18 +1137,18 @@ async function notifyCustomerEmail(env, payload) {
 // The OWNER alert for a training add-on activation (2026-11-22), decided
 // here and sent by title22-email through its /notify-addon-owner route —
 // same secret, same never-throws contract as notifyCustomerEmail above.
-// The buyer's confirmation promises a by-hand order check before their
-// staff are enrolled on CTC's platform; this call is what tells the
-// owner the check is due. Its dedupe key is its own
-// (addon_owner_alert:<subscription id>), so it can neither block nor be
-// blocked by the buyer's confirmation. Failures are console.error'd here
-// as well as returned: this alert has no customer watching for it, so it
-// gets both of the file's loud surfaces, not one.
+// A notification only, since 2026-11-30: enrollment is set up from
+// inside Title22, so there is no by-hand check for this call to assign.
+// Its dedupe key is its own (addon_owner_alert:<subscription id>), so
+// it can neither block nor be blocked by the buyer's confirmation.
+// Failures are console.error'd here as well as returned: this alert has
+// no customer watching for it, so it gets both of the file's loud
+// surfaces, not one.
 async function notifyOwnerAlert(env, payload) {
   try {
     if ((!emailWorkerBinding(env) && !env.EMAIL_WORKER_URL) || !env.EMAIL_SERVICE_SECRET) {
       const note = 'ADDON OWNER ALERT SKIPPED — EMAIL_WORKER / EMAIL_WORKER_URL / EMAIL_SERVICE_SECRET not configured ' +
-        'on stripe-webhook, so no enrollment-check alert was requested for subscription ' +
+        'on stripe-webhook, so no owner alert was requested for subscription ' +
         (payload.subscription_id || '(unknown)') + '. Activation and the buyer confirmation are unaffected.';
       console.error(note);
       return note;
@@ -1158,7 +1158,7 @@ async function notifyOwnerAlert(env, payload) {
     if (!res.ok) {
       const note = 'ADDON OWNER ALERT FAILED — title22-email answered HTTP ' + res.status + ' for subscription ' +
         (payload.subscription_id || '(unknown)') + ' (' + (data.error || 'no detail') + '). ' +
-        'Activation and the buyer confirmation are unaffected; the enrollment check is still due by hand.';
+        'Activation and the buyer confirmation are unaffected; enrollment is set up in the app, not by hand.';
       console.error(note);
       return note;
     }
@@ -1169,7 +1169,7 @@ async function notifyOwnerAlert(env, payload) {
   } catch (e) {
     const note = 'ADDON OWNER ALERT FAILED — could not reach title22-email for subscription ' +
       (payload.subscription_id || '(unknown)') + ': ' + ((e && e.message) || String(e)) +
-      '. Activation and the buyer confirmation are unaffected; the enrollment check is still due by hand.';
+      '. Activation and the buyer confirmation are unaffected; enrollment is set up in the app, not by hand.';
     console.error(note);
     return note;
   }
@@ -1981,12 +1981,12 @@ export default {
                 addon: addon.tier,
               });
               if (note && !warning) warning = note;
-              // And the owner's half of the same moment (2026-11-22):
-              // the confirmation just promised the buyer a by-hand
-              // order check before enrollment, so the owner is told the
-              // check is due — his alert, his dedupe key, and a failure
-              // here changes nothing above: not the flag, not the
-              // confirmation, not the 200.
+              // And the owner's half of the same moment (2026-11-22,
+              // notification-only since 2026-11-30): the buyer is told
+              // enrollment is set up from inside Title22, and the owner
+              // is told the add-on is active — his alert, his dedupe
+              // key, and a failure here changes nothing above: not the
+              // flag, not the confirmation, not the 200.
               const alertNote = await notifyOwnerAlert(env, {
                 dedupe_key: 'addon_owner_alert:' + obj.id,
                 user_id: userId,

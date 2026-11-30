@@ -1565,6 +1565,20 @@
           <div class="card-title">What you have <span class="badge badge-green">Active</span></div>
           <div id="training-entitlement-body" style="display:grid;gap:8px;font-size:13px;line-height:1.6"></div>
         </div>
+        <!-- Enroll-all (PR 3): one tap sets up every active staff member on
+             this home — a training link each, and each person enrolled in
+             their courses on the course platform. Shown only when training
+             is on and the viewer can send links; the Worker enforces the
+             same gate (see canSendTrainingLink). -->
+        <div class="card t22-training-entitlement" id="training-enroll-all-card" style="display:none;margin-bottom:16px">
+          <div class="card-title">Set up training for all staff</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6">One tap sets up every active staff member on this home: each person gets their own training link, and their courses are enrolled and waiting. Re-running it replaces everyone's links.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-primary" style="font-size:13px" id="training-enroll-all-btn" onclick="requestStaffEnrollAll()">Set up training for all staff</button>
+          </div>
+          <div id="training-enroll-all-msg" style="font-size:13px;margin-top:12px;display:none"></div>
+          <div id="training-enroll-all-out" style="display:none;margin-top:12px"></div>
+        </div>
         <div class="card" id="training-offer-block" style="display:none;margin-bottom:16px">
           <div class="card-title">Staff training</div>
           <div id="training-offer-body" style="font-size:13px;color:var(--text2);line-height:1.6"></div>
@@ -2276,6 +2290,7 @@ async function openPartnerTraining(){
   }catch(e){if(win)win.close();show('Could not open the course portal. Try again.',true);}
 }
 const LEARNUPON_STAFF_LINK_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/staff-link';
+const LEARNUPON_STAFF_ENROLL_ALL_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/staff-enroll-all';
 // Staff training links go to every home's owner and administrators once the
 // training partner agrees to learners being created on its portal. Until then
 // only the app owner sees the button. The Worker enforces the same switch
@@ -2324,6 +2339,61 @@ async function requestStaffTrainingLink(staffId,who,out,show){
     track('staff_training_link');
     return true;
   }catch(e){show('Could not make the link. Try again.',true);return false;}
+}
+// One tap sets up every active staff member on this home: a link each,
+// and each person enrolled in their courses on the course platform. A
+// fresh link is made for everyone on every run — the same rule as the
+// per-person link: a new link switches the old one off. Renders the
+// per-person outcomes into #training-enroll-all-out; returns false with
+// a message on failure.
+async function requestStaffEnrollAll(){
+  const btn=document.getElementById('training-enroll-all-btn');
+  const msg=document.getElementById('training-enroll-all-msg');
+  const out=document.getElementById('training-enroll-all-out');
+  const show=(t,bad)=>{if(msg){msg.style.display=t?'block':'none';msg.style.color=bad?'var(--red)':'var(--text2)';msg.textContent=t||'';}};
+  if(!currentFacility||!currentFacility.id){show('Open a home first.',true);return false;}
+  if(btn){btn.disabled=true;btn.textContent='Setting up…';}
+  if(out)out.style.display='none';
+  show('Setting up training for everyone on this home…');
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session){show('Please sign in again.',true);return false;}
+    const res=await fetch(LEARNUPON_STAFF_ENROLL_ALL_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!Array.isArray(data.results)){
+      show({not_configured:'Training links are not switched on yet.',not_allowed:'Training links are not available for your account yet.',not_signed_in:'Please sign in again.',facility_not_found:'Only this home\'s administrator can set up training.',staff_lookup_failed:'Could not read this home\'s staff. Try again.'}[data.error]||'Could not set up training. Try again.',true);
+      return false;
+    }
+    const c=data.counts||{};
+    const done=(c.enrolled||0)+(c.already_set_up||0);
+    show('');
+    if(!data.results.length){
+      out.innerHTML='<div style="font-size:13px;color:var(--text2)">No active staff on this home yet. Add a staff member first, then set up their training here.</div>';
+    }else{
+      out.innerHTML='<div style="font-weight:600;margin-bottom:8px">'+esc(done)+' of '+esc(data.results.length)+' set up'
+        +((c.failed||0)?' · '+esc(c.failed)+' failed':'')
+        +((c.not_configured||0)?' · '+esc(c.not_configured)+' not configured':'')
+        +'</div>'
+        +data.results.map(r=>{
+          const badge=r.status==='enrolled'?'<span class="badge badge-green">Enrolled</span>'
+            :r.status==='already_set_up'?'<span class="badge badge-green">Already set up</span>'
+            :r.status==='not_configured'?'<span class="badge badge-gray">Not configured</span>'
+            :'<span class="badge badge-red">Failed</span>';
+          const link=r.link?'<div style="word-break:break-all;font-family:monospace;font-size:12px;background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px;margin:8px 0">'+esc(r.link)+'</div>'
+            +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" data-copy="'+esc(r.link)+'">Copy link</button></div>':'';
+          const note=r.note?'<div style="font-size:12px;color:var(--text2);margin-top:8px">'+esc(r.note)+'</div>':'';
+          return '<div style="background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px;font-size:13px">'
+            +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-weight:600">'+esc(r.name||'Staff member')+'</span>'+badge+'</div>'
+            +link+note+'</div>';
+        }).join('')
+        +'<div style="font-size:12px;color:var(--text2)">Re-running replaces everyone\'s links. Only send each link to the person it names: anyone with it can take courses as them.</div>';
+      out.querySelectorAll('[data-copy]').forEach(b=>{b.onclick=()=>{navigator.clipboard.writeText(b.getAttribute('data-copy')).then(()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy link';},1600);},()=>{b.textContent='Press and hold the link to copy';});};});
+    }
+    out.style.display='block';
+    track('staff_training_enroll_all');
+    return true;
+  }catch(e){show('Could not set up training. Try again.',true);return false;}
+  finally{if(btn){btn.disabled=false;btn.textContent='Set up training for all staff';}}
 }
 // Partners card: for the staff member picked there.
 async function makeStaffTrainingLink(){
@@ -6381,6 +6451,10 @@ function renderTrainingTabState(){
   const offer=document.getElementById('training-offer-block');
   if(card)card.style.display=on?'':'none';
   if(offer)offer.style.display=on?'none':'';
+  // Enroll-all needs the same gate as a per-person link (training on, and
+  // the viewer can send links); the Worker checks it again.
+  const ea=document.getElementById('training-enroll-all-card');
+  if(ea)ea.style.display=(on&&canSendTrainingLink())?'':'none';
   const body=document.getElementById('training-entitlement-body');
   if(on&&body){
     const pkgs=(typeof T22_CART_TABLE!=='undefined'&&T22_CART_TABLE.packages)||{};

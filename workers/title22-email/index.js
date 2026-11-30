@@ -113,14 +113,17 @@ function emailTemplate(template, payload) {
   if (template === 'subscription_confirmed') {
     const info = planInfo(payload);
     if (info.addon) {
-      // The add-on confirmation (2026-11-22): its own copy, because the
-      // package wording would lie twice over — there is no package, and
-      // "nothing else is charged unless you choose an add-on" makes no
-      // sense to someone who just chose one. What the buyer is owed,
-      // said plainly: training is now ON in their account. The one step
-      // that is still done by a person — the by-hand order check before
-      // staff are enrolled on CTC's platform — is named as exactly
-      // that, the same promise the checkout page itself makes.
+      // The add-on confirmation (2026-11-22, reworded 2026-11-30): its own
+      // copy, because the package wording would lie twice over — there is
+      // no package, and "nothing else is charged unless you choose an
+      // add-on" makes no sense to someone who just chose one. What the
+      // buyer is owed, said plainly: training is now ON in their
+      // account, and enrollment is set up from inside Title22 — the
+      // owner opens Training and sets up training for all staff in one
+      // tap (workers/title22-learnupon, /api/learnupon/staff-enroll-all).
+      // Nothing here promises a by-hand order check or a wait for an
+      // email: before 2026-11-30 this paragraph promised exactly that
+      // check, and the enroll-all route is what replaced it.
       return {
         subject: `Your ${info.label} is active`,
         html: `
@@ -128,7 +131,7 @@ function emailTemplate(template, payload) {
           <h2 style="margin:0 0 12px">Training is on.</h2>
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active at <strong>${info.price}</strong>. It renews monthly until you cancel.</p>
           <p>Staff training is now on in your Title22 account. The courses are provided by CTC, a CDSS-approved training provider, and every certificate goes straight onto the staff record in Title22.</p>
-          <p>One step is still done by a person: we check each order by hand before staff are enrolled on the course platform. You will hear from us at this email when your staff can start.</p>
+          <p>Your staff's training is set up from inside Title22: open Training and set up training for all staff in one tap. Each person gets their own training link, and their courses are enrolled and waiting. There is no order check to wait for, and nothing to do by email.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
         </div>
@@ -398,23 +401,24 @@ function esc(v) {
   ));
 }
 
-// The add-on owner alert (2026-11-22, the owner-alert addition to the
-// add-on fix): when a Staff Training Add-On activates, the buyer's
-// confirmation promises them a by-hand order check before their staff
-// are enrolled on CTC's platform. That promise is a job for the OWNER,
-// and until this existed nothing told him the job was due — no admin
-// screen, no email; he would have had to notice a Stripe subscription.
-// This is that notice, in the signup alert's shape (owner mail, not
-// customer mail): who bought, which tier, which subscription, and the
-// job stated plainly. It renders through emailTemplate like every other
-// send so it rides the same claim-before-send path (sendOnce) — its
-// dedupe key is its own (addon_owner_alert:<subscription id>), so it
-// can neither block nor be blocked by the buyer's confirmation.
+// The add-on owner alert (2026-11-22, reworded 2026-11-30): when a Staff
+// Training Add-On activates, the owner is told who bought and which tier —
+// a notification, not a job. It used to assign one: the buyer's
+// confirmation promised a by-hand order check before enrollment, and this
+// alert told the owner the check was due. That promise is gone (the
+// confirmation now says enrollment is set up from inside Title22, one tap
+// for the whole home), so there is no by-hand half left to assign. This
+// is that notice, in the signup alert's shape (owner mail, not
+// customer mail): who bought, which tier, which subscription. It renders
+// through emailTemplate like every other send so it rides the same
+// claim-before-send path (sendOnce) — its dedupe key is its own
+// (addon_owner_alert:<subscription id>), so it can neither block nor be
+// blocked by the buyer's confirmation.
 function addonOwnerAlertEmail(payload) {
   const info = ADDON_INFO[String(payload.addon || '').toLowerCase()] ||
     { label: 'Staff Training Add-On', price: null };
   const buyer = payload.buyer_email || '(buyer email not supplied)';
-  const subject = `Training add-on active: ${buyer} — enrollment check due`;
+  const subject = `Training add-on active: ${buyer}`;
   const rows = [
     ['Buyer account', buyer],
     ['Add-on', info.label],
@@ -432,7 +436,7 @@ function addonOwnerAlertEmail(payload) {
         `<tr><td style="padding:4px 16px 4px 0;color:#5b6b66;vertical-align:top">${esc(k)}</td>` +
         `<td style="padding:4px 0"><strong>${esc(v)}</strong></td></tr>`).join('') +
       '</table>' +
-      `<p style="margin:14px 0 0;font-size:14px">The job: check this order by hand, enroll the home's staff on CTC's LearnUpon platform, then email the buyer at <strong>${esc(buyer)}</strong> when their staff can start. That by-hand check is what the buyer's confirmation email promised them.</p>` +
+      `<p style="margin:14px 0 0;font-size:14px">No by-hand step: the buyer sets up their staff's training from inside Title22 (Training — set up training for all staff, one tap for the whole home). Their confirmation already tells them where to go. Nothing to check, and nothing to email them.</p>` +
       '</div>',
   };
 }
@@ -599,8 +603,10 @@ function signupEmail(event, record) {
 //                              same stripe-webhook on the same secret,
 //                              at the moment a training add-on activates:
 //                              the OWNER's notice (to SIGNUP_NOTIFY_TO)
-//                              that the by-hand CTC enrollment check the
-//                              buyer's confirmation promised is now due.
+//                              that a training add-on is active — a
+//                              notification only, since 2026-11-30, when
+//                              enrollment moved into the app and the
+//                              by-hand check it used to assign went away.
 //   refund_training_removed <- POST /notify-payment (the same route, a
 //                              third template), called by stripe-webhook
 //                              reacting to a FULL charge.refunded: the
@@ -1153,9 +1159,9 @@ async function notifyAddonBlocked(request, env) {
 // The refund's sibling of /notify-addon-owner above: same caller, same
 // shared secret (EMAIL_SERVICE_SECRET), same claim-before-send path,
 // same recipient (SIGNUP_NOTIFY_TO) — but the task runs the other way.
-// Activation's alert says an enrollment check is due; this one says an
-// UNenrollment is due, because a full refund cancelled the training the
-// enrollment fed. The caller names the dedupe key
+// Activation's alert is only a notification now (enrollment is set up in
+// the app); this one says an UNenrollment is due, because a full refund
+// cancelled the training the enrollment fed. The caller names the dedupe key
 // (refund_owner_alert:<charge id>) — its own key, separate from the
 // buyer's refund_buyer:<charge id>, so neither send can block the
 // other. kind says which half of the rule fired: a package refund
