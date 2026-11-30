@@ -15,9 +15,13 @@ const env = { LEARNUPON_WEBHOOK_SECRET: SECRET, SUPABASE_URL: 'https://db.exampl
 let inserts, insertStatus = 201;
 const joins = [];
 const STAFF = '11111111-2222-3333-4444-555555555555';
+const STAFF2 = '22222222-3333-4444-5555-666666666666';
+const STAFF_GONE = '33333333-4444-5555-6666-777777777777';
 const OTHER_STAFF = '99999999-2222-3333-4444-555555555555';
 const db = {
-  staff: { [STAFF]: 'fac-1', [OTHER_STAFF]: 'fac-2' },
+  staff: { [STAFF]: 'fac-1', [STAFF2]: 'fac-1', [STAFF_GONE]: 'fac-1', [OTHER_STAFF]: 'fac-2' },
+  names: { [STAFF]: 'Daniel Reyes', [STAFF2]: 'Maria de la Cruz', [STAFF_GONE]: 'Gone Person', [OTHER_STAFF]: 'Other Home' },
+  active: { [STAFF]: true, [STAFF2]: true, [STAFF_GONE]: false, [OTHER_STAFF]: true },
   facilities: { 'fac-1': 'u-owner', 'fac-2': 'someone-else' },
   members: [{ facility_id: 'fac-2', user_id: 'u-member', role: 'administrator' }],
   links: [], catalog: [], trainings: [], trainingWrites: [], trainingStatus: 201, invites: [],
@@ -47,6 +51,14 @@ globalThis.fetch = async (url, init = {}) => {
   // A tiny stand-in for the four tables the hours path reads and writes.
   const q = new URL(url).searchParams;
   if (url.startsWith('https://db.example/rest/v1/staff?')) {
+    if (q.get('facility_id')) {
+      const fac = q.get('facility_id').replace('eq.', '');
+      const onlyActive = q.get('active') === 'eq.true';
+      const rows = Object.entries(db.staff).filter(([, f]) => f === fac)
+        .filter(([id]) => !onlyActive || db.active[id] === true)
+        .map(([id]) => ({ id, full_name: db.names[id] || 'Staff', active: db.active[id] }));
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
     const s = db.staff[q.get('id').replace('eq.', '')];
     return new Response(JSON.stringify(s ? [{ facility_id: s }] : []), { status: 200 });
   }
@@ -537,6 +549,69 @@ const v2Headers = (body, secret = SECRET) => ({
     && !JSON.stringify(r.data).includes('@learners'), 'health shows the last join, step by step, with no email address');
   r = await call('/health', { method: 'GET', e: CRS });
   ok(r.data.staff_group.ready === true && r.data.staff_group.LEARNUPON_STAFF_COURSE_IDS === 2 && !JSON.stringify(r.data).includes('api-pass'), 'health says it is ready and how many courses, never a value');
+}
+
+// One tap sets up every active staff member on a home.
+{
+  const SSO = { ...env, LEARNUPON_SQSSO_SECRET: 'sso-secret', LEARNUPON_PORTAL_URL: 'https://portal.example' };
+  const KEYS = { ...SSO, LEARNUPON_API_USERNAME: 'api-user', LEARNUPON_API_PASSWORD: 'api-pass' };
+  const CRS = { ...KEYS, LEARNUPON_STAFF_COURSE_IDS: ' 11, 22 ,x,' };
+  const OPEN = { ...CRS, STAFF_LINKS_OPEN: 'true' };
+  const OFF = { ...CRS, STAFF_LINKS_OPEN: 'false' };
+  const owner = { Origin: 'https://title22.app', Authorization: 'Bearer owner' };
+  const member = { Origin: 'https://title22.app', Authorization: 'Bearer member' };
+  const enrollAll = (facilityId, headers, e, body) => call('/api/learnupon/staff-enroll-all', {
+    headers, e, body: body !== undefined ? body : JSON.stringify({ facility_id: facilityId }),
+  });
+  portal.users.length = 0; portal.enrollments.length = 0; portal.members.length = 0; portal.calls.length = 0; portal.mode = 'ok';
+  db.invites.length = 0; db.links.length = 0;
+
+  // First run: both active staff on the home, the inactive one left out.
+  let r = await enrollAll('fac-1', owner, OFF);
+  ok(r.status === 200 && r.data.results.length === 2, 'enroll-all: both active staff, inactive left out');
+  ok(r.data.results.every(x => x.status === 'enrolled' && /^https:\/\/title22\.app\/train\/[A-Za-z0-9_-]{32}$/.test(x.link)), 'enroll-all: each person enrolled with their own link');
+  ok(r.data.counts.enrolled === 2 && r.data.counts.already_set_up === 0 && r.data.counts.failed === 0 && r.data.counts.not_configured === 0, 'enroll-all: counts say two enrolled');
+  ok(db.invites.length === 2 && db.links.length === 2 && portal.enrollments.length === 4, 'enroll-all: invite + learner link + two course enrollments per person');
+  ok(portal.users.find(u => u.email === staffLearnerEmail(STAFF)).first_name === 'Daniel', 'enroll-all: portal learner named as Title22 has them');
+  // logStaffJoin posts one row object; the webhook posts an array of rows.
+  const logged = inserts.flatMap(i => Array.isArray(i.rows) ? i.rows : [i.rows])
+    .filter(row => row.webhook_type === 'title22_staff_enroll_all');
+  ok(logged.length === 2 && logged.every(row => row.training_status === 'joined' && Array.isArray(row.payload.steps)), 'enroll-all: one learnupon_events row per person, with the portal steps');
+
+  // Second run: everyone already enrolled, and the old links are switched off.
+  r = await enrollAll('fac-1', owner, OFF);
+  ok(r.status === 200 && r.data.results.every(x => x.status === 'already_set_up'), 'enroll-all again: already set up, not enrolled twice');
+  ok(r.data.counts.already_set_up === 2 && portal.enrollments.length === 4, 'enroll-all again: counts say two already set up, no duplicate enrollments');
+  ok(db.invites.length === 4 && db.invites.filter(i => !i.revoked_at).length === 2, 'enroll-all again: fresh links, old ones revoked');
+
+  // The gate is the same as the per-person link.
+  r = await enrollAll('fac-1', member, OFF);
+  ok(r.status === 403 && db.invites.length === 4, 'enroll-all: switch off, non-owner refused, nothing made');
+  r = await enrollAll('fac-2', member, OPEN);
+  ok(r.status === 200 && r.data.results.length === 1 && r.data.results[0].status === 'enrolled' && r.data.results[0].name === 'Other Home', 'enroll-all: switch on, a home\'s administrator sets up their own staff');
+  r = await enrollAll('fac-1', member, OPEN);
+  ok(r.status === 404, 'enroll-all: switch on, still refused for another home\'s staff');
+  r = await enrollAll('not-a-uuid', owner, OPEN);
+  ok(r.status === 404, 'enroll-all: malformed home -> 404');
+  r = await enrollAll(null, owner, OPEN, '{}');
+  ok(r.status === 404, 'enroll-all: no home picked -> 404');
+  r = await call('/api/learnupon/staff-enroll-all', { method: 'GET', headers: owner, e: OPEN });
+  ok(r.status === 405, 'enroll-all: GET -> 405');
+  r = await enrollAll('fac-1', { Origin: 'https://title22.app' }, OPEN);
+  ok(r.status === 401, 'enroll-all: no sign-in -> 401');
+
+  // Portal down: the link is still made, the failure is per person.
+  portal.mode = 'down';
+  r = await enrollAll('fac-1', owner, OPEN);
+  ok(r.status === 200 && r.data.results.every(x => x.status === 'failed' && x.link && /enrollment|network|timeout/i.test(x.note || '')), 'enroll-all: portal down -> failed per person, link still made');
+  ok(r.data.counts.failed === 2, 'enroll-all: portal down counts say two failed');
+  portal.mode = 'ok';
+
+  // Enrollment not set up on the portal: link made, status says so.
+  const before = portal.calls.length;
+  r = await enrollAll('fac-1', owner, SSO);
+  ok(r.status === 200 && r.data.results.every(x => x.status === 'not_configured' && x.link && x.note), 'enroll-all: no portal keys -> not configured, link still made');
+  ok(portal.calls.length === before, 'enroll-all: not configured -> no portal call at all');
 }
 
 // The course numbers in wrangler.toml are exactly the four the partner gave.
