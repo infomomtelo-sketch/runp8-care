@@ -16,9 +16,9 @@
 //   POST /api/learnupon/webhook   the address given to the partner for its portal
 //   POST /api/learnupon/sso       signed sign-on link for the signed-in Title22 user
 //   POST /api/learnupon/staff-link a link the owner texts to ONE staff member
-//   POST /api/learnupon/staff-enroll-all  one tap sets up EVERY active staff
-//                                 member of a home: a link and an enrollment
-//                                 each, same gate as the per-person link
+//   POST /api/learnupon/sync-completions  pull a home's completions from
+//                                 the portal into staff records: who is
+//                                 learning what, on this home
 //   GET  /t/<token>               that link, opened on the staff member's phone
 //                                 (title22.app/train/<token> redirects here)
 //   POST /t/<token>               "Start my training": enrolls the staff
@@ -737,19 +737,36 @@ export async function recordTraining(env, row) {
   const link = (await links.json())[0];
   if (!link) return { status: 'no_staff_link', note: 'no one signed on from Title22 as this learner before the completion' };
 
-  const cat = await REST(env, `title22_course_catalog?external_ref=eq.${encodeURIComponent(String(row.course_id))}`
+  return fileCompletion(env, {
+    staffId: link.staff_id, facilityId: link.facility_id, learnerEmail: row.learner_email,
+    courseId: row.course_id, enrollmentId: row.enrollment_id, completedAt: row.completed_at, status: row.status,
+  });
+}
+
+// The filing itself, shared by the webhook (recordTraining, after the link
+// lookup) and the completion sync (after the email match). Same catalog
+// lookup by external_ref, same dedupe on source_ref, same rows. Never
+// guesses hours: no catalog row means not filed.
+export async function fileCompletion(env, { staffId, facilityId, learnerEmail, courseId, enrollmentId, completedAt, status }) {
+  if (!DONE.has(String(status || '').toLowerCase())) return { status: 'not_completed', note: `status ${status || 'missing'}` };
+  if (!learnerEmail || !courseId || !enrollmentId || !completedAt) {
+    return { status: 'no_staff_link', note: 'completion is missing the learner, course, enrollment or date' };
+  }
+  if (isNaN(new Date(completedAt))) return { status: 'not_completed', note: `unreadable completion date ${String(completedAt).slice(0, 40)}` };
+
+  const cat = await REST(env, `title22_course_catalog?external_ref=eq.${encodeURIComponent(String(courseId))}`
     + '&select=id,title,credit_hours,topic_hours,delivery,counts_toward,phase&limit=1');
   if (!cat.ok) return { error: 'catalog_lookup_failed' };
   const course = (await cat.json())[0];
-  if (!course) return { status: 'no_course_hours', note: `course ${row.course_id} has no catalog entry, so no hours were logged` };
+  if (!course) return { status: 'no_course_hours', note: `course ${courseId} has no catalog entry, so no hours were logged` };
 
-  const date = pacificDate(row.completed_at);
-  const entries = courseToEntries(course, link.staff_id, date).map(e => ({
+  const date = pacificDate(completedAt);
+  const entries = courseToEntries(course, staffId, date).map(e => ({
     ...e,
-    facility_id: link.facility_id,
+    facility_id: facilityId,
     hours: Number(e.hours),
     notes: 'Completed on the training partner\'s course portal.',
-    source_ref: `learnupon:${row.enrollment_id}`,
+    source_ref: `learnupon:${enrollmentId}`,
   }));
   const ins = await REST(env, 'staff_trainings?on_conflict=source_ref,topic_area', {
     method: 'POST', headers: { 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
@@ -762,6 +779,162 @@ export async function recordTraining(env, row) {
   const hours = entries.reduce((n, e) => n + e.hours, 0);
   return { status: 'recorded', note: `${hours} h on ${date}` };
 }
+
+// One learner's enrollments, from the portal's own list (LearnUpon API
+// guide, "Search for enrollments": GET /enrollments/search?email=).
+// The answer is near {"enrollments":[...]}; accept the near shapes too.
+// 500 per page; follow LU-Has-Next-Page, up to 5 pages. A 404 for an
+// unknown address is an empty list, not a failure.
+export async function listEnrollmentsByEmail(env, email) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await portalApi(env, 'enrollments/search?email=' + encodeURIComponent(email) + (page > 1 ? '&page=' + page : ''));
+    const text = await r.text().catch(() => '');
+    if (r.status === 404) return { enrollments: out };
+    if (!r.ok) return { error: `enrollments search ${r.status}` };
+    let d = null; try { d = JSON.parse(text); } catch { d = null; }
+    const rows = [].concat((d && (d.enrollments || d.enrollment)) || (Array.isArray(d) ? d : []));
+    for (const e of rows) {
+      if (!e || typeof e !== 'object') continue;
+      out.push({
+        id: num(e.id), course_id: num(e.course_id), course_name: str(e.course_name),
+        status: str(e.status), date_completed: str(e.date_completed), email: str(e.email),
+      });
+    }
+    if (String(r.headers.get('lu-has-next-page') || '').toLowerCase() !== 'true') break;
+  }
+  return { enrollments: out };
+}
+
+// One learner-link row for an email the sync proved belongs to this staff
+// member on this home, so later completions file through the webhook
+// without another sync. Only when no row exists for the email yet.
+async function ensureLearnerLink(env, email, staffId, facilityId, userId) {
+  try {
+    const r = await REST(env, `learnupon_learner_links?learner_email=eq.${encodeURIComponent(email)}&select=id&limit=1`);
+    if (!r.ok) return;
+    if ((await r.json()).length) return;
+    await REST(env, 'learnupon_learner_links', {
+      method: 'POST', headers: { 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ learner_email: email, staff_id: staffId, facility_id: facilityId, linked_by: userId }),
+    }).catch(() => null);
+  } catch { /* the sync already filed the completion; the link is a bonus */ }
+}
+
+async function handleStaffSyncCompletions(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_API_USERNAME || !env.LEARNUPON_API_PASSWORD || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  // Same gate as the per-person link: reading a learner's enrollments is
+  // the partner's data, so until the partner agrees only the app owner
+  // may pull it for a whole home at once.
+  const open = String(env.STAFF_LINKS_OPEN || '').toLowerCase() === 'true';
+  if (!open && !(await isPartnerAdmin(user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
+
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  if (!facilityId || !(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
+
+  // Active is the staff page's definition (active === true).
+  const sres = await REST(env, `staff?facility_id=eq.${encodeURIComponent(facilityId)}&active=eq.true&select=id,full_name,email&order=full_name`);
+  if (!sres.ok) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  const people = await sres.json();
+
+  const results = [];
+  for (const person of people) {
+    if (!person || !person.id) continue;
+    const name = person.full_name || 'Staff member';
+    const email = (person.email || '').trim().toLowerCase();
+    const base = { staff_id: person.id, name, synced: 0, already_filed: 0, completed: [], in_progress: [], not_filed: [], learner_email: email || null, matched_via: null };
+    if (!email) {
+      results.push({ ...base, status: 'no_email', note: 'No email on file — add one to sync their completions.' });
+      continue;
+    }
+    // One person at a time, so a slow portal answer for one never takes
+    // the others down.
+    let found = [];
+    try {
+      const primary = await listEnrollmentsByEmail(env, email);
+      if (primary.error) throw new Error(primary.error);
+      found = primary.enrollments;
+      let via = found.length ? 'email' : null;
+      // Enrolled before emails existed? The learner may also live under
+      // the made-up address; read both lists and merge by enrollment id.
+      const synthetic = staffLearnerEmail(person.id);
+      if (synthetic !== email) {
+        const alt = await listEnrollmentsByEmail(env, synthetic);
+        if (alt.error) throw new Error(alt.error);
+        const seen = new Set(found.map(e => e.id));
+        for (const e of alt.enrollments) if (e.id != null && !seen.has(e.id)) { seen.add(e.id); found.push(e); }
+        if (alt.enrollments.length) via = via ? 'both' : 'synthetic';
+      }
+      base.matched_via = via;
+    } catch (err) {
+      results.push({ ...base, status: 'failed', note: 'Could not read their courses from the course platform. Try again.' });
+      continue;
+    }
+    for (const e of found) {
+      const title = e.course_name || 'A course';
+      if (!DONE.has(String(e.status || '').toLowerCase())) {
+        base.in_progress.push({ course_title: title, status: e.status || 'in_progress' });
+        continue;
+      }
+      if (e.id == null || e.course_id == null) {
+        base.not_filed.push({ course_title: title, reason: 'The course platform did not return an enrollment or course number — not filed.' });
+        continue;
+      }
+      if (!e.date_completed || isNaN(new Date(e.date_completed))) {
+        base.not_filed.push({ course_title: title, reason: 'Finished but no completion date came back — not filed.' });
+        continue;
+      }
+      // Already on the record? Never file the same completion twice.
+      const prior = await REST(env, `staff_trainings?source_ref=eq.${encodeURIComponent('learnupon:' + e.id)}&select=id&limit=1`);
+      const already = prior.ok && (await prior.json()).length > 0;
+      if (already) {
+        base.already_filed++;
+        base.completed.push({ course_title: title, completed_at: e.date_completed, completed_date: pacificDate(e.date_completed), filed: 'already' });
+        continue;
+      }
+      const filed = await fileCompletion(env, {
+        staffId: person.id, facilityId, learnerEmail: email,
+        courseId: e.course_id, enrollmentId: e.id, completedAt: e.date_completed, status: e.status,
+      });
+      if (filed.status === 'recorded') {
+        base.synced++;
+        base.completed.push({ course_title: title, completed_at: e.date_completed, completed_date: pacificDate(e.date_completed), filed: 'new' });
+        // So the next completion by this learner files through the
+        // webhook too: the portal enrollment never made a link row.
+        await ensureLearnerLink(env, email, person.id, facilityId, user.id);
+      } else if (filed.status === 'no_course_hours') {
+        base.not_filed.push({ course_title: title, reason: 'Not in the course catalog — not filed.' });
+      } else if (filed.error) {
+        base.not_filed.push({ course_title: title, reason: 'Could not save it. Try again.' });
+      } else {
+        base.not_filed.push({ course_title: title, reason: filed.note || 'Not filed.' });
+      }
+    }
+    results.push({ ...base, status: 'synced', note: null });
+  }
+  const counts = { synced: 0, no_email: 0, failed: 0 };
+  for (const r of results) if (r.status in counts) counts[r.status]++;
+  return json({ results, counts }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+// ---- Pull completions from the portal ------------------------------------
+// POST /api/learnupon/sync-completions — one tap on the Training tab
+// ("Sync completions"). Reads every active staff member's enrollments
+// from the portal and files the finished ones onto their training
+// record, the same way the webhook files them. The webhook can only
+// file a completion when a learner-link row already exists for that
+// learner; a portal-side enrollment (an owner enrolling by hand) creates
+// no link row, so the completion files nowhere until this sync.
+// Same gate as the per-person link (STAFF_LINKS_OPEN or partner-admin).
 
 async function insertRows(env, rows) {
   // Dedupe on (enrollment_id, completed_at, webhook_type): LearnUpon retries a
@@ -818,6 +991,7 @@ export default {
     if (url.pathname === '/api/learnupon/sso') return handleSso(request, env);
     if (url.pathname === '/api/learnupon/staff-link') return handleStaffLink(request, env);
     if (url.pathname === '/api/learnupon/staff-enroll-all') return handleStaffEnrollAll(request, env);
+    if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
       if (request.method === 'GET') return handleStaffWelcome(token, env);
