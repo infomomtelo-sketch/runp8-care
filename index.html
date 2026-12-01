@@ -2951,8 +2951,11 @@ function clearT22BinderSection(kind){
 // The shell from step 2 fills with the real views, ported from the
 // binder (title22-binder app/index.html) and fed by ONE read:
 // GET /binder/state through t22BinderFetch (step 1). READ-ONLY is the
-// whole point of this step — nothing here writes to the corner: no
-// marks, no sign-off, no notes, no PRN. The binder's renderers are
+// whole point of this step — none of the views writes to the corner:
+// no marks, no sign-off, no notes, no PRN. The one write in this file
+// is step 4's staff seed (just below t22bEnsureState): a first-fill
+// PUT of the corner's facility staff list, only when it is empty. The
+// binder's renderers are
 // ported with their write furniture left off (no tap-to-mark wiring,
 // no Signing-as field, no add forms); steps 5+ wire the writes.
 //
@@ -3058,8 +3061,65 @@ async function t22bEnsureState(){
   const j=await t22BinderFetch('/binder/state');
   if(!currentFacility||currentFacility.id!==fid)throw new Error('The home changed while the binder record was loading.');
   t22bState=j||{};t22bStateFid=fid;
+  t22bSeedStaffIfEmpty(fid);  // step 4: first-fill the corner staff list (fire-and-forget, fail-closed)
   return t22bState;
 }
+// ===== MAR INSIDE TITLE22: STAFF SEED (build step 4) =====
+//
+// The corner keeps its own facility staff list — the names and initials
+// MAR sign-off uses (step 5). In the binder that list is typed by hand:
+// the duplicate setup this build exists to kill (SPEC §5). Here it is a
+// first-fill only. On the first state load for a home whose corner
+// staff list is EMPTY, seed it from Title22's own staff table for that
+// home — the same rows loadStaff() reads — as { name, role, initials },
+// the exact element shape the binder's differ sends (binder-wiring.js
+// staffSnap), with initials derived the way Title22 derives them. The
+// write is exactly one call, the binder transport's own putStaff:
+// PUT /binder/facility/staff with { staff } (facility_id rides in the
+// body via t22BinderFetch, as the transport's fbody does it).
+//
+// Title22's Staff tab stays the master list; there is NO staff editor
+// in the MAR section, and the seed never overwrites: a corner list with
+// even one name on it is the home's list, untouched. An unexpected
+// non-array corner value is likewise hands-off. Re-seed happens only
+// when the corner list is empty (SPEC §5 — a one-way first-fill, not a
+// sync engine). Fire-and-forget from t22bEnsureState, wrapped in
+// try/catch end to end: if anything fails — the staff read, the PUT —
+// the MAR still renders read-only and nothing else changes.
+const t22bStaffSeedTried={};
+function t22bTitle22Initials(name){
+  // Title22's own derivation, verbatim (the staff/resident card
+  // avatars): first letter of each word, uppercased, capped at two.
+  return String(name||'').split(' ').map(function(w){return w[0];}).join('').toUpperCase().slice(0,2);
+}
+async function t22bSeedStaffIfEmpty(fid){
+  try{
+    if(t22bStaffSeedTried[fid])return;
+    if(!t22BinderCornerMode()||!currentFacility||currentFacility.id!==fid)return;
+    const fac=(t22bState&&t22bStateFid===fid&&t22bState.facility)||{};
+    if(Array.isArray(fac.staff)){
+      if(fac.staff.length)return;  // the home already has its list — never overwrite
+    }else if(fac.staff){
+      return;                      // unexpected shape — hands off
+    }
+    t22bStaffSeedTried[fid]=true;
+    const{data}=await sb.from('staff').select('*').eq('facility_id',fid).order('full_name');
+    const staff=[];
+    (data||[]).forEach(function(s){
+      const name=String(s.full_name||s.name||'').trim();
+      if(!name)return;
+      staff.push({name:name,role:ROLE_LABELS[s.role]||s.role||'Caregiver',initials:t22bTitle22Initials(name)||'—'});
+    });
+    if(!staff.length)return;       // no Title22 staff to seed from — nothing to fill
+    if(!t22bStillHere(fid))return; // the home changed while seeding — drop it
+    await t22BinderFetch('/binder/facility/staff',{method:'PUT',body:{staff:staff},facility:fid});
+    if(t22bState&&t22bStateFid===fid){
+      if(!t22bState.facility)t22bState.facility={};
+      t22bState.facility.staff=staff;  // the cached read now tells the truth
+    }
+  }catch(e){/* fail closed: the MAR renders read-only; nothing else changes */}
+}
+
 function t22bStillHere(fid){
   return t22BinderCornerMode()&&!!currentFacility&&currentFacility.id===fid;
 }
