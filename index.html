@@ -2635,6 +2635,102 @@ function t22CornerQS(o){
   return p.toString();
 }
 
+// ===== MAR INSIDE TITLE22: BINDER CORNER CLIENT (build step 1 — DARK) =====
+//
+// Transport for the LIVE binder corner (title22-binder-corner stack) — a
+// different API from the Phase-2 MAR corner above: it speaks /binder/*
+// routes, not /mar/* routes. T22_CORNER_URL above is NOT touched, and
+// neither is T22_BINDER_URL further down (that constant is the binder
+// APP's web address, binder.title22.app — this one is the corner API,
+// so it is named T22_BINDER_API_URL to keep the two apart).
+//
+// DARK: nothing in the app calls this client yet. No UI, no nav, no gate
+// reads it — t22MarAllowed() and showMAR are exactly as they were. It
+// ships first so the steps after it build on a verified client.
+//
+// Contract (the binder's app/binder-transport.js, adapted):
+//  - Authorization: Bearer <Supabase session JWT> on every /binder/*
+//    call — the session is native here (sb.auth.getSession(), the same
+//    way t22CornerFetch gets it). No hand-off.
+//  - The facility is named on every call: ?facility=<facilities.id> on
+//    GETs, facility_id in the JSON body on writes. The id is
+//    currentFacility.id — the same id the Binders door already sends.
+//  - The first call of a session gets the long timeout (40s — corner
+//    cold start) plus ONE retry on timeout; later calls get 30s.
+const T22_BINDER_API_URL = 'https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com';
+const T22_BINDER_FIRST_TIMEOUT_MS = 40000;
+const T22_BINDER_TIMEOUT_MS = 30000;
+let t22BinderFirstCallDone = false;
+
+function T22BinderError(status,body){
+  this.name='T22BinderError';
+  this.status=status;
+  this.body=body||{};
+  this.message=(body&&body.error)||('Binder corner answered '+status);
+}
+
+async function t22BinderCall(method,path,body,opts){
+  opts=opts||{};
+  const headers={'Content-Type':'application/json'};
+  if(!opts.noAuth){
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session||!session.access_token)throw new Error('Your session expired. Sign in again and retry.');
+    headers['Authorization']='Bearer '+session.access_token;
+  }
+  const timeoutMs=t22BinderFirstCallDone?T22_BINDER_TIMEOUT_MS:T22_BINDER_FIRST_TIMEOUT_MS;
+  let attempt=0;
+  while(true){
+    attempt++;
+    const ctl=('AbortController' in window)?new AbortController():null;
+    const timer=ctl?setTimeout(function(){ctl.abort();},timeoutMs):null;
+    try{
+      const res=await fetch(T22_BINDER_API_URL+path,{
+        method:method,
+        headers:headers,
+        body:body?JSON.stringify(body):undefined,
+        signal:ctl?ctl.signal:undefined
+      });
+      if(timer)clearTimeout(timer);
+      t22BinderFirstCallDone=true;
+      const text=await res.text();
+      let json={};
+      try{json=text?JSON.parse(text):{};}catch(e){json={raw:text};}
+      if(!res.ok)throw new T22BinderError(res.status,json);
+      return json;
+    }catch(err){
+      if(timer)clearTimeout(timer);
+      // Contract: retry ONCE on timeout of the first call (cold start).
+      if(attempt===1&&!t22BinderFirstCallDone&&err&&err.name==='AbortError')continue;
+      throw err;
+    }
+  }
+}
+
+// t22BinderFetch(path, opts) — t22CornerFetch's call shape, binder corner.
+// opts: {method, body, facility, noAuth}. Unless opts.noAuth is set or
+// opts.facility===null is passed, the call is keyed to a facility:
+// opts.facility when given, else currentFacility.id — appended as
+// ?facility= on GETs, merged as facility_id into the body on writes.
+async function t22BinderFetch(path,opts){
+  opts=opts||{};
+  const method=opts.method||'GET';
+  let p=path,body=opts.body||null;
+  if(!opts.noAuth&&opts.facility!==null){
+    let fid=opts.facility;
+    if(fid===undefined){
+      try{fid=(typeof currentFacility!=='undefined'&&currentFacility)?currentFacility.id:undefined;}catch(e){}
+    }
+    if(fid){
+      if(method==='GET'){
+        p+=(p.indexOf('?')>=0?'&':'?')+'facility='+encodeURIComponent(fid);
+      }else{
+        body=Object.assign({facility_id:fid},body||{});
+      }
+    }
+  }
+  return t22BinderCall(method,p,body,opts);
+}
+
 // ===== TITLE22 LITE =====
 // Lite is facility and staff compliance only. Resident records, medications,
 // the MAR and LIC 602A are out of the product — that is what takes the BAA
