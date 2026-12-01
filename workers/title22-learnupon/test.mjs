@@ -25,11 +25,11 @@ const db = {
   active: { [STAFF]: true, [STAFF2]: true, [STAFF_GONE]: false, [OTHER_STAFF]: true },
   staffEmail: { [STAFF_EMAIL]: 'caregiver@example.com' },
   facilities: { 'fac-1': 'u-owner', 'fac-2': 'someone-else' },
-  members: [{ facility_id: 'fac-2', user_id: 'u-member', role: 'administrator' }],
+  members: [{ facility_id: 'fac-2', user_id: 'u-member', role: 'administrator' }, { facility_id: 'fac-1', user_id: 'u-member', role: 'caregiver' }],
   links: [], catalog: [], trainings: [], trainingWrites: [], trainingStatus: 201, invites: [],
 };
 // Sign-on stubs: token 'owner' is the partner admin, 'member' is not.
-const USERS = { owner: { id: 'u-owner', email: 'Owner@Title22.example' }, member: { id: 'u-member', email: 'member@title22.example' } };
+const USERS = { owner: { id: 'u-owner', email: 'Owner@Title22.example' }, member: { id: 'u-member', email: 'member@title22.example' }, stranger: { id: 'u-stranger', email: 'stranger@title22.example' } };
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url === 'https://db.example/auth/v1/user') {
@@ -68,7 +68,7 @@ globalThis.fetch = async (url, init = {}) => {
     }
     const id = q.get('id').replace('eq.', '');
     const s = db.staff[id];
-    return new Response(JSON.stringify(s ? [{ facility_id: s, email: db.staffEmail[id] || null }] : []), { status: 200 });
+    return new Response(JSON.stringify(s ? [{ id, facility_id: s, full_name: db.names[id] || 'Staff', email: db.staffEmail[id] || null }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facilities?')) {
     const id = q.get('id').replace('eq.', '');
@@ -78,8 +78,9 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify(owner === q.get('user_id').replace('eq.', '') ? [{ id: 1 }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facility_members?')) {
+    const role = q.get('role');
     const hit = db.members.filter(m => m.facility_id === q.get('facility_id').replace('eq.', '')
-      && m.user_id === q.get('user_id').replace('eq.', '') && m.role === q.get('role').replace('eq.', ''));
+      && m.user_id === q.get('user_id').replace('eq.', '') && (!role || m.role === role.replace('eq.', '')));
     return new Response(JSON.stringify(hit.map(() => ({ id: 1 }))), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/learnupon_staff_invites')) {
@@ -695,6 +696,83 @@ const v2Headers = (body, secret = SECRET) => ({
   r = await enrollAll('fac-1', owner, SSO);
   ok(r.status === 200 && r.data.results.every(x => x.status === 'not_configured' && x.link && x.note), 'enroll-all: no portal keys -> not configured, link still made');
   ok(portal.calls.length === before, 'enroll-all: not configured -> no portal call at all');
+}
+
+// A just-joined member connects to LearnUpon: the join already happened,
+// this only sets up their training.
+{
+  const SSO = { ...env, LEARNUPON_SQSSO_SECRET: 'sso-secret', LEARNUPON_PORTAL_URL: 'https://portal.example' };
+  const KEYS = { ...SSO, LEARNUPON_API_USERNAME: 'api-user', LEARNUPON_API_PASSWORD: 'api-pass' };
+  const CRS = { ...KEYS, LEARNUPON_STAFF_COURSE_IDS: ' 11, 22 ,x,' };
+  const OPEN = { ...CRS, STAFF_LINKS_OPEN: 'true' };
+  const OFF = { ...CRS, STAFF_LINKS_OPEN: 'false' };
+  const owner = { Origin: 'https://title22.app', Authorization: 'Bearer owner' };
+  const member = { Origin: 'https://title22.app', Authorization: 'Bearer member' };
+  const stranger = { Origin: 'https://title22.app', Authorization: 'Bearer stranger' };
+  const joined = (facilityId, staffId, headers, e, body) => call('/api/learnupon/staff-joined', {
+    headers, e, body: body !== undefined ? body : JSON.stringify({ facility_id: facilityId, staff_id: staffId }),
+  });
+  portal.users.length = 0; portal.enrollments.length = 0; portal.members.length = 0; portal.calls.length = 0; portal.mode = 'ok';
+  db.invites.length = 0; db.links.length = 0;
+
+  // Gate closed: the join stands, no learner is made, and it says so.
+  let before = { invites: db.invites.length, links: db.links.length, calls: portal.calls.length };
+  let r = await joined('fac-1', STAFF_EMAIL, member, OFF);
+  ok(r.status === 200 && r.data.ok === true && r.data.joined === true && r.data.learner === 'gated', 'staff-joined: gate closed -> join stands, learner gated');
+  ok(db.invites.length === before.invites && db.links.length === before.links && portal.calls.length === before.calls, 'staff-joined: gate closed -> nothing made, no portal call');
+
+  // Gate open: a member of the home connects their own training.
+  r = await joined('fac-1', STAFF_EMAIL, member, OPEN);
+  ok(r.status === 200 && r.data.learner === 'enrolled' && /^https:\/\/title22\.app\/train\/[A-Za-z0-9_-]{32}$/.test(r.data.link), 'staff-joined: gate open -> enrolled with their own link');
+  ok(db.links.length === 1 && db.links[0].learner_email === 'caregiver@example.com' && db.links[0].staff_id === STAFF_EMAIL, 'staff-joined: learner link uses the staff record email');
+  ok(portal.enrollments.length === 2, 'staff-joined: enrolled in the sample courses');
+
+  // Second run: already set up, not enrolled twice.
+  r = await joined('fac-1', STAFF_EMAIL, member, OPEN);
+  ok(r.status === 200 && r.data.learner === 'already_set_up', 'staff-joined again: already set up');
+  ok(portal.enrollments.length === 2, 'staff-joined again: no duplicate enrollments');
+
+  // No email on the staff record: the synthetic address is the learner.
+  r = await joined('fac-1', STAFF, member, OPEN);
+  ok(r.status === 200 && r.data.learner === 'enrolled', 'staff-joined: staff with no email -> enrolled');
+  ok(db.links.some(l => l.staff_id === STAFF && l.learner_email === staffLearnerEmail(STAFF)), 'staff-joined: no email -> synthetic learner address');
+
+  // Partner admin may do it with the gate closed, for a home they own.
+  r = await joined('fac-1', STAFF2, owner, OFF);
+  ok(r.status === 200 && r.data.learner === 'enrolled', 'staff-joined: gate closed, partner admin still connects');
+
+  // Not a member of the home: refused, nothing made.
+  before = { invites: db.invites.length, links: db.links.length };
+  r = await joined('fac-1', STAFF, stranger, OPEN);
+  ok(r.status === 404 && db.invites.length === before.invites && db.links.length === before.links, 'staff-joined: stranger refused, nothing made');
+
+  // Staff from another home: refused.
+  r = await joined('fac-1', OTHER_STAFF, member, OPEN);
+  ok(r.status === 404, 'staff-joined: staff from another home refused');
+  r = await joined('fac-2', STAFF, member, OPEN);
+  ok(r.status === 404, 'staff-joined: home does not match the staff record refused');
+
+  // Malformed ids and missing sign-in.
+  r = await joined('fac-1', 'not-a-uuid', member, OPEN);
+  ok(r.status === 404, 'staff-joined: malformed staff id -> 404');
+  r = await joined(null, STAFF, member, OPEN, '{}');
+  ok(r.status === 404, 'staff-joined: no home picked -> 404');
+  r = await joined('fac-1', STAFF, { Origin: 'https://title22.app' }, OPEN);
+  ok(r.status === 401, 'staff-joined: no sign-in -> 401');
+  r = await call('/api/learnupon/staff-joined', { method: 'GET', headers: member, e: OPEN });
+  ok(r.status === 405, 'staff-joined: GET -> 405');
+
+  // Portal down: join stands, learner failed, link still made.
+  portal.mode = 'down';
+  before = db.links.length;
+  r = await joined('fac-1', STAFF2, member, OPEN);
+  ok(r.status === 200 && r.data.joined === true && r.data.learner === 'failed' && r.data.link, 'staff-joined: portal down -> join stands, learner failed, link made');
+  ok(db.links.length === before + 1, 'staff-joined: portal down -> link still made');
+  portal.mode = 'ok';
+
+  // Enrollment not set up on the portal: learner says so.
+  r = await joined('fac-1', STAFF2, member, { ...SSO, STAFF_LINKS_OPEN: 'true' });
+  ok(r.status === 200 && r.data.learner === 'not_configured', 'staff-joined: no portal keys -> not configured');
 }
 
 // Pull a home's completions from the portal: who is learning what.

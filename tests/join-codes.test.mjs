@@ -22,8 +22,9 @@ const END = '// === END JOIN CODE LOGIC ===';
 const a = html.indexOf(START), b = html.indexOf(END);
 ok(a >= 0 && b > a, 'join code logic markers present in index.html');
 const src = html.slice(a, b);
-const { T22_JOIN_CODE_DAYS, t22JoinCodeRandom, t22Sha256Hex, t22JoinCodeContactKind } =
-  new Function(src + '\nreturn { T22_JOIN_CODE_DAYS, t22JoinCodeRandom, t22Sha256Hex, t22JoinCodeContactKind };')();
+const { T22_JOIN_CODE_DAYS, t22JoinCodeRandom, t22Sha256Hex, t22JoinCodeContactKind,
+  t22CodeFirstNormalize, t22CodeFirstValid, t22CodeFirstWhoText, t22CodeFirstPlainFail, t22JoinCodeFailMessage } =
+  new Function(src + '\nreturn { T22_JOIN_CODE_DAYS, t22JoinCodeRandom, t22Sha256Hex, t22JoinCodeContactKind, t22CodeFirstNormalize, t22CodeFirstValid, t22CodeFirstWhoText, t22CodeFirstPlainFail, t22JoinCodeFailMessage };')();
 
 // Codes are always 8 digits, including leading zeros over many draws.
 const seen = new Set(); let leadZero = 0; let bad = null;
@@ -54,6 +55,32 @@ ok(t22JoinCodeContactKind('123') === null, 'too-short number rejected');
 ok(t22JoinCodeContactKind('') === null, 'empty rejected');
 
 ok(T22_JOIN_CODE_DAYS === 7, 'code lifetime is 7 days');
+
+// Code-first entry (Nov 30 2026): the code is checked before sign-in.
+ok(t22CodeFirstNormalize(' 1234-5678 ') === '12345678', 'code-first: digits only, spaces and dashes stripped');
+ok(t22CodeFirstNormalize('01234567') === '01234567', 'code-first: leading zero kept');
+ok(t22CodeFirstValid('12345678') && t22CodeFirstValid('01234567'), 'code-first: 8 digits valid');
+ok(!t22CodeFirstValid('1234567') && !t22CodeFirstValid('123456789') && !t22CodeFirstValid('') && !t22CodeFirstValid('abcdefgh'), 'code-first: anything but 8 digits rejected');
+
+// The who-for line carries only a first name, a facility name and a role —
+// the function takes exactly those three, so no email or phone can leak
+// into what the person sees before sign-in.
+ok(t22CodeFirstWhoText.length === 3, 'code-first: who-for takes first name, facility, role — nothing else');
+const who = t22CodeFirstWhoText('Charise', 'Diko Carehome', 'Caregiver');
+ok(who.includes('Charise') && who.includes('Diko Carehome') && who.includes('Caregiver'), 'code-first: who-for names the person, the home and the role');
+ok(!/@/.test(who) && !/\d{3}/.test(who), 'code-first: who-for carries no email and no phone number');
+ok(t22CodeFirstWhoText('', '', '').includes('A staff member') && t22CodeFirstWhoText('', '', '').includes('your facility'), 'code-first: who-for falls back without inventing a name');
+
+// Every pre-sign-in failure reads the same, whatever went wrong.
+ok(t22CodeFirstPlainFail() === t22CodeFirstPlainFail() && /didn't work/.test(t22CodeFirstPlainFail()), 'code-first: one plain failure message');
+
+// The signed-in redeem keeps its own reasons, shared by both redeem paths.
+ok(t22JoinCodeFailMessage('code_expired').includes('expired'), 'redeem reason: expired');
+ok(t22JoinCodeFailMessage('code_used').includes('already used'), 'redeem reason: used');
+ok(t22JoinCodeFailMessage('code_revoked').includes('cancelled'), 'redeem reason: revoked');
+ok(t22JoinCodeFailMessage('too_many_attempts').includes('Too many tries'), 'redeem reason: too many tries');
+ok(t22JoinCodeFailMessage('wrong_email', 'eli@title-22.com').includes('eli@title-22.com'), 'redeem reason: wrong email names the address it was made for');
+ok(t22JoinCodeFailMessage('nope').includes('could not be used'), 'redeem reason: unknown reason falls back plainly');
 
 console.log(fails ? `\n${fails} FAILURES` : '\nall passed');
 process.exit(fails ? 1 : 0);
