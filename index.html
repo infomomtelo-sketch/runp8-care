@@ -993,6 +993,19 @@
       <div class="auth-switch" id="login-resend" style="display:none">Didn't get the confirmation email? <a onclick="handleResendConfirmation('login')">Send it again</a></div>
       <div class="auth-switch">Don't have an account? <a onclick="showPage('signup')">Create one</a></div>
       <div class="auth-switch" style="margin-top:8px"><a onclick="showPage('reset')">Forgot your password?</a></div>
+      <div id="login-code-join" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
+        <div style="font-weight:700;margin-bottom:4px">Have a join code?</div>
+        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator gave you an 8-digit code. Enter it to see who it is for, then sign in or create an account to join.</div>
+        <div id="login-code-entry" style="display:flex;gap:8px">
+          <input id="login-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8-digit code" style="flex:1;padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;letter-spacing:2px;outline:none">
+          <button class="btn btn-primary" id="login-code-btn" onclick="lookupJoinCode('login')">Check code</button>
+        </div>
+        <div class="error-msg" id="login-code-error"></div>
+        <div id="login-code-who" style="display:none;margin-top:4px">
+          <div style="font-size:13px;line-height:1.5" id="login-code-who-text"></div>
+          <div style="margin-top:8px"><a style="font-size:13px;cursor:pointer" onclick="clearPendingJoinCode()">Use a different code</a></div>
+        </div>
+      </div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
       <div class="auth-visual-kicker">A look inside</div>
@@ -1062,7 +1075,21 @@
         <button class="btn btn-primary" style="width:100%;padding:11px" onclick="handleSignup()">Create account</button>
       </form>
       <div class="auth-switch" id="signup-resend" style="display:none">Didn't get the confirmation email? <a onclick="handleResendConfirmation('signup')">Send it again</a></div>
-      <div class="auth-switch">Already have an account? <a onclick="showPage('login')">Log in</a></div>    </div>
+      <div class="auth-switch">Already have an account? <a onclick="showPage('login')">Log in</a></div>
+      <div id="signup-code-join" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
+        <div style="font-weight:700;margin-bottom:4px">Have a join code?</div>
+        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator gave you an 8-digit code. Enter it to see who it is for, then create your account to join.</div>
+        <div id="signup-code-entry" style="display:flex;gap:8px">
+          <input id="signup-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8-digit code" style="flex:1;padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;letter-spacing:2px;outline:none">
+          <button class="btn btn-primary" id="signup-code-btn" onclick="lookupJoinCode('signup')">Check code</button>
+        </div>
+        <div class="error-msg" id="signup-code-error"></div>
+        <div id="signup-code-who" style="display:none;margin-top:4px">
+          <div style="font-size:13px;line-height:1.5" id="signup-code-who-text"></div>
+          <div style="margin-top:8px"><a style="font-size:13px;cursor:pointer" onclick="clearPendingJoinCode()">Use a different code</a></div>
+        </div>
+      </div>
+    </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
       <div class="auth-visual-kicker">A look inside</div>
       <div class="auth-dial-wrap" aria-hidden="true">
@@ -3372,6 +3399,7 @@ function showPage(name){
   document.body.style.visibility='visible';
   if(name==='onboard')maybeShowFollowHint();
   if(name==='login'||name==='signup'||name==='reset')startAuthVisual();
+  if(name==='login'||name==='signup')t22RenderPendingCode();
 }
 
 // Auth readiness preview: a calm one-shot dial (0 to 92) on the split
@@ -6139,6 +6167,12 @@ async function loadAppInner(){
   // An invitation is addressed to an email. Signed in as that email is the
   // person it was written for, link or no link.
   else if(await acceptInviteForThisEmail())await readFacilities();
+  // A code entered before sign-in: redeem it now that somebody is signed
+  // in, before the list decides there is nothing to show. The code is the
+  // identifier, so this is also what lands an account that already has a
+  // home in the joined facility instead of the old one.
+  const joinedFacilityId=await redeemPendingJoinCode();
+  if(joinedFacilityId)await readFacilities();
   // checkInviteToken can end the session: signing out to continue as the
   // invited address does exactly that. Everything below here assumes somebody
   // is signed in — initFacility reads currentUser.email on its second line —
@@ -6148,7 +6182,8 @@ async function loadAppInner(){
   // Somebody with a facility already: ?mode=sandbox is not for them. Drop it
   // so it cannot fire on some later visit.
   try{localStorage.removeItem('title22_explore');}catch(e){}
-  if(!currentFacility||!allFacilities.find(f=>f.id===currentFacility.id)){currentFacility=allFacilities[0];}
+  if(joinedFacilityId&&allFacilities.find(f=>f.id===joinedFacilityId)){currentFacility=allFacilities.find(f=>f.id===joinedFacilityId);}
+  else if(!currentFacility||!allFacilities.find(f=>f.id===currentFacility.id)){currentFacility=allFacilities[0];}
   await initFacility();
 }
 
@@ -12397,6 +12432,35 @@ function t22JoinCodeContactKind(contact){
   if((c.replace(/\D/g,'')).length>=7)return 'phone';
   return null;
 }
+// Code-first entry (Nov 30 2026): the code is checked BEFORE sign-in, so the
+// person sees who it is for before they sign in. Only three facts ever come
+// back from the lookup — first name, facility name, role — no email, no
+// phone, no other staff — and every failure reads the same, so a wrong code
+// says nothing about which part failed.
+const T22_CODE_FIRST_KEY='title22_pending_join_code';
+function t22CodeFirstNormalize(code){return String(code||'').replace(/\D/g,'');}
+function t22CodeFirstValid(code){return t22CodeFirstNormalize(code).length===8;}
+function t22CodeFirstWhoText(firstName,facilityName,roleLabel){
+  const who=(firstName||'').trim()||'A staff member';
+  const where=(facilityName||'').trim()||'your facility';
+  const role=(roleLabel||'').trim();
+  return 'This code is for '+who+' — '+where+(role?' · '+role:'')+'. Sign in or create an account to join.';
+}
+function t22CodeFirstPlainFail(){return "That code didn't work. Check the digits and try again.";}
+// The redeem's own reasons, shared by the onboarding box and the code-first
+// path. These speak to someone already signed in; the pre-sign-in lookup
+// never uses them — it answers the plain failure above, whatever went wrong.
+function t22JoinCodeFailMessage(reason,contactEmail){
+  return {
+    code_not_found:'That code does not match any join code. Check the digits and try again.',
+    code_expired:'That code has expired. Ask your administrator for a new one.',
+    code_used:'That code was already used. Ask your administrator for a new one.',
+    code_revoked:'That code was cancelled. Ask your administrator for a new one.',
+    too_many_attempts:'Too many tries on that code. Ask your administrator for a new one.',
+    wrong_email:'That code was made for another address'+(contactEmail?' ('+contactEmail+')':'')+'. Sign in as that address, then enter the code.',
+    not_signed_in:'Sign in first, then enter your code.'
+  }[reason]||'That code could not be used. Ask your administrator for a new one.';
+}
 // === END JOIN CODE LOGIC ===
 async function showJoinCodeModal(){
   if(!canTeam()){alert('Only the Administrator can make join codes.');return;}
@@ -12615,6 +12679,145 @@ async function retryInviteJoin(){
     err.style.display='block';
   }
 }
+// ---- Code-first join (Nov 30 2026) ---------------------------------------
+// The code is the identifier: the person types it BEFORE sign-in, sees who
+// it is for, and sign-in (or account creation) finishes the join. The
+// pending code is held in localStorage — like the invite token, it has to
+// survive a confirmation email or a Google redirect opening a new tab —
+// and is cleared the moment a redeem is attempted, so a used code is never
+// retried on the next sign-in.
+function t22ReadPendingJoinCode(){
+  try{
+    const raw=localStorage.getItem(T22_CODE_FIRST_KEY);
+    if(!raw)return null;
+    const p=JSON.parse(raw);
+    if(!p||!t22CodeFirstValid(p.code))return null;
+    return {code:t22CodeFirstNormalize(p.code),firstName:p.firstName||'',facilityName:p.facilityName||'',role:p.role||''};
+  }catch(e){return null;}
+}
+function t22SetPendingJoinCode(code,who){
+  try{localStorage.setItem(T22_CODE_FIRST_KEY,JSON.stringify({code:t22CodeFirstNormalize(code),firstName:who.first_name||'',facilityName:who.facility_name||'',role:who.member_role||''}));}catch(e){}
+  t22RenderPendingCode();
+}
+function clearPendingJoinCode(){
+  try{localStorage.removeItem(T22_CODE_FIRST_KEY);}catch(e){}
+  t22RenderPendingCode();
+}
+// Paints the pending code into both auth doors. The login and signup pages
+// are separate cards, but the code was typed once: whichever door the person
+// is looking at shows who it is for.
+function t22RenderPendingCode(){
+  const p=t22ReadPendingJoinCode();
+  ['login','signup'].forEach(prefix=>{
+    const entry=document.getElementById(prefix+'-code-entry');
+    const who=document.getElementById(prefix+'-code-who');
+    const text=document.getElementById(prefix+'-code-who-text');
+    const input=document.getElementById(prefix+'-code-input');
+    const err=document.getElementById(prefix+'-code-error');
+    if(err){err.textContent='';err.style.display='none';}
+    if(!entry||!who)return;
+    if(p){
+      entry.style.display='none';
+      if(text)text.textContent=t22CodeFirstWhoText(p.firstName,p.facilityName,ACCESS_LABEL[p.role]||p.role);
+      who.style.display='block';
+    }else{
+      entry.style.display='flex';
+      who.style.display='none';
+      if(input)input.value='';
+    }
+  });
+}
+// Pre-sign-in check: the code is looked up by hash, and the answer carries
+// only a first name, a facility name and a role. Anything else — wrong,
+// used, expired, or the lookup itself not deployed yet — reads the same.
+async function lookupJoinCode(prefix){
+  const input=document.getElementById(prefix+'-code-input');
+  const err=document.getElementById(prefix+'-code-error');
+  const btn=document.getElementById(prefix+'-code-btn');
+  const code=t22CodeFirstNormalize(input?input.value:'');
+  const fail=m=>{if(err){err.textContent=m;err.style.display='block';}};
+  if(err){err.textContent='';err.style.display='none';}
+  if(demoMode){fail('Join codes do not work in the practice home.');return;}
+  if(!t22CodeFirstValid(code)){fail('A join code is 8 digits. Check the code and try again.');return;}
+  if(btn)btn.disabled=true;
+  let r;
+  try{r=await sb.rpc('title22_lookup_join_code',{p_code:code});}
+  catch(e){r={error:e};}
+  if(btn)btn.disabled=false;
+  if(r&&r.error){
+    const msg=String(r.error.message||'');
+    if(/could not find the function/i.test(msg))fail('Join codes are not set up yet — run migrations/2026-11-30_team_join_code_lookup.sql in the Supabase SQL editor, then try again.');
+    else fail(t22CodeFirstPlainFail());
+    return;
+  }
+  const row=Array.isArray(r.data)?r.data[0]:r.data;
+  if(!row||!row.ok){fail(t22CodeFirstPlainFail());return;}
+  t22SetPendingJoinCode(code,row);
+}
+// The one RPC call both redeem paths share. Returns the row, or
+// {ok:false, reason} — never throws.
+async function t22RedeemJoinCodeRpc(code){
+  let r;
+  try{r=await sb.rpc('title22_redeem_join_code',{p_code:code});}
+  catch(e){return {ok:false,reason:'unavailable',message:String((e&&e.message)||'')};}
+  if(r&&r.error){
+    const msg=String(r.error.message||'');
+    if(/could not find the function/i.test(msg))return {ok:false,reason:'not_set_up'};
+    return {ok:false,reason:'unavailable',message:msg};
+  }
+  const row=Array.isArray(r.data)?r.data[0]:r.data;
+  if(!row||typeof row.ok==='undefined')return {ok:false,reason:'unavailable'};
+  return row;
+}
+// After a join, connect the person to LearnUpon: the learner link (and the
+// sample-course enrollment) for this staff member. The join itself never
+// waits on this and never fails because of it — if the partner gate is
+// closed the join stands and the learner simply is not made, said plainly.
+// Returns 'enrolled' | 'already_set_up' | 'gated' | 'failed' | 'unavailable'.
+const LEARNUPON_STAFF_JOINED_WORKER='https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/staff-joined';
+async function t22NotifyStaffJoined(facilityId,staffId){
+  try{
+    if(!facilityId||!staffId)return 'unavailable';
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session||!session.access_token)return 'unavailable';
+    const res=await fetch(LEARNUPON_STAFF_JOINED_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:facilityId,staff_id:staffId})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data||typeof data.learner==='undefined')return 'unavailable';
+    return data.learner;
+  }catch(e){return 'unavailable';}
+}
+function t22StaffJoinedNote(learner){
+  return {
+    enrolled:'Your training is set up — open the Training tab to see your courses.',
+    already_set_up:'Your training was already set up.',
+    gated:'Your training is not switched on for this home yet — the join is done, and training will be set up when it is.',
+    failed:'Your training could not be set up right now — open the Training tab and try the setup there.',
+    not_configured:'Training enrollment is not set up on the course platform yet.',
+    unavailable:'Your training could not be checked right now — open the Training tab later.'
+  }[learner]||'';
+}
+// Redeems the code entered before sign-in. Runs inside loadAppInner, after
+// the invite redeem and before the facility list decides there is nothing
+// to show — so a brand-new account joins instead of being shown onboarding,
+// and an account that already has a home lands in the joined facility, not
+// the old one. Returns the joined facility id, or null.
+async function redeemPendingJoinCode(){
+  const p=t22ReadPendingJoinCode();
+  if(!p||!currentUser)return null;
+  clearPendingJoinCode();
+  const row=await t22RedeemJoinCodeRpc(p.code);
+  if(!row||!row.ok){
+    if(row&&row.reason==='not_set_up')t22Toast('Join codes are not set up yet — run migrations/2026-11-30_team_join_code_lookup.sql in the Supabase SQL editor, then try again.');
+    else if(row&&row.reason==='unavailable')t22Toast('The code could not be checked. Try again.');
+    else if(row&&row.reason)t22Toast(t22JoinCodeFailMessage(row.reason,row.contact_email));
+    else t22Toast('That code could not be used. Ask your administrator for a new one.');
+    return null;
+  }
+  const learner=await t22NotifyStaffJoined(row.facility_id,row.staff_id);
+  const note=t22StaffJoinedNote(learner);
+  t22Toast('Welcome to '+(row.facility_name||'your facility')+' — you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.'+(note?' '+note:''));
+  return row.facility_id;
+}
 // Join with a code: the code itself carries the facility and the role, so
 // this does not depend on the invite link, on the redeem/accept functions,
 // or on the email being confirmed. After a join the app reloads and lands
@@ -12623,39 +12826,26 @@ async function redeemJoinCode(){
   const input=document.getElementById('ob-code-input');
   const err=document.getElementById('ob-code-error');
   const btn=document.getElementById('ob-code-join-btn');
-  const code=(input?input.value:'').replace(/\D/g,'');
+  const code=t22CodeFirstNormalize(input?input.value:'');
   const fail=m=>{if(err){err.textContent=m;err.style.display='block';}};
   if(err){err.textContent='';err.style.display='none';}
   if(demoMode){fail('Join codes do not work in the practice home.');return;}
   if(!currentUser){fail('Sign in first, then enter your code.');return;}
-  if(code.length!==8){fail('A join code is 8 digits. Check the code and try again.');return;}
+  if(!t22CodeFirstValid(code)){fail('A join code is 8 digits. Check the code and try again.');return;}
   if(btn)btn.disabled=true;
-  let r;
-  try{r=await sb.rpc('title22_redeem_join_code',{p_code:code});}
-  catch(e){r={error:e};}
+  const row=await t22RedeemJoinCodeRpc(code);
   if(btn)btn.disabled=false;
-  if(r&&r.error){
-    const msg=String(r.error.message||'');
-    if(/could not find the function/i.test(msg))fail('Join codes are not set up yet — run migrations/2026-11-30_team_join_codes.sql in the Supabase SQL editor, then try again.');
-    else fail('Could not check that code ('+msg+'). Try again.');
+  if(!row||!row.ok){
+    if(row&&row.reason==='not_set_up')fail('Join codes are not set up yet — run migrations/2026-11-30_team_join_codes.sql in the Supabase SQL editor, then try again.');
+    else if(row&&row.reason==='unavailable')fail(row.message?('Could not check that code ('+row.message+'). Try again.'):'The code could not be checked. Try again.');
+    else if(row&&row.reason)fail(t22JoinCodeFailMessage(row.reason,row.contact_email));
+    else fail('The code could not be checked. Try again.');
     return;
   }
-  const row=Array.isArray(r.data)?r.data[0]:r.data;
-  if(!row||typeof row.ok==='undefined'){fail('The code could not be checked. Try again.');return;}
-  if(!row.ok){
-    const why={
-      code_not_found:'That code does not match any join code. Check the digits and try again.',
-      code_expired:'That code has expired. Ask your administrator for a new one.',
-      code_used:'That code was already used. Ask your administrator for a new one.',
-      code_revoked:'That code was cancelled. Ask your administrator for a new one.',
-      too_many_attempts:'Too many tries on that code. Ask your administrator for a new one.',
-      wrong_email:'That code was made for another address'+(row.contact_email?' ('+row.contact_email+')':'')+'. Sign in as that address, then enter the code.',
-      not_signed_in:'Sign in first, then enter your code.'
-    }[row.reason]||'That code could not be used. Ask your administrator for a new one.';
-    fail(why);return;
-  }
+  const learner=await t22NotifyStaffJoined(row.facility_id,row.staff_id);
+  const note=t22StaffJoinedNote(learner);
   if(input)input.value='';
-  t22Toast('Welcome to '+(row.facility_name||'your facility')+' — you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.');
+  t22Toast('Welcome to '+(row.facility_name||'your facility')+' — you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.'+(note?' '+note:''));
   // Reload into the facility: the app picks it up and lands on the Dashboard.
   await loadApp();
 }

@@ -355,6 +355,73 @@ async function handleStaffEnrollAll(request, env) {
   return json({ results, counts }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
+// ---- Connect a just-joined member to LearnUpon ---------------------------
+// POST /api/learnupon/staff-joined — called by the app right after a join
+// code is redeemed (the code-first entry, or the onboarding box). The join
+// already happened; this only sets up the person's training: the same
+// learner link + sample-course enrollment enroll-all makes, for this one
+// staff member. The caller must be a member of the facility (any role —
+// the caller IS the joined member) or its owner, and the staff row must
+// belong to that facility. The partner gate still guards learner creation:
+// while it is closed the join stands and no learner is made, said plainly
+// in the result — never silently pretended.
+async function isFacilityMember(facilityId, userId, env) {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(String(facilityId))) return false;
+  const f = await REST(env, `facilities?id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(userId)}&select=id`);
+  if (f.ok && (await f.json()).length) return true;
+  const m = await REST(env, `facility_members?facility_id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(userId)}&select=id`);
+  if (!m.ok) return false;
+  return (await m.json()).length > 0;
+}
+
+async function handleStaffJoined(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  const staffId = body && body.staff_id;
+  // The caller proves they belong to this home, and the staff row proves it
+  // belongs to the same home. Either check failing is the same answer: this
+  // home is not theirs to set training up for.
+  if (!facilityId || !staffId || !/^[0-9a-f-]{36}$/i.test(String(staffId)) || !(await isFacilityMember(facilityId, user.id, env))) {
+    return json({ error: 'facility_not_found' }, 404, cors);
+  }
+  const s = await REST(env, `staff?id=eq.${staffId}&select=facility_id,full_name,email`);
+  if (!s.ok) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  const row = (await s.json())[0] || {};
+  if (!row.facility_id || String(row.facility_id) !== String(facilityId)) return json({ error: 'facility_not_found' }, 404, cors);
+
+  // Same gate as the per-person link and enroll-all: making the learner
+  // creates a learner on the partner's portal. While it is closed only the
+  // app owner may do it — and the joined member still keeps their join:
+  // this route answers 200 with learner 'gated', never a refusal.
+  const open = String(env.STAFF_LINKS_OPEN || '').toLowerCase() === 'true';
+  if (!open && !(await isPartnerAdmin(user.id, env))) {
+    return json({ ok: true, joined: true, learner: 'gated', note: 'Training is not switched on for this home yet — the join is done, and training will be set up when it is.' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  }
+
+  const name = splitName(row.full_name || '');
+  const made = await makeStaffInvite(staffId, facilityId, user.id, name, row.email, env);
+  if (made.error) return json({ ok: true, joined: true, learner: 'failed', note: 'Could not make the training link.' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const g = await joinStaffGroup(env, made.inv);
+  if (g.status === 'failed') console.warn('title22-learnupon: staff courses not all set up:', g.note);
+  if (g.status !== 'off') await logStaffJoin(env, made.inv, g, 'title22_staff_joined');
+  const enrollSteps = (g.steps || []).filter(x => /^enrollment \d+$/.test(x.step || ''));
+  const allAlready = enrollSteps.length > 0 && enrollSteps.every(x => /already/i.test(x.says || ''));
+  let learner = 'enrolled', note = null;
+  if (g.status === 'off') { learner = 'not_configured'; note = 'Enrollment is not set up on the course platform yet.'; }
+  else if (g.status === 'failed') { learner = 'failed'; note = g.note || 'Enrollment was refused.'; }
+  else if (allAlready) { learner = 'already_set_up'; }
+  return json({ ok: true, joined: true, learner, note, link: made.link, expires_at: made.expires_at }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
 function page(title, text, status) {
   const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return new Response(
@@ -1028,6 +1095,7 @@ export default {
     if (url.pathname === '/api/learnupon/sso') return handleSso(request, env);
     if (url.pathname === '/api/learnupon/staff-link') return handleStaffLink(request, env);
     if (url.pathname === '/api/learnupon/staff-enroll-all') return handleStaffEnrollAll(request, env);
+    if (url.pathname === '/api/learnupon/staff-joined') return handleStaffJoined(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
