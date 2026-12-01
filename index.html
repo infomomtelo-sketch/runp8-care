@@ -1600,9 +1600,9 @@
         </div>
         <!-- Sync completions: pull each staff member's courses from the
              course platform into Title22 — who is learning what, on this
-             home. Shown only when training is on and the viewer can send
-             links; the Worker enforces the same gate (see
-             canSendTrainingLink). Finished courses file onto the training
+             home. Shown to the home's administrator, whether or not
+             training is on this account; the Worker checks the home's
+             administrator again. Finished courses file onto the training
              record the same way the webhook files them; courses still in
              progress are shown, not filed. -->
         <div class="card t22-training-entitlement" id="training-sync-card" style="display:none;margin-bottom:16px">
@@ -2356,6 +2356,18 @@ function canSendTrainingLink(){
   // (t22TrainingIncluded), whatever plan the account otherwise reads as.
   return (t22Plan!=='free'||t22TrainingIncluded) && !demoMode && canEdit() && currentUserRole==='administrator' && (T22_STAFF_TRAINING_LINKS_OPEN || isPartnerAdmin);
 }
+// === SYNC CARD VISIBILITY (pure — extracted by tests/sync-card-visibility.test.mjs) ===
+// The sync card shows when the viewer may run a sync for this home: the
+// home's administrator, able to edit, not in the demo sandbox. It does
+// not need training on this account — a home on an old plan, like Diko,
+// can still pull its staff's finished courses in — and it does not need
+// the partner gate: the sync only reads completions and files them, it
+// creates no learner on the partner's portal. The Worker checks the
+// home's administrator again.
+function canSyncCompletions(){
+  return !demoMode && canEdit() && currentUserRole==='administrator';
+}
+// === END SYNC CARD VISIBILITY ===
 // A link sent to one staff member, who opens it on their own phone, wherever
 // they are, and lands on the course portal as their own learner. The Worker
 // makes and stores it (only a hash); finished courses land on their training.
@@ -6610,9 +6622,10 @@ function renderTrainingTabState(){
   // the viewer can send links); the Worker checks it again.
   const ea=document.getElementById('training-enroll-all-card');
   if(ea)ea.style.display=(on&&canSendTrainingLink())?'':'none';
-  // Sync completions needs the same gate; the Worker checks it again.
+  // Sync completions does not need training on, and does not need the
+  // partner gate — the Worker checks the home's administrator again.
   const sc=document.getElementById('training-sync-card');
-  if(sc)sc.style.display=(on&&canSendTrainingLink())?'':'none';
+  if(sc)sc.style.display=canSyncCompletions()?'':'none';
   const body=document.getElementById('training-entitlement-body');
   if(on&&body){
     const pkgs=(typeof T22_CART_TABLE!=='undefined'&&T22_CART_TABLE.packages)||{};

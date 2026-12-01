@@ -735,12 +735,43 @@ export async function recordTraining(env, row) {
     + '&select=staff_id,facility_id&order=created_at.desc&limit=1');
   if (!links.ok) return { error: 'link_lookup_failed' };
   const link = (await links.json())[0];
-  if (!link) return { status: 'no_staff_link', note: 'no one signed on from Title22 as this learner before the completion' };
+  if (link) {
+    return fileCompletion(env, {
+      staffId: link.staff_id, facilityId: link.facility_id, learnerEmail: row.learner_email,
+      courseId: row.course_id, enrollmentId: row.enrollment_id, completedAt: row.completed_at, status: row.status,
+    });
+  }
 
-  return fileCompletion(env, {
-    staffId: link.staff_id, facilityId: link.facility_id, learnerEmail: row.learner_email,
+  // No link row: the learner may have been enrolled by hand in the portal
+  // (an owner enrolling from LearnUpon itself creates no link row), so the
+  // completion would file nowhere. Match by the learner's email instead:
+  // the staff record that carries this email, on the home it belongs to.
+  // The completion files exactly as it would through a link — same catalog
+  // lookup, same dedupe — and the link row is made when it files, so the
+  // next completion files through the webhook too. If no staff record
+  // carries the email either, nothing is filed, same as before.
+  const email = String(row.learner_email).trim().toLowerCase();
+  const staff = await REST(env, `staff?email=eq.${encodeURIComponent(email)}&select=id,facility_id&order=created_at.desc&limit=1`);
+  if (!staff.ok) return { error: 'link_lookup_failed' };
+  const person = (await staff.json())[0];
+  if (!person || !person.facility_id) {
+    return { status: 'no_staff_link', note: 'no one signed on from Title22 as this learner before the completion, and no staff record carries this email' };
+  }
+  const filed = await fileCompletion(env, {
+    staffId: person.id, facilityId: person.facility_id, learnerEmail: row.learner_email,
     courseId: row.course_id, enrollmentId: row.enrollment_id, completedAt: row.completed_at, status: row.status,
   });
+  if (filed.status === 'recorded') {
+    // linked_by is not null and there is no signed-in user on a webhook,
+    // so the home's owner stands for the link. Best-effort: the completion
+    // is already filed.
+    try {
+      const owner = await REST(env, `facilities?id=eq.${encodeURIComponent(person.facility_id)}&select=user_id`);
+      const ownerId = owner.ok ? ((await owner.json())[0] || {}).user_id : null;
+      if (ownerId) await ensureLearnerLink(env, email, person.id, person.facility_id, ownerId);
+    } catch { /* the completion is filed; the link is a bonus */ }
+  }
+  return filed;
 }
 
 // The filing itself, shared by the webhook (recordTraining, after the link
@@ -830,16 +861,19 @@ async function handleStaffSyncCompletions(request, env) {
   }
   const user = await signedInUser(request, env);
   if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
-  // Same gate as the per-person link: reading a learner's enrollments is
-  // the partner's data, so until the partner agrees only the app owner
-  // may pull it for a whole home at once.
-  const open = String(env.STAFF_LINKS_OPEN || '').toLowerCase() === 'true';
-  if (!open && !(await isPartnerAdmin(user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
-
   let body = {};
   try { body = await request.json(); } catch { body = {}; }
   const facilityId = body && body.facility_id;
-  if (!facilityId || !(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
+  // Not the per-person link's gate: the sync only reads a home's
+  // enrollments from the portal and files the finished ones — it creates
+  // no learner on the partner's portal, which is what the partner gate
+  // guards. So the owner (or an administrator) of this home may run it
+  // for their own home even while the gate is closed; anyone else still
+  // needs the gate open or partner-admin. Fail closed: no home, no sync.
+  const open = String(env.STAFF_LINKS_OPEN || '').toLowerCase() === 'true';
+  const ownHome = facilityId ? await adminFacility(facilityId, user.id, env) : false;
+  if (!open && !(await isPartnerAdmin(user.id, env)) && !ownHome) return json({ error: 'not_allowed' }, 403, cors);
+  if (!facilityId || !ownHome) return json({ error: 'facility_not_found' }, 404, cors);
 
   // Active is the staff page's definition (active === true).
   const sres = await REST(env, `staff?facility_id=eq.${encodeURIComponent(facilityId)}&active=eq.true&select=id,full_name,email&order=full_name`);
@@ -934,7 +968,10 @@ async function handleStaffSyncCompletions(request, env) {
 // file a completion when a learner-link row already exists for that
 // learner; a portal-side enrollment (an owner enrolling by hand) creates
 // no link row, so the completion files nowhere until this sync.
-// Same gate as the per-person link (STAFF_LINKS_OPEN or partner-admin).
+// The gate is not the per-person link's: the owner (or an administrator)
+// of the home may run it for their own home even while STAFF_LINKS_OPEN
+// is closed, because the sync creates no learner on the portal. Anyone
+// else still needs the gate open or partner-admin.
 
 async function insertRows(env, rows) {
   // Dedupe on (enrollment_id, completed_at, webhook_type): LearnUpon retries a

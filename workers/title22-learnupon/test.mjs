@@ -61,13 +61,21 @@ globalThis.fetch = async (url, init = {}) => {
         .map(([id]) => ({ id, full_name: db.names[id] || 'Staff', active: db.active[id], email: db.staffEmail[id] || null }));
       return new Response(JSON.stringify(rows), { status: 200 });
     }
+    if (q.get('email')) {
+      const want = q.get('email').replace('eq.', '').toLowerCase();
+      const hit = Object.entries(db.staffEmail).find(([, em]) => (em || '').toLowerCase() === want);
+      return new Response(JSON.stringify(hit ? [{ id: hit[0], facility_id: db.staff[hit[0]] }] : []), { status: 200 });
+    }
     const id = q.get('id').replace('eq.', '');
     const s = db.staff[id];
     return new Response(JSON.stringify(s ? [{ facility_id: s, email: db.staffEmail[id] || null }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facilities?')) {
-    const owner = db.facilities[q.get('id').replace('eq.', '')];
-    return new Response(JSON.stringify(owner && owner === q.get('user_id').replace('eq.', '') ? [{ id: 1 }] : []), { status: 200 });
+    const id = q.get('id').replace('eq.', '');
+    const owner = db.facilities[id];
+    if (!owner) return new Response(JSON.stringify([]), { status: 200 });
+    if (!q.get('user_id')) return new Response(JSON.stringify([{ id, user_id: owner }]), { status: 200 });
+    return new Response(JSON.stringify(owner === q.get('user_id').replace('eq.', '') ? [{ id: 1 }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facility_members?')) {
     const hit = db.members.filter(m => m.facility_id === q.get('facility_id').replace('eq.', '')
@@ -390,6 +398,59 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(pacificDate('2026-10-06T16:56:59Z') === '2026-10-06', 'morning completion -> same day');
 }
 
+// A completion from a learner enrolled by hand in the portal: no link
+// row, so the webhook matches the learner's email to the staff record.
+{
+  const completionFor = (o = {}) => {
+    const e = {
+      header: { source: 'LearnUpon', version: 1, signature: '', webhookId: 9, attempt: 1, webHookType: 'course_completion' },
+      user: { userId: 7, email: 'caregiver@example.com' },
+      enrollmentId: 5001, courseId: 2024, courseName: 'Eval', enrollmentStatus: 'completed', percentage: 100,
+      dateCompleted: new Date(Date.now() + 1000).toISOString(), ...o,
+    };
+    e.header.signature = signV1(e, SECRET);
+    return JSON.stringify(e);
+  };
+  const linksFor = (email) => db.links.filter(l => l.learner_email === email);
+
+  // No link row for this learner, but the staff record carries the email:
+  // the completion files, and the link row is made so the next one files
+  // through the webhook too.
+  let r = await call('/api/learnupon/webhook', { body: completionFor() });
+  const filed = db.trainings.find(x => x.source_ref === 'learnupon:5001');
+  ok(r.status === 200 && inserts[0].rows[0].training_status === 'recorded' && filed
+    && filed.staff_id === STAFF_EMAIL && filed.facility_id === 'fac-1' && filed.hours === 1, 'hand-enrolled completion -> filed by staff email');
+  ok(linksFor('caregiver@example.com').length === 1 && linksFor('caregiver@example.com')[0].staff_id === STAFF_EMAIL
+    && linksFor('caregiver@example.com')[0].facility_id === 'fac-1'
+    && linksFor('caregiver@example.com')[0].linked_by === 'u-owner', 'filing by email leaves the link row behind, for the home\'s owner');
+
+  // A retry of the same completion does not double the hours or the link.
+  r = await call('/api/learnupon/webhook', { body: completionFor() });
+  ok(r.status === 200 && db.trainings.filter(x => x.source_ref === 'learnupon:5001').length === 1
+    && linksFor('caregiver@example.com').length === 1, 'retried hand-enrolled completion -> still one row, one link');
+
+  // No link row and no staff record for the email: nothing is filed.
+  r = await call('/api/learnupon/webhook', { body: completionFor({ enrollmentId: 5002, user: { userId: 8, email: 'nobody@example.com' } }) });
+  ok(r.status === 200 && inserts[0].rows[0].training_status === 'no_staff_link'
+    && !db.trainings.some(x => x.source_ref === 'learnupon:5002') && linksFor('nobody@example.com').length === 0, 'unknown learner email -> nothing filed, no link made');
+
+  // The email matches, but the course has no catalog entry: nothing is
+  // invented, and no link row is made for a completion that did not file.
+  db.staffEmail[STAFF2] = 'maria@example.com';
+  r = await call('/api/learnupon/webhook', { body: completionFor({ enrollmentId: 5003, courseId: 9999, user: { userId: 9, email: 'maria@example.com' } }) });
+  ok(r.status === 200 && inserts[0].rows[0].training_status === 'no_course_hours'
+    && !db.trainings.some(x => x.source_ref === 'learnupon:5003') && linksFor('maria@example.com').length === 0, 'email match, no catalog entry -> nothing filed, no link made');
+
+  // A link row made after the completion does not block the email match:
+  // the link lookup only counts rows made before the completion.
+  db.links.push({ learner_email: 'maria@example.com', staff_id: STAFF2, facility_id: 'fac-1', created_at: new Date().toISOString(), linked_by: 'u-owner' });
+  r = await call('/api/learnupon/webhook', { body: completionFor({ enrollmentId: 5004, dateCompleted: '2020-01-01T00:00:00Z', user: { userId: 9, email: 'maria@example.com' } }) });
+  const filed2 = db.trainings.find(x => x.source_ref === 'learnupon:5004');
+  ok(r.status === 200 && inserts[0].rows[0].training_status === 'recorded' && filed2 && filed2.staff_id === STAFF2
+    && linksFor('maria@example.com').length === 1, 'link made after the completion -> email match still files, no duplicate link');
+  delete db.staffEmail[STAFF2];
+}
+
 // A staff member trains from their own phone: the owner makes a link, the
 // staff member opens it, and their completions land on their record.
 {
@@ -698,9 +759,12 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(r.status === 200 && carol2.synced === 0 && carol2.already_filed === 2 && byId(r.data.results, STAFF_SYNTH).already_filed === 1, 'sync again: already on record, not filed twice');
   ok(db.trainings.length === before && db.links.length === 2, 'sync again: no duplicate training rows, no duplicate link rows');
 
-  // The gate is the same as the per-person link.
+  // The gate is not the per-person link's: a home's owner may sync it
+  // with the gate closed, but a non-owner still may not.
   r = await sync('fac-1', member, OFF);
   ok(r.status === 403 && db.trainings.length === before, 'sync: switch off, non-owner refused, nothing written');
+  r = await sync('fac-2', member, OFF);
+  ok(r.status === 200 && r.data.results.length === 1 && r.data.results[0].status === 'no_email', 'sync: switch off, a home\'s administrator still syncs their own home');
   r = await sync('fac-2', member, OPEN);
   ok(r.status === 200 && r.data.results.length === 1 && r.data.results[0].status === 'no_email', 'sync: switch on, a home\'s administrator syncs their own staff');
   r = await sync('fac-1', member, OPEN);
