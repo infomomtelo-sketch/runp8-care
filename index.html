@@ -208,6 +208,52 @@
   .t22b button.t22b-btn.primary{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
   .t22b .noterow button.notedel{min-height:40px;min-width:44px;font-size:20px;font-weight:800;line-height:1;padding:4px 10px;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;font-family:inherit}
   .t22b .memberrow{border:2px solid #1c1c1c;border-radius:8px;background:#fff;padding:10px 12px;margin-bottom:10px}
+  /* MAR inside Title22 (step 6): med scan — the binder's medscan.css
+     and its .scanbtn picker, ported and scoped under .t22b like the
+     rest. The photo and the fields are the page; words are labels.
+     (The binder stylesheet's .ms-pick and .ms-filed rules are not
+     ported: the picker here is the scanbtn labels, and a filed scan
+     is announced on the tab's notice line.) */
+  .t22b .scanbtn{display:inline-block;font:inherit;font-weight:600;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:10px 14px;min-height:48px;margin:0;white-space:nowrap}
+  .t22b .scanbtn:active{background:#e8e2d2}
+  .t22b .medscan{color:#1c1c1c;font-size:16px;line-height:1.4}
+  .t22b .medscan *{box-sizing:border-box}
+  .t22b .medscan .ms-banner{background:#fdf0c0;border:2px solid #1c1c1c;border-radius:8px;padding:10px 14px;font-size:17px;margin:0 0 12px;box-shadow:inset 6px 0 0 #7a6110}
+  .t22b .medscan .ms-warn{background:#f6d5d5;border:2px solid #1c1c1c;border-radius:8px;padding:10px 14px;margin:0 0 12px;box-shadow:inset 6px 0 0 #b03a3a}
+  .t22b .medscan .ms-cols{display:grid;grid-template-columns:1fr 1.2fr;gap:14px}
+  @media (max-width:720px){.t22b .medscan .ms-cols{grid-template-columns:1fr}}
+  .t22b .medscan .ms-photo{background:#fffdf4;border:2px solid #1c1c1c;border-radius:10px;padding:10px;align-self:start}
+  .t22b .medscan .ms-photo-k{font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:13px;margin:0 0 8px;color:#0e5a54}
+  .t22b .medscan .ms-photo img{width:100%;display:block;border:2px solid #1c1c1c;border-radius:6px}
+  .t22b .medscan .ms-nophoto{color:#555}
+  .t22b .medscan .ms-fields{display:grid;gap:10px}
+  .t22b .medscan .ms-field label{display:block;font-weight:700;margin:0 0 4px}
+  .t22b .medscan .ms-field input[type="text"]{font:inherit;padding:10px;border:2px solid #1c1c1c;border-radius:6px;background:#fff;width:100%;min-height:48px}
+  .t22b .medscan .ms-field input[type="checkbox"]{width:30px;height:30px;accent-color:#0e5a54}
+  .t22b .medscan .ms-field.ms-check input[type="text"]{background:#fff8e1;border-color:#7a6110;box-shadow:inset 4px 0 0 #c9a227}
+  .t22b .medscan .ms-tag{display:inline-block;border:2px solid #1c1c1c;background:#ffe08a;border-radius:6px;padding:0 7px;font-size:12px;font-weight:800;margin-left:8px;vertical-align:2px}
+  .t22b .medscan .ms-times{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .t22b .medscan .ms-chip{display:inline-flex;align-items:center;gap:6px;background:#eef4f1;border:2px solid #0e5a54;border-radius:24px;padding:6px 8px 6px 14px;font-weight:700;min-height:48px}
+  .t22b .medscan .ms-chip-x{border:2px solid #1c1c1c;background:#fff;border-radius:50%;width:30px;height:30px;font-size:16px;line-height:1;cursor:pointer}
+  .t22b .medscan .ms-time-add{display:inline-flex;gap:8px;align-items:center}
+  .t22b .medscan .ms-time-add input{width:110px;min-height:48px}
+  .t22b .medscan .ms-time-add button{font:inherit;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:10px 14px;min-height:48px}
+  .t22b .medscan .ms-suggests{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .t22b .medscan .ms-suggest{font:inherit;cursor:pointer;background:#eef4f1;color:#1c1c1c;border:2px solid #0e5a54;border-radius:24px;padding:6px 12px;min-height:40px;font-weight:600}
+  .t22b .medscan .ms-suggest:active{background:#e8e2d2}
+  .t22b .medscan .ms-confirm-bar{margin-top:14px;background:#fffdf4;border:2px solid #1c1c1c;border-radius:10px;padding:12px 14px}
+  .t22b .medscan .ms-initials{max-width:220px}
+  .t22b .medscan .ms-problems{color:#b03a3a;font-weight:700;margin:8px 0 0}
+  .t22b .medscan .ms-problems:empty{margin:0}
+  .t22b .medscan .ms-exits{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .t22b .medscan .ms-exits button{font:inherit;cursor:pointer;border:2px solid #1c1c1c;border-radius:8px;padding:10px 16px;min-height:48px;background:#fff;color:#1c1c1c}
+  .t22b .medscan .ms-exits button.primary{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:700}
+  .t22b .medscan .ms-exits .ms-discard{background:#f6d5d5}
+  @media screen and (min-width:1200px){
+    .t22b .medscan .ms-cols{grid-template-columns:1fr 1.6fr;gap:18px}
+    .t22b .medscan .ms-fields{grid-template-columns:1fr 1fr;column-gap:16px}
+    .t22b .medscan .ms-field[data-ms-field="times"]{grid-column:1 / -1}
+  }
 
   /* MAR inside Title22 (step 3): printing the MAR prints only the
      paper sheet — the binder's print mirror, pointed at Title22's own
@@ -2979,11 +3025,11 @@ function clearT22BinderSection(kind){
 // views wrote nothing; the writes arrived one family at a time after
 // it: step 4's staff seed (just below t22bEnsureState — a first-fill
 // PUT of the corner's facility staff list, only when it is empty),
-// step 5a's marks + sign-off, and step 5b's MAR notes, PRN entries,
-// destruction log and delivered meds (the blocks after the section
-// loaders). The binder's renderers were ported with the rest of
+// step 5a's marks + sign-off, step 5b's MAR notes, PRN entries,
+// destruction log and delivered meds, and step 6's med scan (the
+// blocks after the section loaders). The binder's renderers were ported with the rest of
 // their write furniture left off (no med list editing, no med
-// scan); later steps wire those.
+// scan); step 6 wires the scan (med list editing is still to come).
 //
 // Everything below is reachable only in binder-corner mode — the
 // step-2 predicate t22BinderCornerMode() (test account + a real home
@@ -3453,7 +3499,7 @@ function t22bMedsHTML(res){
   return '<div class="page-title">Medications — '+esc(res.name)+'</div>'
     +'<p class="form-note">Centrally Stored Medication and Destruction Record (LIC 622)</p>'
     +'<div class="table-wrap"><table class="form"><tr>'+head+'</tr>'+body+'</table></div>'
-    +t22bDestructionHTML(res);
+    +t22bDestructionHTML(res)+t22bMedscanHTML(res);
 }
 
 // --- section renders ---
@@ -4093,6 +4139,7 @@ function t22bWireMarWrites5b(el,res){
   }
 }
 function t22bWireMedsWrites(el,res){
+  t22bWireMedScan(el,res);
   const df=document.getElementById('t22b-form-destruction');
   if(df&&res){
     const xd=document.getElementById('t22b-x-date');
@@ -4107,6 +4154,478 @@ function t22bWireMedsWrites(el,res){
     if(dd&&!dd.value)dd.value=t22bTodayParts().iso;
     lf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddDelivered();});
   }
+}
+
+// ===== MAR INSIDE TITLE22: MED SCAN (build step 6) =====
+//
+// The binder's med scan-in (§4.19), ported from title22-binder
+// app/medscan.js and medscanHTML/wireMedScan in app/index.html,
+// against the same corner endpoints through t22BinderFetch (step 1).
+// The flow is the binder's, unchanged: photograph a med label or a
+// doctor's order -> the corner reads it into a DRAFT, every field in
+// its own box (Rx no., name, strength, directions, pass times) ->
+// the photo stands beside the fields while a person checks them
+// against the bottle -> Confirm, with initials, is the ONLY door
+// into the record; Discard is the other exit. Nothing this code does
+// before Confirm touches the med list — the draft lives in the
+// corner, and this section never writes a med directly.
+//
+// The corner accepts PDF, JPG, PNG and WebP. An iPhone HEIC photo is
+// refused here, in plain words, before anything is sent — the corner
+// cannot read HEIC. No charge, meter or pricing rides on a scan: the
+// usage-pricing model is an unbuilt draft and stays out.
+//
+// Eli's input rule, applied to the scan boxes (the binder's own scan
+// screen does neither part — its boxes are plain inputs):
+//  - A value the scan drops into a box lands CLEAN: t22bMsCleanValue
+//    strips a label prefix the read carried ("Rx: 8841207" lands as
+//    "8841207"), so the box holds the value itself, never raw label
+//    text.
+//  - The typed boxes offer tap-to-pick suggestions drawn from what
+//    the home already has (t22bMsSuggestions: the med names,
+//    strengths, directions, prescribers and pharmacies on the home's
+//    own med lists) — tap a chip and the box is filled, no typing,
+//    no typo.
+//
+// Title22 adaptations, named: the confirm bar's initials box opens
+// filled with the Signing-as initials (step 5a's signer — still
+// typed over freely, still required: no initials, no filing), and a
+// filed scan is announced on the Medications tab's notice line
+// instead of the binder's window.alert. While the corner reads, the
+// photo stands in the root with a "Reading the label…" label; the
+// binder shows nothing in flight. A refused Confirm keeps the binder
+// behavior — the corner's error stands in the problems box, the
+// draft stays a draft, and the med list on screen never claimed the
+// med, so there is no optimistic state to roll back; a refused
+// create shows its error on the scan box's notice line, and a 503
+// reads "Scanning isn't turned on for this home yet." (the binder's
+// 503 line points at its add-med form, which Title22 does not have
+// until step 6b).
+
+/* ---------- the segregated fields, in confirm-screen order ----------
+   The binder's FIELD_DEFS, verbatim. */
+const T22B_MS_FIELD_DEFS=[
+  {name:'residentName',label:'Resident',type:'text'},
+  {name:'medName',label:'Medication',type:'text',required:true},
+  {name:'strength',label:'Strength',type:'text'},
+  {name:'rx',label:'Rx no.',type:'text'},
+  {name:'directions',label:'Directions',type:'text'},
+  {name:'times',label:'Pass times',type:'times'},
+  {name:'prn',label:'When needed (PRN)',type:'bool'},
+  {name:'waitHours',label:'Wait between doses (hours)',type:'text'},
+  {name:'quantity',label:'Quantity',type:'text'},
+  {name:'prescriber',label:'Prescriber',type:'text'},
+  {name:'pharmacy',label:'Pharmacy',type:'text'},
+  {name:'dateFilled',label:'Date filled',type:'text'},
+  {name:'refills',label:'Refills left',type:'text'},
+  {name:'expiration',label:'Expiration',type:'text'},
+  {name:'notes',label:'Notes / warnings',type:'text'}
+];
+
+/* ---------- Eli's input rule (1): a dropped-in value lands clean ----------
+   Label words a read may carry at the front of a field's value,
+   longest first. Only a leading label + separator is stripped —
+   words inside the value are the value. */
+const T22B_MS_PREFIXES={
+  residentName:['Resident Name','Patient Name','Resident','Patient','Name'],
+  medName:['Medication Name','Medication','Drug Name','Drug','Med','Name'],
+  strength:['Strength/Quantity','Strength / Quantity','Strength'],
+  rx:['Prescription No.','Prescription No','Prescription Number','Rx No.','Rx No','Rx #','Prescription','Rx'],
+  directions:['Directions for Use','Directions','Instructions','Sig'],
+  quantity:['Quantity','Qty.','Qty'],
+  prescriber:['Prescribing Physician','Prescriber','Physician','Doctor'],
+  pharmacy:['Pharmacy Name','Pharmacy'],
+  dateFilled:['Date Filled','Filled Date','Filled'],
+  refills:['No. of Refills','Refills Left','Refills'],
+  expiration:['Expiration Date','Expiration','Expires','Exp. Date','Exp.','Exp','Use By'],
+  notes:['Notes / Warnings','Notes/Warnings','Warnings','Warning','Notes'],
+  waitHours:['Wait Between Doses (Hours)','Wait Between Doses','Wait','Hours']
+};
+function t22bMsEscapeRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function t22bMsCleanValue(name,value){
+  let v=String(value==null?'':value).trim();
+  const list=T22B_MS_PREFIXES[name]||[];
+  for(let i=0;i<list.length;i++){
+    const re=new RegExp('^'+t22bMsEscapeRe(list[i])+'\\s*[:#\\u2014\\u2013-]\\s*','i');
+    if(re.test(v)){v=v.replace(re,'').trim();break;}
+  }
+  return v;
+}
+
+/* ---------- Eli's input rule (2): tap-to-pick suggestions ----------
+   Drawn from the home's own med lists in the cached corner state:
+   every resident's meds. First spelling wins; duplicates fold. */
+function t22bMsSuggestions(){
+  const out={medName:[],strength:[],directions:[],prescriber:[],pharmacy:[],strengthByMed:{}};
+  const seen={};
+  function add(field,val){
+    val=String(val==null?'':val).trim();
+    if(!val)return;
+    const k=field+'|'+val.toLowerCase();
+    if(seen[k])return;
+    seen[k]=1;
+    if(out[field].length<24)out[field].push(val);
+  }
+  ((t22bState&&t22bState.residents)||[]).forEach(function(r){
+    (r.meds||[]).forEach(function(md){
+      add('medName',md.name);
+      add('strength',md.strength);
+      add('directions',md.instructions);
+      add('prescriber',md.physician);
+      add('pharmacy',md.pharmacy);
+      if(md.name&&md.strength){
+        const key=String(md.name).trim().toLowerCase();
+        if(!out.strengthByMed[key])out.strengthByMed[key]=[];
+        if(out.strengthByMed[key].indexOf(md.strength)<0&&out.strengthByMed[key].length<12)out.strengthByMed[key].push(md.strength);
+      }
+    });
+  });
+  return out;
+}
+
+/* ---------- the pure core (the binder's, renamed) ---------- */
+
+/* Draft -> ordered field rows for the screen. Text values land
+   cleaned (Eli's input rule 1). */
+function t22bMsFieldsFromDraft(draft){
+  const f=(draft&&draft.fields)||{};
+  return T22B_MS_FIELD_DEFS.map(function(def){
+    const item=f[def.name]||{};
+    let val;
+    if(item.value===undefined)val=(def.type==='times'?[]:(def.type==='bool'?false:''));
+    else if(def.type==='text')val=t22bMsCleanValue(def.name,item.value);
+    else val=item.value;
+    return {
+      name:def.name,label:def.label,type:def.type,
+      required:!!def.required,
+      value:val,
+      confidence:item.confidence==='high'?'high':'low'
+    };
+  });
+}
+
+/* Screen values -> the confirm call's plain field values (§4.19). */
+function t22bMsBuildConfirmFields(values){
+  const out={};
+  T22B_MS_FIELD_DEFS.forEach(function(def){
+    const v=values?values[def.name]:undefined;
+    if(def.type==='times'){
+      out[def.name]=(Array.isArray(v)?v:[]).map(function(t){return String(t).trim();}).filter(Boolean);
+    }else if(def.type==='bool'){
+      out[def.name]=!!v;
+    }else if(def.name==='waitHours'){
+      const n=parseFloat(v);
+      out[def.name]=isNaN(n)?'':n;
+    }else{
+      out[def.name]=v===undefined||v===null?'':String(v).trim();
+    }
+  });
+  return out;
+}
+
+/* The screen's own checks — the corner re-checks every one of these
+   server-side; these exist so the human is never surprised. */
+function t22bMsValidateConfirm(values,initials){
+  const problems=[];
+  const fields=t22bMsBuildConfirmFields(values);
+  if(!String(initials||'').trim())problems.push('Your initials are required — a scan is not saved without a human confirm.');
+  if(!fields.medName)problems.push('The medication name is blank.');
+  if(!fields.prn&&!fields.times.length)problems.push('Add at least one pass time, or mark the medication as when-needed (PRN).');
+  return problems;
+}
+
+/* The label names a resident; the binder names one too. When the
+   family names clearly differ, the screen warns — it never blocks:
+   the human holding the bottle decides. */
+function t22bMsResidentMismatch(readName,binderName){
+  function last(s){
+    const parts=String(s||'').toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean);
+    return parts.length?parts[parts.length-1]:'';
+  }
+  const a=last(readName),b=last(binderName);
+  return !!(a&&b&&a!==b);
+}
+
+/* ---------- transport (§4.19, through the step-1 client) ----------
+   t22BinderFetch names the facility the transport's fbody/fget way
+   (?facility= on GETs, facility_id merged into write bodies), so the
+   adapter is a thin shape over it; the bodies below are the binder's
+   medscan.js bodies, key for key. */
+function t22bMsTransport(fid){
+  return {
+    facility:function(){return fid;},
+    call:function(method,path,body){
+      return t22BinderFetch(path,{method:method,body:body||null,facility:fid});
+    }
+  };
+}
+function t22bMsScanPath(residentId){
+  return '/binder/residents/'+encodeURIComponent(residentId)+'/medscan';
+}
+function t22bMsCreateDraft(transport,residentId,scan){
+  return transport.call('POST',t22bMsScanPath(residentId),{
+    facility_id:transport.facility(),
+    kind:scan.kind||'label',
+    contentType:scan.contentType,
+    dataBase64:scan.dataBase64
+  });
+}
+function t22bMsConfirmDraft(transport,residentId,draftId,initials,values){
+  return transport.call('POST',t22bMsScanPath(residentId)+'/'+encodeURIComponent(draftId)+'/confirm',{
+    facility_id:transport.facility(),
+    initials:String(initials||'').trim(),
+    fields:t22bMsBuildConfirmFields(values)
+  });
+}
+function t22bMsDiscardDraft(transport,residentId,draftId,initials){
+  return transport.call('POST',t22bMsScanPath(residentId)+'/'+encodeURIComponent(draftId)+'/discard',{
+    facility_id:transport.facility(),
+    initials:String(initials||'').trim()
+  });
+}
+
+/* ---------- the confirm screen (the binder's DOM) ---------- */
+function t22bMsFieldRow(row,suggests){
+  const checkTag=row.confidence==='low'?'<span class="ms-tag">Check</span>':'';
+  let html='<div class="ms-field'+(row.confidence==='low'?' ms-check':'')+'" data-ms-field="'+row.name+'">';
+  html+='<label for="ms-in-'+row.name+'">'+esc(row.label)+checkTag+'</label>';
+  if(row.type==='times'){
+    html+='<div class="ms-times" id="ms-in-times">';
+    (row.value||[]).forEach(function(t){
+      html+='<span class="ms-chip">'+esc(t)+'<button type="button" class="ms-chip-x" data-ms-time="'+esc(t)+'" aria-label="Remove '+esc(t)+'">×</button></span>';
+    });
+    html+='<span class="ms-time-add"><input id="ms-time-new" type="text" placeholder="e.g. 8 AM" aria-label="Add a pass time"><button type="button" id="ms-time-add-btn">Add</button></span>';
+    html+='</div>';
+  }else if(row.type==='bool'){
+    html+='<input id="ms-in-'+row.name+'" type="checkbox"'+(row.value?' checked':'')+'>';
+  }else{
+    const ph=row.confidence==='low'&&!row.value?'Couldn’t read — fill in':'';
+    html+='<input id="ms-in-'+row.name+'" type="text" value="'+esc(row.value)+'"'+(ph?' placeholder="'+ph+'"':'')+'>';
+    /* Eli's input rule (2): tap a known value instead of typing it. */
+    if(suggests&&suggests.length){
+      const cur=String(row.value||'').trim().toLowerCase();
+      const chips=suggests.filter(function(s){return String(s||'').trim()&&String(s).trim().toLowerCase()!==cur;}).slice(0,6);
+      if(chips.length){
+        html+='<div class="ms-suggests">'+chips.map(function(s){
+          return '<button type="button" class="ms-suggest" data-ms-suggest="'+row.name+'" data-ms-value="'+esc(s)+'">'+esc(s)+'</button>';
+        }).join('')+'</div>';
+      }
+    }
+  }
+  return html+'</div>';
+}
+
+function t22bMsConfirmScreen(opts){
+  const container=opts.container;
+  const draft=opts.draft||{};
+  const rows=t22bMsFieldsFromDraft(draft);
+  const values={};
+  rows.forEach(function(r){values[r.name]=r.type==='times'?(r.value||[]).slice():r.value;});
+  const sug=opts.suggestions||{};
+  const scanName=String(values.medName||'').trim().toLowerCase();
+  const strengthSug=(sug.strengthByMed&&sug.strengthByMed[scanName]&&sug.strengthByMed[scanName].length)?sug.strengthByMed[scanName]:sug.strength;
+
+  let html='<div class="medscan">';
+  html+='<div class="ms-banner"><strong>Not saved.</strong> Check every field against the bottle — then confirm. Nothing enters the record until you do.</div>';
+  if(opts.residentName&&t22bMsResidentMismatch(values.residentName,opts.residentName)){
+    html+='<div class="ms-warn">The label names <strong>'+esc(values.residentName||'—')+
+      '</strong> — this binder is <strong>'+esc(opts.residentName)+'</strong>. Check the bottle before you confirm.</div>';
+  }
+  html+='<div class="ms-cols">';
+  html+='<div class="ms-photo"><p class="ms-photo-k">The scan</p>'+
+    (opts.imageSrc?'<img src="'+opts.imageSrc+'" alt="The scanned medication label or order">':'<p class="ms-nophoto">No photo</p>')+
+    '</div>';
+  html+='<div class="ms-fields">'+rows.map(function(r){
+    return t22bMsFieldRow(r,r.name==='strength'?strengthSug:sug[r.name]);
+  }).join('')+'</div>';
+  html+='</div>';
+  html+='<div class="ms-confirm-bar">';
+  html+='<div class="ms-field ms-initials"><label for="ms-initials">Your initials</label><input id="ms-initials" type="text" value="'+esc(opts.initials||'')+'" autocomplete="off"></div>';
+  html+='<p class="ms-problems" id="ms-problems" role="alert"></p>';
+  html+='<div class="ms-exits"><button type="button" class="ms-discard" id="ms-discard">Discard scan</button>'+
+    '<button type="button" class="ms-confirm primary" id="ms-confirm">Confirm — file this medication</button></div>';
+  html+='</div>';
+  html+='</div>';
+  container.innerHTML=html;
+
+  function readValues(){
+    T22B_MS_FIELD_DEFS.forEach(function(def){
+      if(def.type!=='text')return;
+      const el=container.querySelector('#ms-in-'+def.name);
+      if(el)values[def.name]=el.value;
+    });
+    const prnEl=container.querySelector('#ms-in-prn');
+    if(prnEl)values.prn=prnEl.checked;
+    return values;
+  }
+
+  /* Pass-time chips and suggestion chips edit in place — no
+     re-render, so the human's other edits (and initials) are never
+     lost mid-check. */
+  container.addEventListener('click',function(ev){
+    const t=ev.target;
+    if(t.classList&&t.classList.contains('ms-suggest')){
+      const sf=t.getAttribute('data-ms-suggest'),sv=t.getAttribute('data-ms-value');
+      const sin=container.querySelector('#ms-in-'+sf);
+      if(sin)sin.value=sv;
+      values[sf]=sv;
+    }
+    if(t.id==='ms-time-add-btn'){
+      const inp=container.querySelector('#ms-time-new');
+      const v=(inp.value||'').trim();
+      if(v&&values.times.indexOf(v)<0){
+        values.times.push(v);
+        const chip=document.createElement('span');
+        chip.className='ms-chip';
+        chip.innerHTML=esc(v)+'<button type="button" class="ms-chip-x" data-ms-time="'+esc(v)+'" aria-label="Remove '+esc(v)+'">×</button>';
+        const addSpan=container.querySelector('.ms-time-add');
+        addSpan.parentNode.insertBefore(chip,addSpan);
+        inp.value='';
+      }
+    }
+    if(t.classList&&t.classList.contains('ms-chip-x')){
+      const gone=t.getAttribute('data-ms-time');
+      values.times=values.times.filter(function(x){return x!==gone;});
+      if(t.parentNode&&t.parentNode.parentNode)t.parentNode.parentNode.removeChild(t.parentNode);
+    }
+  });
+
+  container.querySelector('#ms-confirm').addEventListener('click',function(){
+    readValues();
+    const initials=container.querySelector('#ms-initials').value;
+    const problems=t22bMsValidateConfirm(values,initials);
+    const box=container.querySelector('#ms-problems');
+    if(problems.length){box.textContent=problems.join(' ');return;}
+    box.textContent='';
+    t22bMsConfirmDraft(opts.transport,opts.residentId,draft.id,initials,values).then(function(res){
+      if(opts.onFiled)opts.onFiled(res.med,res.draft);
+    }).catch(function(err){
+      box.textContent=(err&&err.body&&err.body.error)||(err&&err.message)||'The corner refused the confirm.';
+    });
+  });
+
+  container.querySelector('#ms-discard').addEventListener('click',function(){
+    const initials=container.querySelector('#ms-initials').value;
+    t22bMsDiscardDraft(opts.transport,opts.residentId,draft.id,initials).then(function(res){
+      if(opts.onDiscarded)opts.onDiscarded(res.draft);
+    }).catch(function(err){
+      const box=container.querySelector('#ms-problems');
+      box.textContent=(err&&err.body&&err.body.error)||(err&&err.message)||'The corner refused the discard.';
+    });
+  });
+
+  return {getValues:function(){readValues();return values;}};
+}
+
+/* Scan -> draft -> confirm screen, in one call. */
+function t22bMsOpen(opts){
+  return t22bMsCreateDraft(opts.transport,opts.residentId,opts).then(function(res){
+    return t22bMsConfirmScreen(Object.assign({},opts,{draft:res.draft}));
+  });
+}
+
+/* ---------- the scan box on the Medications tab ----------
+   The binder's medscanHTML, with the picker's accepted types named
+   by the corner's contract: PDF, JPG, PNG, WebP. The file input is
+   the binder's own — on a phone the picker offers the camera, on a
+   desktop it asks for a file. */
+function t22bMedscanHTML(res){
+  return '<div class="addbox"><h3>Scan a medication label</h3>'+
+    '<p class="form-note">Photograph the bottle label or the doctor\'s order. The scan reads the fields into a draft — <b>nothing is saved</b> until a person checks every field against the bottle and confirms with their initials.</p>'+
+    '<p><label class="scanbtn">Scan a med label<input type="file" accept="image/*,.pdf" data-t22b-medscan="label" hidden></label> '+
+    '<label class="scanbtn">Scan a doctor\'s order<input type="file" accept="image/*,.pdf" data-t22b-medscan="order" hidden></label></p>'+
+    '<p class="mar-notice" id="t22b-medscan-notice" hidden></p>'+
+    '<div id="t22b-medscan-root"></div></div>';
+}
+
+/* The pick gate, pure so it can be checked off-screen: the corner
+   reads PDF, JPG, PNG and WebP — and not an iPhone HEIC, which is
+   refused here in plain words before a byte is sent. A file with no
+   type of its own is named by its ending, the way the binder's
+   picker falls back to image/jpeg. */
+const T22B_MS_ACCEPT={'application/pdf':1,'image/jpeg':1,'image/png':1,'image/webp':1};
+function t22bMsPickCheck(file){
+  const type=String((file&&file.type)||'');
+  const name=String((file&&file.name)||'').toLowerCase();
+  if(type==='image/heic'||type==='image/heif'||/\.hei[cf]$/.test(name)){
+    return {ok:false,msg:'That photo is an iPhone HEIC — the scanner can\'t read HEIC. Take it again as a JPG, or scan a PDF of the label.'};
+  }
+  if(T22B_MS_ACCEPT[type])return {ok:true,contentType:type};
+  if(!type){
+    if(/\.pdf$/.test(name))return {ok:true,contentType:'application/pdf'};
+    if(/\.jpe?g$/.test(name))return {ok:true,contentType:'image/jpeg'};
+    if(/\.png$/.test(name))return {ok:true,contentType:'image/png'};
+    if(/\.webp$/.test(name))return {ok:true,contentType:'image/webp'};
+  }
+  return {ok:false,msg:'That file can\'t be scanned. Use a JPG, PNG, WebP, or PDF of the label.'};
+}
+
+function t22bWireMedScan(el,res){
+  if(!res)return;
+  const inputs=el.querySelectorAll('input[data-t22b-medscan]');
+  if(!inputs.length)return;
+  const fid=t22bStateFid;
+  inputs.forEach(function(inp){
+    inp.addEventListener('change',function(){
+      const file=inp.files&&inp.files[0];
+      inp.value='';
+      if(!file)return;
+      const notice=document.getElementById('t22b-medscan-notice');
+      const root=document.getElementById('t22b-medscan-root');
+      function fail(msg){if(notice){notice.hidden=false;notice.textContent=msg;}}
+      if(notice){notice.hidden=true;notice.textContent='';}
+      if(root)root.innerHTML='';
+      const pick=t22bMsPickCheck(file);
+      if(!pick.ok){fail(pick.msg);return;}
+      const reader=new FileReader();
+      reader.onload=function(){
+        const dataUrl=String(reader.result||'');
+        const b64=dataUrl.indexOf(',')>=0?dataUrl.slice(dataUrl.indexOf(',')+1):dataUrl;
+        let imgUrl='';
+        try{imgUrl=URL.createObjectURL(file);}catch(e){}
+        /* While the corner reads, the photo stands with its label —
+           the fields land in their boxes when the draft returns. */
+        if(root)root.innerHTML='<div class="medscan"><div class="ms-photo"><p class="ms-photo-k">The scan</p>'+
+          (imgUrl?'<img src="'+imgUrl+'" alt="The scanned medication label or order">':'')+
+          '<p class="ms-nophoto">Reading the label…</p></div></div>';
+        t22bMsOpen({
+          container:root,
+          transport:t22bMsTransport(fid),
+          residentId:res.id,
+          residentName:res.name||'',
+          kind:inp.getAttribute('data-t22b-medscan')||'label',
+          contentType:pick.contentType,
+          dataBase64:b64,
+          imageSrc:imgUrl,
+          initials:t22bSignerOrDefault(),
+          suggestions:t22bMsSuggestions(),
+          onFiled:function(med){
+            /* The corner filed it; the cache adopts exactly the med
+               the corner returned (the binder's own adoption), and
+               the Medications tab re-renders from it. */
+            if(med&&!(res.meds||[]).some(function(mm){return mm.id===med.id;})){
+              if(!res.meds)res.meds=[];
+              res.meds.push(med);
+            }
+            t22bMedsNotice='Filed. '+((med?(med.name+' '+(med.strength||'')).trim():'The medication'))+' is now on the Medications page and the MAR.';
+            t22bMedsNoticeErr=false;
+            t22bRenderMeds();
+          },
+          onDiscarded:function(){
+            if(root)root.innerHTML='';
+            fail('Scan discarded. Nothing was saved.');
+          }
+        }).catch(function(err){
+          const msg0=(err&&err.body&&err.body.error)||(err&&err.message)||'The scan could not be started.';
+          const msg=(err&&err.status===503)?'Scanning isn\'t turned on for this home yet.':msg0;
+          if(root)root.innerHTML='';
+          fail(msg);
+        });
+      };
+      reader.onerror=function(){fail('That photo could not be read. Try again.');};
+      reader.readAsDataURL(file);
+    });
+  });
 }
 
 // ===== TITLE22 LITE =====
