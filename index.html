@@ -183,6 +183,19 @@
   .t22b .blanklist li{border:2px solid #1c1c1c;border-left:10px solid #b03a3a;background:#f6d5d5;border-radius:6px;padding:8px 10px;margin-bottom:6px;font-weight:700}
   .t22b .noterow{display:flex;justify-content:space-between;align-items:center;gap:10px;border:2px solid #1c1c1c;border-radius:8px;background:#fff;padding:8px 12px;margin-bottom:8px}
   .t22b .empty-note{border:2px dashed #1c1c1c;border-radius:8px;padding:14px;background:#fff;font-size:16px}
+  /* MAR inside Title22 (step 5a): the MAR writes — tappable cells and
+     doses, the Signing-as chips, the sign button, the notice line. */
+  .t22b table.mar td.cell{cursor:pointer}
+  .t22b table.mar td.cell:active{background:#e8e2d2}
+  .t22b table.passtable .passdose{cursor:pointer;min-height:44px}
+  .t22b table.passtable .passdose:active{background:#e8e2d2}
+  .t22b .signas{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+  .t22b .signas .signas-label{font-weight:800;font-size:16px}
+  .t22b .signas button.t22b-pick.active{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
+  .t22b .signas input.initials{font:inherit;font-weight:800;text-transform:uppercase;width:84px;min-height:48px;border:2px solid #1c1c1c;border-radius:8px;padding:8px;text-align:center}
+  .t22b .mar-notice{border:2px solid #1c1c1c;border-radius:8px;background:#eef4f1;padding:10px 12px;margin-top:14px;font-size:15px;font-weight:600}
+  .t22b .mar-notice.err{background:#f6d5d5;box-shadow:inset 8px 0 0 #b03a3a}
+  .t22b .signbar button.t22b-sign-btn{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
 
   /* MAR inside Title22 (step 3): printing the MAR prints only the
      paper sheet — the binder's print mirror, pointed at Title22's own
@@ -2950,14 +2963,14 @@ function clearT22BinderSection(kind){
 //
 // The shell from step 2 fills with the real views, ported from the
 // binder (title22-binder app/index.html) and fed by ONE read:
-// GET /binder/state through t22BinderFetch (step 1). READ-ONLY is the
-// whole point of this step — none of the views writes to the corner:
-// no marks, no sign-off, no notes, no PRN. The one write in this file
-// is step 4's staff seed (just below t22bEnsureState): a first-fill
-// PUT of the corner's facility staff list, only when it is empty. The
-// binder's renderers are
-// ported with their write furniture left off (no tap-to-mark wiring,
-// no Signing-as field, no add forms); steps 5+ wire the writes.
+// GET /binder/state through t22BinderFetch (step 1). This step's
+// views wrote nothing; the writes arrived one family at a time after
+// it: step 4's staff seed (just below t22bEnsureState — a first-fill
+// PUT of the corner's facility staff list, only when it is empty) and
+// step 5a's marks + sign-off (the block after the section loaders).
+// The binder's renderers were ported with the rest of their write
+// furniture left off (no add forms, no note editing, no PRN); later
+// steps wire those.
 //
 // Everything below is reachable only in binder-corner mode — the
 // step-2 predicate t22BinderCornerMode() (test account + a real home
@@ -3163,7 +3176,8 @@ function t22bRosterHTML(){
 const T22B_PASS_NAMES=['AM','Noon','PM','Bedtime'];
 function t22bTodayByPassHTML(res){
   const boxes=t22bTodaysBoxes(res);
-  const head='<div class="passhead">Today by pass — '+esc(t22bFullDateLabel(t22bTodayParts()))+'</div>';
+  const tp=t22bTodayParts();
+  const head='<div class="passhead">Today by pass — '+esc(t22bFullDateLabel(tp))+'</div>';
   if(!boxes.length){
     return '<div class="passwrap">'+head+'<p class="stripsummary">No regular medications are scheduled for this resident.</p></div>';
   }
@@ -3177,6 +3191,7 @@ function t22bTodayByPassHTML(res){
       const inPass=g.doses.filter(function(b){return t22bPassLabel(b.time)===p;});
       if(!inPass.length)return '<td class="passnone">—</td>';
       const inner=inPass.map(function(b){
+        const key=t22bMarKey(b.med.id,tp.y,tp.m,tp.day,b.time);
         const cls='passdose'+(b.entry?(b.entry.m==='R'?' mark-r':b.entry.m==='H'?' mark-h':''):(b.note?' noted':''));
         let body='<span class="passtime">'+esc(b.time)+'</span>';
         if(b.entry){
@@ -3185,7 +3200,7 @@ function t22bTodayByPassHTML(res){
         }else if(b.note){
           body+='<span class="cellnote">'+esc(t22bNoteLabel(b.note))+'</span>';
         }
-        return '<span class="'+cls+'">'+body+'</span>';
+        return '<span class="'+cls+'" data-t22b-mar="'+esc(key)+'">'+body+'</span>';
       }).join('');
       return '<td>'+inner+'</td>';
     }).join('');
@@ -3215,8 +3230,8 @@ function t22bTodayStripHTML(res){
     +'<div class="stripboxes">'+items+'</div><p class="stripsummary">'+summary+'</p></div>';
 }
 
-// --- Sign-off status for today, read-only: the binder's sign bar
-// with its buttons left off (signing is a later step) ---
+// --- Sign-off for today: the binder's sign bar — status, the
+// not-yet-marked list, and (step 5a) the sign button ---
 function t22bSignBarHTML(res){
   const ss=t22bSignoffState(res),so=ss.so;
   const blanks=t22bTodaysBlanks(res);
@@ -3239,8 +3254,14 @@ function t22bSignBarHTML(res){
     status='Today\'s page is <b>not signed yet</b>.';
     if(!blanks.length)status+=' All of today\'s boxes are marked.';
   }
+  let actions='';
+  if(so&&so.stale){
+    actions='<p><button type="button" class="t22b-btn t22b-sign-btn" data-t22b-sign="1">Sign today\'s page again</button></p>';
+  }else if(!so){
+    actions='<p><button type="button" class="t22b-btn t22b-sign-btn" data-t22b-sign="1">Sign today\'s page</button></p>';
+  }
   return '<div class="'+cls+'"><h3>Sign-off — today, '+esc(t22bFullDateLabel(ss.tp))+'</h3>'
-    +'<p style="margin:4px 0">'+status+'</p>'+blankList+'</div>';
+    +'<p style="margin:4px 0">'+status+'</p>'+blankList+actions+'</div>';
 }
 
 // --- MAR notes for the month on screen, list only ---
@@ -3266,7 +3287,7 @@ function t22bMarNotesHTML(res,y,m){
 
 // --- The month grid: medications down the left, days across the
 // top, one row per scheduled time — the binder's pageMAR grid with
-// existing marks shown and no tap wiring ---
+// existing marks shown; step 5a wires the tap on every cell ---
 function t22bMarGridHTML(res,y,m){
   const ndays=t22bDaysInMonth(y,m);
   const now=new Date();
@@ -3284,7 +3305,8 @@ function t22bMarGridHTML(res,y,m){
       return (md.times||[]).map(function(t,ti){
         let cells='';
         for(let day=1;day<=ndays;day++){
-          const entry=t22bMarEntry(res,t22bMarKey(md.id,y,m,day,t));
+          const key=t22bMarKey(md.id,y,m,day,t);
+          const entry=t22bMarEntry(res,key);
           const mark=entry?entry.m:'';
           let cls='cell'+(isThisMonth&&day===todayDay?' today':'')
             +(mark==='R'?' mark-r':mark==='H'?' mark-h':'');
@@ -3296,7 +3318,7 @@ function t22bMarGridHTML(res,y,m){
             const note=t22bNoteCovering(res,md.id,y+'-'+t22bPad2(m+1)+'-'+t22bPad2(day));
             if(note){cls+=' noted';inner='<span class="cellnote">'+esc(t22bNoteLabel(note))+'</span>';}
           }
-          cells+='<td class="'+cls+'">'+inner+'</td>';
+          cells+='<td class="'+cls+'" data-t22b-mar="'+esc(key)+'">'+inner+'</td>';
         }
         let medcell='';
         if(ti===0){
@@ -3308,7 +3330,7 @@ function t22bMarGridHTML(res,y,m){
       }).join('');
     }).join('');
   }
-  return '<div class="table-wrap"><table class="mar">'+head+rows+'</table></div>';
+  return '<div class="table-wrap" data-t22b-gridwrap="1"><table class="mar">'+head+rows+'</table></div>';
 }
 
 // --- The print sheet: the binder's marSheetHTML. On paper it IS
@@ -3423,28 +3445,35 @@ function t22bRenderMAR(){
       +'<button type="button" class="t22b-btn" data-t22b-month="1">Next month →</button>'
       +'<button type="button" class="t22b-btn" data-t22b-print="1">Print this sheet</button>'
       +'</div>'
-      +'<p class="form-note">Read-only in Title22 — marking and signing open in a later step.</p>'
+      +t22bSigningAsHTML()
       +t22bMarGridHTML(res,t22bMarY,t22bMarM)
       +'<p class="legend"><b>✓</b> Given &nbsp; <b>R</b> Refused &nbsp; <b>H</b> Held &nbsp; blank = not marked yet. '
       +'Every mark shows the initials of the person who marked it. '
       +'<span class="sw"></span> Shaded box = covered by a note below.</p>'
+      +(t22bMarNotice?'<p class="mar-notice'+(t22bMarNoticeErr?' err':'')+'">'+esc(t22bMarNotice)+'</p>':'')
       +t22bSignBarHTML(res)
       +t22bMarNotesHTML(res,t22bMarY,t22bMarM);
   }
   h+='</div>';
+  const oldGridWrap=el.querySelector('[data-t22b-gridwrap]');
+  const gridScroll=oldGridWrap?oldGridWrap.scrollLeft:0;
   el.innerHTML=h;
-  t22bWirePicker(el,function(id){t22bMarResId=id;t22bRenderMAR();});
+  t22bWirePicker(el,function(id){t22bMarResId=id;t22bMarNotice='';t22bRenderMAR();});
   el.querySelectorAll('[data-t22b-month]').forEach(function(b){
     b.addEventListener('click',function(){
       t22bMarM+=+b.getAttribute('data-t22b-month');
       if(t22bMarM<0){t22bMarM=11;t22bMarY--;}
       if(t22bMarM>11){t22bMarM=0;t22bMarY++;}
+      t22bMarNotice='';
       t22bRenderMAR();
     });
   });
   el.querySelectorAll('[data-t22b-print]').forEach(function(b){
     b.addEventListener('click',function(){t22bPrintMAR();});
   });
+  if(res)t22bWireMarWrites(el,res);
+  const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
+  if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
 function t22bRenderMeds(){
   const el=document.getElementById('binder-meds-section');if(!el)return;
@@ -3489,6 +3518,201 @@ async function loadT22BinderResidents(){
   catch(e){if(t22bStillHere(fid))t22bSectionError('residents',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderResidents();
+}
+
+// ===== MAR INSIDE TITLE22: MAR WRITES — MARKS + SIGN-OFF (build step 5a) =====
+//
+// The first write family (SPEC §8 step 5, split into families; this
+// step ships two of them: marks and sign-off. Nothing else — no
+// notes, no PRN, no med edits, no delivered meds). Ported from the
+// binder's own flows, endpoint shapes confirmed in its source:
+//
+//   Marks — wireMAR's tap: a tap cycles the box through
+//   T22B_MAR_CYCLE (blank → ✓ Given → R Refused → H Held → blank).
+//   A mark is a signature: { m, by, at } — the mark, the signer's
+//   initials, the time marked (the binder's timeNow). No initials in
+//   Signing as → no mark, and the sheet says why; clearing a box
+//   needs no initials (the binder's flow). Each change goes out as
+//   the binder transport's setMark — POST
+//   /binder/residents/:id/mar/marks with { key, mark } (mark null to
+//   clear) — exactly the call binder-wiring.js's differ makes for a
+//   changed key, sending only { m, by, at }.
+//
+//   Sign-off — the sign bar's button: signoffs[today] =
+//   { initials, time, blanks, stale:false }, sent as the transport's
+//   signoff — POST /binder/residents/:id/mar/signoff with
+//   { date, initials, time }. The corner computes the day's blanks
+//   itself; when its reply carries a signoff stamp, the stamp is
+//   adopted into the cached state (the differ does the same).
+//   Marking a box for today after signing flags the local sign-off
+//   stale — display only, the binder's flagSignoffIfToday; a
+//   stale-only change is never sent (the differ skips it: the
+//   corner owns the stale flag until the next sign).
+//
+//   Signing as — the binder's signer is an initials value that must
+//   exist before any mark can land. Here the names come from the
+//   corner's own staff list (step 4's seed): big tappable chips,
+//   name + initials — tap your name and you are the signer. The
+//   default is the signed-in user's own entry when their account
+//   name's initials (derived the Title22 way) match a chip; the last
+//   tap is remembered for the session. If the home's staff list is
+//   empty, the binder's own fallback stands: an initials field —
+//   and still, no initials, no mark.
+//
+//   Failure — a write the corner rejects never stays on the sheet:
+//   the failure is shown, the cached state is dropped, the corner
+//   is re-read, and the sheet re-renders from the corner's truth.
+//   Writes serialize through one chain, the way the binder's differ
+//   awaits each call in turn.
+const T22B_MAR_CYCLE=['','✓','R','H'];
+let t22bSigningInitials='';
+let t22bMarNotice='';
+let t22bMarNoticeErr=false;
+let t22bWriteChain=Promise.resolve();
+let t22bRecovering=false;
+
+function t22bTimeNow(){
+  const n=new Date();let h=n.getHours();const ap=h>=12?'PM':'AM';
+  h=h%12;if(h===0)h=12;
+  return h+':'+t22bPad2(n.getMinutes())+' '+ap;
+}
+function t22bStaffList(){
+  const f=(t22bState&&t22bState.facility)||{};
+  return Array.isArray(f.staff)?f.staff:[];
+}
+/* The signer: the Signing-as field when it is on screen (the binder
+   reads its field the same way), else the tapped staff chip. */
+function t22bSigningAs(){
+  const el=document.getElementById('t22b-mar-initials');
+  if(el)return el.value.trim();
+  return (t22bSigningInitials||'').trim();
+}
+function t22bDefaultSignerInitials(){
+  const list=t22bStaffList();
+  if(!list.length)return '';
+  if(list.length===1)return String(list[0].initials||'').trim();
+  try{
+    const u=(typeof currentUser!=='undefined'&&currentUser)||null;
+    const nm=(u&&u.user_metadata&&(u.user_metadata.full_name||u.user_metadata.name))||'';
+    const ini=t22bTitle22Initials(nm);
+    if(ini){
+      for(let i=0;i<list.length;i++){
+        if(String(list[i].initials||'').trim().toUpperCase()===ini)return String(list[i].initials).trim();
+      }
+    }
+  }catch(e){}
+  return '';
+}
+function t22bSigningAsHTML(){
+  const list=t22bStaffList();
+  if(!t22bSigningInitials)t22bSigningInitials=t22bDefaultSignerInitials();
+  if(!list.length){
+    return '<div class="signas"><span class="signas-label">Signing as — your initials</span>'
+      +'<input id="t22b-mar-initials" class="initials" maxlength="4" value="'+esc(t22bSigningInitials||'')+'" aria-label="Signing as — your initials"></div>';
+  }
+  return '<div class="signas"><span class="signas-label">Signing as</span>'
+    +list.map(function(s){
+      const ini=String(s.initials||'').trim();
+      return '<button type="button" class="t22b-btn t22b-pick'+(ini&&ini===t22bSigningInitials?' active':'')+'" data-t22b-signer="'+esc(ini)+'">'+esc(s.name||ini)+(ini?' · '+esc(ini):'')+'</button>';
+    }).join('')+'</div>';
+}
+/* Port of the binder's flagSignoffIfToday: a change to a box for
+   today, after today's page was signed, makes the signature stale —
+   on this screen only; the corner hears about it at the next sign. */
+function t22bFlagSignoffIfToday(res,key){
+  const tp=t22bTodayParts();
+  const so=(res.signoffs||{})[tp.iso];
+  if(!so||so.stale)return;
+  const parts=String(key).split('|');
+  if(parts[1]===tp.y+'-'+t22bPad2(tp.m+1)&&+parts[2]===tp.day)so.stale=true;
+}
+function t22bQueueWrite(fn){
+  const run=t22bWriteChain.then(fn,fn);
+  t22bWriteChain=run.catch(function(){});
+  return run;
+}
+/* A rejected write never stays on the sheet: say so, drop the
+   cache, re-read the corner, render its truth. */
+async function t22bWriteFailed(fid,e){
+  if(t22bRecovering)return;
+  t22bRecovering=true;
+  t22bMarNotice='That change could not be saved — '+(e&&e.message?e.message:'connection problem')+'. The sheet now shows what the binder store holds.';
+  t22bMarNoticeErr=true;
+  t22bState=null;t22bStateFid=null;
+  try{await t22bEnsureState();}catch(e2){/* the next open re-reads */}
+  t22bRecovering=false;
+  if(t22bStillHere(fid))t22bRenderMAR();
+}
+function t22bTapMark(res,key){
+  if(!res||!key)return;
+  const fid=t22bStateFid;
+  const entry=t22bMarEntry(res,key);
+  const cur=entry?entry.m:'';
+  const next=T22B_MAR_CYCLE[(T22B_MAR_CYCLE.indexOf(cur)+1)%T22B_MAR_CYCLE.length];
+  let mark=null;
+  if(next){
+    const who=t22bSigningAs();
+    if(!who){
+      t22bMarNotice='That box was not marked. Every mark is signed — tap your name under Signing as at the top of the page, then tap the box again.';
+      t22bMarNoticeErr=false;
+      t22bRenderMAR();
+      return;
+    }
+    mark={m:next,by:who,at:t22bTimeNow()};
+  }
+  if(!res.mar)res.mar={};
+  if(mark)res.mar[key]=mark;else delete res.mar[key];
+  t22bFlagSignoffIfToday(res,key);
+  t22bMarNotice='';t22bMarNoticeErr=false;
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/mar/marks',{method:'POST',body:{key:key,mark:mark},facility:fid});
+    }catch(e){await t22bWriteFailed(fid,e);}
+  });
+}
+function t22bSignToday(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const who=t22bSigningAs();
+  if(!who){
+    t22bMarNotice='Signing needs your initials — tap your name under Signing as at the top of the page first.';
+    t22bMarNoticeErr=false;
+    t22bRenderMAR();
+    return;
+  }
+  const iso=t22bTodayParts().iso;
+  const so={initials:who,time:t22bTimeNow(),blanks:t22bTodaysBlanks(res).length,stale:false};
+  if(!res.signoffs)res.signoffs={};
+  res.signoffs[iso]=so;
+  t22bMarNotice='';t22bMarNoticeErr=false;
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      const resp=await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/mar/signoff',{method:'POST',body:{date:iso,initials:so.initials,time:so.time},facility:fid});
+      if(resp&&resp.signoff){
+        const cur=t22bActiveResidents().filter(function(r){return r.id===res.id;})[0];
+        if(cur){if(!cur.signoffs)cur.signoffs={};cur.signoffs[iso]=resp.signoff;}
+        if(t22bStillHere(fid))t22bRenderMAR();
+      }
+    }catch(e){await t22bWriteFailed(fid,e);}
+  });
+}
+function t22bWireMarWrites(el,res){
+  el.querySelectorAll('[data-t22b-mar]').forEach(function(cell){
+    cell.addEventListener('click',function(){t22bTapMark(res,cell.getAttribute('data-t22b-mar'));});
+  });
+  el.querySelectorAll('[data-t22b-signer]').forEach(function(b){
+    b.addEventListener('click',function(){
+      t22bSigningInitials=b.getAttribute('data-t22b-signer')||'';
+      t22bRenderMAR();
+    });
+  });
+  const ini=document.getElementById('t22b-mar-initials');
+  if(ini)ini.addEventListener('change',function(){t22bSigningInitials=ini.value.trim();t22bRenderMAR();});
+  el.querySelectorAll('[data-t22b-sign]').forEach(function(b){
+    b.addEventListener('click',function(){t22bSignToday(res);});
+  });
 }
 
 // ===== TITLE22 LITE =====
