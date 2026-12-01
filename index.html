@@ -197,6 +197,18 @@
   .t22b .mar-notice.err{background:#f6d5d5;box-shadow:inset 8px 0 0 #b03a3a}
   .t22b .signbar button.t22b-sign-btn{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
 
+  /* MAR inside Title22 (step 5b): the remaining MAR write families —
+     the add forms (notes, PRN, destruction, delivered), ported from
+     the binder's addbox styles and scoped under .t22b like the rest. */
+  .t22b .addbox{border:2px solid #1c1c1c;border-radius:8px;padding:6px 14px 16px;margin-top:18px;background:#fff}
+  .t22b .addbox .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  @media (max-width:560px){.t22b .addbox .cols{grid-template-columns:1fr}}
+  .t22b .addbox label{display:block;font-weight:700;margin:10px 0 4px;font-size:15px}
+  .t22b .addbox input,.t22b .addbox select{font:inherit;padding:10px;border:2px solid #1c1c1c;border-radius:6px;background:#fff;width:100%;min-height:48px;box-sizing:border-box}
+  .t22b button.t22b-btn.primary{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
+  .t22b .noterow button.notedel{min-height:40px;min-width:44px;font-size:20px;font-weight:800;line-height:1;padding:4px 10px;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;font-family:inherit}
+  .t22b .memberrow{border:2px solid #1c1c1c;border-radius:8px;background:#fff;padding:10px 12px;margin-bottom:10px}
+
   /* MAR inside Title22 (step 3): printing the MAR prints only the
      paper sheet — the binder's print mirror, pointed at Title22's own
      print area. On paper the sheet reads like the hand-filled page. */
@@ -2966,11 +2978,12 @@ function clearT22BinderSection(kind){
 // GET /binder/state through t22BinderFetch (step 1). This step's
 // views wrote nothing; the writes arrived one family at a time after
 // it: step 4's staff seed (just below t22bEnsureState — a first-fill
-// PUT of the corner's facility staff list, only when it is empty) and
-// step 5a's marks + sign-off (the block after the section loaders).
-// The binder's renderers were ported with the rest of their write
-// furniture left off (no add forms, no note editing, no PRN); later
-// steps wire those.
+// PUT of the corner's facility staff list, only when it is empty),
+// step 5a's marks + sign-off, and step 5b's MAR notes, PRN entries,
+// destruction log and delivered meds (the blocks after the section
+// loaders). The binder's renderers were ported with the rest of
+// their write furniture left off (no med list editing, no med
+// scan); later steps wire those.
 //
 // Everything below is reachable only in binder-corner mode — the
 // step-2 predicate t22BinderCornerMode() (test account + a real home
@@ -2979,7 +2992,7 @@ function clearT22BinderSection(kind){
 // of the corner payload: roster (the binder's rosterHTML), the MAR
 // sheet (pageMAR's grid, today-by-pass and today strip, the sign-off
 // status, the month's notes), the medications list (pageMeds' LIC 622
-// table + destruction log, display only), and the print sheet
+// table + destruction log), and the print sheet
 // (marSheetHTML) behind "Print this sheet".
 
 // --- state: the last /binder/state payload, keyed to its home ---
@@ -3264,7 +3277,9 @@ function t22bSignBarHTML(res){
     +'<p style="margin:4px 0">'+status+'</p>'+blankList+actions+'</div>';
 }
 
-// --- MAR notes for the month on screen, list only ---
+// --- MAR notes for the month on screen: the list, a delete on
+// every note, and the add-a-note form (step 5b wires the writes;
+// the render is the binder's marNotesHTML) ---
 function t22bMarNotesHTML(res,y,m){
   const first=y+'-'+t22bPad2(m+1)+'-01';
   const last=y+'-'+t22bPad2(m+1)+'-'+t22bPad2(t22bDaysInMonth(y,m));
@@ -3279,10 +3294,21 @@ function t22bMarNotesHTML(res,y,m){
   const list=notes.length
     ?notes.map(function(n){
         return '<div class="noterow"><span><b>'+esc(t22bPrettyDate(n.from))+' – '+esc(t22bPrettyDate(n.to))+'</b> · '
-          +esc(medName(n.medId))+' · '+esc(n.text)+'</span></div>';
+          +esc(medName(n.medId))+' · '+esc(n.text)+'</span>'
+          +'<button type="button" class="notedel" data-t22b-notedel="'+esc(n.id)+'" aria-label="Delete this note">×</button></div>';
       }).join('')
     :'<div class="empty-note">No notes for '+T22B_MONTH_NAMES[m]+' '+y+' yet.</div>';
-  return '<h3>MAR Notes — '+T22B_MONTH_NAMES[m]+' '+y+'</h3>'+list;
+  const options='<option value="">Whole resident (e.g., out to hospital)</option>'+(res.meds||[]).map(function(md){
+    return '<option value="'+esc(md.id)+'">'+esc(md.name+' '+md.strength)+'</option>';
+  }).join('');
+  return '<h3>MAR Notes — '+T22B_MONTH_NAMES[m]+' '+y+'</h3>'+list
+    +(t22bNoteMsg?'<p class="mar-notice'+(t22bNoteMsgErr?' err':'')+'">'+esc(t22bNoteMsg)+'</p>':'')
+    +'<div class="addbox"><h3>Add a note</h3><form id="t22b-form-note"><div class="cols">'
+    +t22bFieldHTML('t22b-n-from','From date','date','',true)
+    +t22bFieldHTML('t22b-n-to','To date','date','',true)
+    +'<div><label for="t22b-n-med">Applies to</label><select id="t22b-n-med">'+options+'</select></div>'
+    +t22bFieldHTML('t22b-n-text','Note','text','e.g. Out to hospital',true)
+    +'</div><p><button class="t22b-btn primary" type="submit">Add note</button></p></form></div>';
 }
 
 // --- The month grid: medications down the left, days across the
@@ -3402,9 +3428,16 @@ function t22bDestructionHTML(res){
       +rows.map(function(e){
         return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.medication)+'</td><td>'+esc(e.qty)+'</td><td>'+esc(e.witness)+'</td></tr>';
       }).join('')+'</table></div>'
-    :'<div class="empty-note">Nothing destroyed yet.</div>';
-  return '<h3>Destruction log</h3><p class="form-note">Part of the same LIC 622 record.</p>'+body;
+    :'<div class="empty-note">Nothing destroyed yet. When a medication is destroyed — expired, discontinued, or a resident has left — it is written here with a witness, the way the paper record asks.</div>';
+  return '<h3>Destruction log</h3><p class="form-note">Part of the same LIC 622 record.</p>'+body
+    +'<div class="addbox"><h3>Write a destruction</h3><form id="t22b-form-destruction"><div class="cols">'
+    +t22bFieldHTML('t22b-x-date','Date','date')
+    +t22bFieldHTML('t22b-x-med','Medication','text','',true)
+    +t22bFieldHTML('t22b-x-qty','Quantity','text','e.g. 12 tablets')
+    +t22bFieldHTML('t22b-x-witness','Witness initials','text')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to the destruction log</button></p></form></div>';
 }
+
 function t22bMedsHTML(res){
   const head=T22B_MED_COLS.map(function(c){return '<th>'+c[1]+'</th>';}).join('')+'<th>Times given</th>';
   let body;
@@ -3452,13 +3485,14 @@ function t22bRenderMAR(){
       +'<span class="sw"></span> Shaded box = covered by a note below.</p>'
       +(t22bMarNotice?'<p class="mar-notice'+(t22bMarNoticeErr?' err':'')+'">'+esc(t22bMarNotice)+'</p>':'')
       +t22bSignBarHTML(res)
-      +t22bMarNotesHTML(res,t22bMarY,t22bMarM);
+      +t22bMarNotesHTML(res,t22bMarY,t22bMarM)
+      +t22bPrnHTML(res);
   }
   h+='</div>';
   const oldGridWrap=el.querySelector('[data-t22b-gridwrap]');
   const gridScroll=oldGridWrap?oldGridWrap.scrollLeft:0;
   el.innerHTML=h;
-  t22bWirePicker(el,function(id){t22bMarResId=id;t22bMarNotice='';t22bRenderMAR();});
+  t22bWirePicker(el,function(id){t22bMarResId=id;t22bMarNotice='';t22bNoteMsg='';t22bPrnMsg='';t22bRenderMAR();});
   el.querySelectorAll('[data-t22b-month]').forEach(function(b){
     b.addEventListener('click',function(){
       t22bMarM+=+b.getAttribute('data-t22b-month');
@@ -3472,6 +3506,7 @@ function t22bRenderMAR(){
     b.addEventListener('click',function(){t22bPrintMAR();});
   });
   if(res)t22bWireMarWrites(el,res);
+  if(res)t22bWireMarWrites5b(el,res);
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
@@ -3483,10 +3518,14 @@ function t22bRenderMeds(){
   let h='<div class="page-header"><h1>Medications</h1></div><div class="t22b">';
   if(res)h+=t22bPickerHTML(t22bMedsResId)+t22bMedsHTML(res);
   else h+='<div class="empty-note">No residents on the shelf yet.</div>';
+  h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+    +t22bDeliveredHTML();
   h+='</div>';
   el.innerHTML=h;
   t22bWirePicker(el,function(id){t22bMedsResId=id;t22bRenderMeds();});
+  t22bWireMedsWrites(el,res);
 }
+
 function t22bRenderResidents(){
   const el=document.getElementById('binder-residents-section');if(!el)return;
   el.innerHTML='<div class="page-header"><h1>Residents</h1></div><div class="t22b">'+t22bRosterHTML()+'</div>';
@@ -3713,6 +3752,361 @@ function t22bWireMarWrites(el,res){
   el.querySelectorAll('[data-t22b-sign]').forEach(function(b){
     b.addEventListener('click',function(){t22bSignToday(res);});
   });
+}
+
+// ===== MAR INSIDE TITLE22: MAR WRITES — NOTES, PRN, LIC 622 (step 5b) =====
+//
+// The remaining MAR write families (SPEC §8 step 5, split into
+// families; 5a shipped marks + sign-off). Ported from the binder's
+// own flows, endpoint shapes confirmed in its source
+// (app/binder-transport.js + the differ in app/binder-wiring.js —
+// the calls below are the differ's calls, field for field):
+//
+//   MAR notes — the binder's form-note: From / To / Applies to /
+//   Note, all of From, To and the text required, To before From
+//   refused. A note is created with its id, exactly as the differ
+//   sends it — POST /binder/residents/:id/mar/notes { note:
+//   { id, from, to, medId, text } } (medId null for the whole
+//   resident) — and deleted by id — POST .../mar/notes/delete
+//   { noteId }.
+//
+//   PRN — the binder's pagePRN + form-prn: the status rows carry
+//   the countdown (prnStatus: last dose + the ordered wait), and
+//   the given-entry form is guarded in the binder's own order —
+//   no time, no entry; no signer, no entry; an unreadable time,
+//   no entry; a dose inside the ordered wait is REFUSED before
+//   anything is written ("Too soon — …"), with the exact times
+//   named; no resident response, no entry (§87465(c)(3)). The
+//   signer is step 5a's Signing as — there is no second initials
+//   field. A kept entry goes out as the differ sends it — POST
+//   /binder/residents/:id/prn { entry: { date, time, staff, med,
+//   dosage, reason, response, mdContact } }.
+//
+//   LIC 622 — the centrally stored record step 3 renders on the
+//   Medications tab has two halves: the medication list (med
+//   add/edit is a later family — not this step) and the
+//   destruction log, written here: the binder's form-destruction,
+//   appended the differ's way — POST /binder/residents/:id/append
+//   { field: "destruction", entry: { date, medication, qty,
+//   witness } }, the witness defaulting to the signer. Delivered
+//   Meds — the home's pharmacy delivery log — stands on the same
+//   tab, with the centrally stored record: the binder's
+//   form-delivered, appended to the facility log the differ's way
+//   — POST /binder/facility/logs/delivered { entry: { date,
+//   residentId, medication, qty, by } } (the local id the binder
+//   keeps is stripped before the wire, as the differ strips it),
+//   "Received by" is the signer.
+//
+//   Every write follows 5a's discipline: the change renders at
+//   once from the cached state, the send rides the one serialized
+//   chain (t22bQueueWrite), and a rejected write is never left on
+//   the page — t22bWriteFailed5b says so, drops the cache, re-reads
+//   the corner, and renders its truth on both tabs.
+let t22bNoteMsg='';
+let t22bNoteMsgErr=false;
+let t22bPrnMsg='';
+let t22bPrnMsgErr=false;
+let t22bMedsNotice='';
+let t22bMedsNoticeErr=false;
+let t22bUidN=0;
+function t22bUid(){return 'id'+Date.now().toString(36)+(t22bUidN++);}
+/* The binder's field() builder, under a t22b name. */
+function t22bFieldHTML(id,label,type,ph,required){
+  return '<div><label for="'+id+'">'+esc(label)+'</label>'
+    +'<input id="'+id+'" type="'+type+'" placeholder="'+esc(ph||'')+'"'+(required?' required':'')+'></div>';
+}
+/* The signer, with the default worked out the way the Signing-as
+   row works it out — for the pages that sign without that row on
+   screen (destruction witness, delivered "Received by"). */
+function t22bSignerOrDefault(){
+  if(!t22bSigningInitials)t22bSigningInitials=t22bDefaultSignerInitials();
+  return t22bSigningAs();
+}
+/* A rejected 5b write never stays on the page: say so on both
+   tabs, drop the cache, re-read the corner, render its truth. */
+async function t22bWriteFailed5b(fid,e){
+  if(t22bRecovering)return;
+  t22bRecovering=true;
+  const msg='That change could not be saved — '+(e&&e.message?e.message:'connection problem')+'. The page now shows what the binder store holds.';
+  t22bMarNotice=msg;t22bMarNoticeErr=true;
+  t22bMedsNotice=msg;t22bMedsNoticeErr=true;
+  t22bState=null;t22bStateFid=null;
+  try{await t22bEnsureState();}catch(e2){/* the next open re-reads */}
+  t22bRecovering=false;
+  if(t22bStillHere(fid)){t22bRenderMAR();t22bRenderMeds();}
+}
+function t22bFormVal(id){const n=document.getElementById(id);return n?n.value.trim():'';}
+
+// --- MAR notes: add + delete ---
+function t22bAddNote(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const from=t22bFormVal('t22b-n-from'),to=t22bFormVal('t22b-n-to'),text=t22bFormVal('t22b-n-text');
+  const medSel=document.getElementById('t22b-n-med');
+  const medId=medSel&&medSel.value?medSel.value:null;
+  if(!from||!to||!text){
+    t22bNoteMsg='Write the From date, the To date, and the note — the note was not added.';
+    t22bNoteMsgErr=true;t22bRenderMAR();return;
+  }
+  if(to<from){
+    t22bNoteMsg='The To date is before the From date — the note was not added.';
+    t22bNoteMsgErr=true;t22bRenderMAR();return;
+  }
+  const note={id:t22bUid(),from:from,to:to,medId:medId,text:text};
+  if(!res.marNotes)res.marNotes=[];
+  res.marNotes.push(note);
+  t22bNoteMsg='';t22bNoteMsgErr=false;
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/mar/notes',{method:'POST',body:{note:note},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bDeleteNote(res,noteId){
+  if(!res||!noteId)return;
+  const fid=t22bStateFid;
+  res.marNotes=(res.marNotes||[]).filter(function(n){return n.id!==noteId;});
+  t22bNoteMsg='';t22bNoteMsgErr=false;
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/mar/notes/delete',{method:'POST',body:{noteId:noteId},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- PRN: the countdown + the guarded given-entry ---
+/* The binder's parseLogStamp, clockLabel, prnWaitHours,
+   lastPrnDose and prnStatus, under t22b names — the countdown
+   math is the binder's, figure for figure. */
+function t22bParseLogStamp(dateISO,timeStr){
+  const dp=String(dateISO||'').split('-');
+  if(dp.length!==3)return null;
+  const tm=/(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(timeStr||''));
+  if(!tm)return null;
+  let h=+tm[1];const ap=(tm[3]||'').toUpperCase();
+  if(ap==='PM'&&h!==12)h+=12;
+  if(ap==='AM'&&h===12)h=0;
+  return new Date(+dp[0],+dp[1]-1,+dp[2],h,+tm[2]).getTime();
+}
+function t22bClockLabel(ts){
+  const d=new Date(ts);let h=d.getHours();const ap=h>=12?'PM':'AM';
+  h=h%12;if(h===0)h=12;
+  return h+':'+t22bPad2(d.getMinutes())+' '+ap;
+}
+function t22bPrnMeds(res){return (res.meds||[]).filter(function(md){return md.prn;});}
+function t22bPrnWaitHours(md){return (typeof md.waitHours==='number'&&md.waitHours>0)?md.waitHours:4;}
+function t22bLastPrnDose(res,md){
+  const label=md.name+' '+md.strength;
+  let best=null,bestTs=-1;
+  (res.prnLog||[]).forEach(function(e){
+    if(e.med!==label)return;
+    const ts=t22bParseLogStamp(e.date,e.time);
+    if(ts!==null&&ts>bestTs){bestTs=ts;best=e;}
+  });
+  return best?{entry:best,ts:bestTs}:null;
+}
+function t22bPrnStatus(res,md){
+  const last=t22bLastPrnDose(res,md);
+  if(!last)return {last:null,due:true,line:'No dose written yet — it can be taken when needed.'};
+  const dueTs=last.ts+t22bPrnWaitHours(md)*3600000;
+  const nowTs=Date.now();
+  if(nowTs>=dueTs)return {last:last,due:true,dueTs:dueTs,line:'Can be taken now.'};
+  const leftMs=dueTs-nowTs;
+  let lh=Math.floor(leftMs/3600000),lm=Math.round((leftMs-lh*3600000)/60000);
+  if(lm===60){lh+=1;lm=0;}
+  const dueD=new Date(dueTs);
+  const dueWhen=(t22bIsoDate(dueD)===t22bTodayParts().iso)?t22bClockLabel(dueTs):t22bPrettyDate(t22bIsoDate(dueD))+' · '+t22bClockLabel(dueTs);
+  return {last:last,due:false,dueTs:dueTs,line:'Can be taken again at '+dueWhen+' — '+lh+' h '+lm+' m left'};
+}
+function t22bPrnHTML(res){
+  const list=t22bPrnMeds(res);
+  const status=list.length?list.map(function(md){
+    const st=t22bPrnStatus(res,md);
+    const lastLine=st.last
+      ?'Last taken: '+esc(t22bPrettyDate(st.last.entry.date))+' · '+esc(st.last.entry.time)+' · '+esc(st.last.entry.staff)
+      :'Last taken: not written yet';
+    return '<div class="memberrow"><b>'+esc(md.name)+' '+esc(md.strength)+'</b> — wait between doses: <b>'+t22bPrnWaitHours(md)+' hours</b> (ordered)'
+      +'<br>'+lastLine+'<br><b>'+esc(st.line)+'</b></div>';
+  }).join(''):'<div class="empty-note">No when-needed (PRN) medications yet.</div>';
+  const log=(res.prnLog||[]).slice().sort(function(a,b){return (a.date+a.time)<(b.date+b.time)?1:-1;});
+  const logHTML=log.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Staff</th><th>Medication Name</th><th>Dosage</th><th>Reason</th><th>Resident\'s response</th><th>Doctor contact</th></tr>'
+      +log.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time)+'</td><td>'+esc(e.staff)+'</td><td>'
+          +esc(e.med)+'</td><td>'+esc(e.dosage)+'</td><td>'+esc(e.reason)+'</td><td>'
+          +esc(e.response||'—')+'</td><td>'+esc(e.mdContact||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">Nothing written on this page yet.</div>';
+  const options=list.map(function(md){
+    return '<option value="'+esc(md.name+' '+md.strength)+'">'+esc(md.name+' '+md.strength)+'</option>';
+  }).join('');
+  const form=list.length
+    ?'<div class="addbox"><h3>Write a PRN given-entry</h3><form id="t22b-form-prn"><div class="cols">'
+      +t22bFieldHTML('t22b-p-date','Date','date')
+      +t22bFieldHTML('t22b-p-time','Time','text','e.g. 2:15 PM')
+      +'<div><label for="t22b-p-med">Medication Name</label><select id="t22b-p-med">'+options+'</select></div>'
+      +t22bFieldHTML('t22b-p-dosage','Dosage','text','e.g. 2 tablets')
+      +t22bFieldHTML('t22b-p-reason','Reason','text','',true)
+      +t22bFieldHTML('t22b-p-response',"Resident's response",'text','e.g. Pain eased within the hour',true)
+      +t22bFieldHTML('t22b-p-mdcontact',"Doctor contact — when the resident could not say what they needed: date, time called, and the doctor's directions",'text','Only when the doctor was called')
+      +'</div><p><button class="t22b-btn primary" type="submit">Add entry to the PRN page</button></p></form></div>'
+    :'';
+  return '<h3>PRN — When-Needed Medications</h3>'
+    +'<p class="form-note">The when-needed medications for this resident, and the log of every time one was given. Every entry carries the resident\'s response to the dose — the record is not complete without it.</p>'
+    +status
+    +'<h3>PRN given-log</h3>'+logHTML
+    +(t22bPrnMsg?'<p class="mar-notice'+(t22bPrnMsgErr?' err':'')+'">'+esc(t22bPrnMsg)+'</p>':'')
+    +form;
+}
+function t22bAddPrn(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const medSel=document.getElementById('t22b-p-med');
+  const medLabel=medSel?medSel.value:'';
+  let md=null;
+  t22bPrnMeds(res).forEach(function(x){if(x.name+' '+x.strength===medLabel)md=x;});
+  const date=t22bFormVal('t22b-p-date')||t22bTodayParts().iso;
+  const time=t22bFormVal('t22b-p-time');
+  const refuse=function(msg){t22bPrnMsg=msg;t22bPrnMsgErr=true;t22bRenderMAR();};
+  /* a dose is recorded with its time and its initials — no time
+     or no initials, no entry */
+  if(!time){refuse('Write the time the dose was taken — every dose is timed and signed.');return;}
+  const staff=t22bSigningAs();
+  if(!staff){refuse('Write your initials — every dose is signed. Tap your name under Signing as at the top of this page, then write the entry again.');return;}
+  const ts=t22bParseLogStamp(date,time);
+  if(ts===null){refuse('That time could not be read — write it like 2:10 PM.');return;}
+  /* the countdown is a rule, not a warning: a dose inside the
+     ordered wait is refused, with the exact times named, and
+     nothing is recorded */
+  if(md){
+    const last=t22bLastPrnDose(res,md);
+    if(last){
+      const dueTs=last.ts+t22bPrnWaitHours(md)*3600000;
+      if(ts<dueTs){
+        refuse('Too soon — this medication was taken at '+t22bClockLabel(last.ts)
+          +' and cannot be taken again until '+t22bClockLabel(dueTs)+'.');
+        return;
+      }
+    }
+  }
+  /* the response is part of the record (§87465(c)(3)): no
+     response written, no entry */
+  const response=t22bFormVal('t22b-p-response');
+  if(!response){refuse("Write the resident's response to the dose — the record of a PRN dose is not complete without it.");return;}
+  const entry={date:date,time:time,staff:staff,med:medLabel,dosage:t22bFormVal('t22b-p-dosage'),reason:t22bFormVal('t22b-p-reason'),response:response,mdContact:t22bFormVal('t22b-p-mdcontact')};
+  if(!res.prnLog)res.prnLog=[];
+  res.prnLog.push(entry);
+  t22bPrnMsg='';t22bPrnMsgErr=false;
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/prn',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- LIC 622: the destruction log + Delivered Meds ---
+function t22bAddDestruction(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const medication=t22bFormVal('t22b-x-med');
+  if(!medication){
+    t22bMedsNotice='Write the medication that was destroyed — the destruction was not written.';
+    t22bMedsNoticeErr=true;t22bRenderMeds();return;
+  }
+  const entry={date:t22bFormVal('t22b-x-date')||t22bTodayParts().iso,medication:medication,
+    qty:t22bFormVal('t22b-x-qty'),witness:t22bFormVal('t22b-x-witness')||t22bSigningAs()};
+  if(!res.destruction)res.destruction=[];
+  res.destruction.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderMeds();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'destruction',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bDeliveredHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const rows=(Array.isArray(fac.delivered)?fac.delivered:[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  const byId={};
+  ((t22bState&&t22bState.residents)||[]).forEach(function(r){byId[r.id]=r;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Resident</th><th>Medication</th><th>Quantity</th><th>Received by</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(byId[e.residentId]?byId[e.residentId].name:'—')
+          +'</td><td>'+esc(e.medication)+'</td><td>'+esc(e.qty)+'</td><td>'+esc(e.by)+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No deliveries written yet. When the pharmacy brings medication, it is written here — what came, who it is for, and who took it in.</div>';
+  const opts=t22bActiveResidents().map(function(r){
+    return '<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>';
+  }).join('');
+  return '<h3>Delivered Meds</h3>'
+    +'<p class="form-note">The pharmacy delivery log — one for the whole home, standing with the home\'s centrally stored medication record. Every delivery is written down when it arrives, before the medication goes to the cabinet.</p>'
+    +body
+    +'<div class="addbox"><h3>Write a delivery</h3><form id="t22b-form-delivered"><div class="cols">'
+    +t22bFieldHTML('t22b-d-date','Date','date')
+    +'<div><label for="t22b-d-resident">Resident</label><select id="t22b-d-resident">'+opts+'</select></div>'
+    +t22bFieldHTML('t22b-d-med','Medication','text','',true)
+    +t22bFieldHTML('t22b-d-qty','Quantity','text','e.g. 30 tablets')
+    +'</div><p class="form-note">Received by: <b>'+esc(t22bSignerOrDefault()||'—')+'</b> — the Signing as initials.</p>'
+    +'<p><button class="t22b-btn primary" type="submit">Add to the delivery log</button></p></form></div>';
+}
+function t22bAddDelivered(){
+  const fid=t22bStateFid;
+  const medication=t22bFormVal('t22b-d-med');
+  if(!medication){
+    t22bMedsNotice='Write the medication that was delivered — the delivery was not written.';
+    t22bMedsNoticeErr=true;t22bRenderMeds();return;
+  }
+  const resSel=document.getElementById('t22b-d-resident');
+  const entry={date:t22bFormVal('t22b-d-date')||t22bTodayParts().iso,residentId:resSel?resSel.value:'',
+    medication:medication,qty:t22bFormVal('t22b-d-qty'),by:t22bSigningAs()};
+  if(!t22bState)return;
+  if(!t22bState.facility)t22bState.facility={};
+  if(!Array.isArray(t22bState.facility.delivered))t22bState.facility.delivered=[];
+  t22bState.facility.delivered.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderMeds();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/logs/delivered',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- wiring: the MAR tab's note + PRN forms, the Medications
+// tab's destruction + delivered forms ---
+function t22bWireMarWrites5b(el,res){
+  const nf=document.getElementById('t22b-form-note');
+  if(nf)nf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddNote(res);});
+  el.querySelectorAll('[data-t22b-notedel]').forEach(function(btn){
+    btn.addEventListener('click',function(){t22bDeleteNote(res,btn.getAttribute('data-t22b-notedel'));});
+  });
+  const pf=document.getElementById('t22b-form-prn');
+  if(pf){
+    const pd=document.getElementById('t22b-p-date');
+    if(pd&&!pd.value)pd.value=t22bTodayParts().iso;
+    pf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddPrn(res);});
+  }
+}
+function t22bWireMedsWrites(el,res){
+  const df=document.getElementById('t22b-form-destruction');
+  if(df&&res){
+    const xd=document.getElementById('t22b-x-date');
+    if(xd&&!xd.value)xd.value=t22bTodayParts().iso;
+    const xw=document.getElementById('t22b-x-witness');
+    if(xw)xw.value=t22bSignerOrDefault();
+    df.addEventListener('submit',function(ev){ev.preventDefault();t22bAddDestruction(res);});
+  }
+  const lf=document.getElementById('t22b-form-delivered');
+  if(lf){
+    const dd=document.getElementById('t22b-d-date');
+    if(dd&&!dd.value)dd.value=t22bTodayParts().iso;
+    lf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddDelivered();});
+  }
 }
 
 // ===== TITLE22 LITE =====
