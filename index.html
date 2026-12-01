@@ -257,6 +257,23 @@
     .t22b .medscan .ms-field[data-ms-field="times"]{grid-column:1 / -1}
   }
 
+  /* MAR inside Title22 (step 6b): the med form — add / edit a
+     medication by hand. The addbox styles are step 5b's; what is new
+     here is the edit picker row (the pick buttons are the section's
+     own), the PRN check row, and the type-ahead drop-down under the
+     form's typed boxes — step 6's .ms-ahead rules, out of the scan
+     screen's .medscan scope so the form can use them. */
+  .t22b .mededit-chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 2px 4px}
+  .t22b .mededit-chips button.t22b-pick{border-radius:22px;white-space:nowrap}
+  .t22b .addbox .checkrow{margin:12px 0 4px}
+  .t22b .addbox .checkrow label{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;margin:0;cursor:pointer}
+  .t22b .addbox .checkrow input[type="checkbox"]{width:30px;height:30px;min-height:30px;accent-color:#0e5a54;flex:none}
+  .t22b .med-ahead{border:2px solid #0e5a54;border-radius:8px;background:#fff;margin-top:6px;overflow:hidden}
+  .t22b .med-ahead[hidden]{display:none}
+  .t22b .med-ahead-item{display:block;width:100%;text-align:left;font:inherit;font-weight:600;cursor:pointer;background:#fff;color:#1c1c1c;border:0;border-bottom:1px solid #cfe0da;padding:10px 12px;min-height:44px}
+  .t22b .med-ahead-item:last-child{border-bottom:0}
+  .t22b .med-ahead-item:active{background:#eef4f1}
+
   /* MAR inside Title22 (step 3): printing the MAR prints only the
      paper sheet — the binder's print mirror, pointed at Title22's own
      print area. On paper the sheet reads like the hand-filled page. */
@@ -3028,10 +3045,10 @@ function clearT22BinderSection(kind){
 // it: step 4's staff seed (just below t22bEnsureState — a first-fill
 // PUT of the corner's facility staff list, only when it is empty),
 // step 5a's marks + sign-off, step 5b's MAR notes, PRN entries,
-// destruction log and delivered meds, and step 6's med scan (the
-// blocks after the section loaders). The binder's renderers were ported with the rest of
+// destruction log and delivered meds, step 6's med scan, and
+// step 6b's med list editing (the blocks after the section loaders). The binder's renderers were ported with the rest of
 // their write furniture left off (no med list editing, no med
-// scan); step 6 wires the scan (med list editing is still to come).
+// scan); step 6 wires the scan, step 6b the med form.
 //
 // Everything below is reachable only in binder-corner mode — the
 // step-2 predicate t22BinderCornerMode() (test account + a real home
@@ -3462,8 +3479,8 @@ function t22bPrintMAR(){
 }
 
 // --- Medications: the binder's pageMeds table — the LIC 622
-// centrally stored medication record — plus its destruction log,
-// both display only (add forms and med scan are later steps) ---
+// centrally stored medication record — plus its destruction log
+// (form in step 5b), the med scan (step 6) and the med form (step 6b) ---
 const T22B_MED_COLS=[
   ['name','Medication Name'],['strength','Strength/Quantity'],['instructions','Instructions–Control/Custody'],
   ['exp','Expiration Date'],['filled','Date Filled'],['started','Date Started'],
@@ -3501,7 +3518,7 @@ function t22bMedsHTML(res){
   return '<div class="page-title">Medications — '+esc(res.name)+'</div>'
     +'<p class="form-note">Centrally Stored Medication and Destruction Record (LIC 622)</p>'
     +'<div class="table-wrap"><table class="form"><tr>'+head+'</tr>'+body+'</table></div>'
-    +t22bDestructionHTML(res)+t22bMedscanHTML(res);
+    +t22bDestructionHTML(res)+t22bMedscanHTML(res)+t22bMedFormHTML(res);
 }
 
 // --- section renders ---
@@ -3570,7 +3587,7 @@ function t22bRenderMeds(){
     +t22bDeliveredHTML();
   h+='</div>';
   el.innerHTML=h;
-  t22bWirePicker(el,function(id){t22bMedsResId=id;t22bRenderMeds();});
+  t22bWirePicker(el,function(id){t22bMedsResId=id;t22bMedEditId=null;t22bRenderMeds();});
   t22bWireMedsWrites(el,res);
 }
 
@@ -4142,6 +4159,7 @@ function t22bWireMarWrites5b(el,res){
 }
 function t22bWireMedsWrites(el,res){
   t22bWireMedScan(el,res);
+  t22bWireMedForm(el,res);
   const df=document.getElementById('t22b-form-destruction');
   if(df&&res){
     const xd=document.getElementById('t22b-x-date');
@@ -4207,8 +4225,8 @@ function t22bWireMedsWrites(el,res){
 // med, so there is no optimistic state to roll back; a refused
 // create shows its error on the scan box's notice line, and a 503
 // reads "Scanning isn't turned on for this home yet." (the binder's
-// 503 line points at its add-med form, which Title22 does not have
-// until step 6b).
+// 503 line points at its add-med form; Title22's line names the
+// fact only).
 
 /* ---------- the segregated fields, in confirm-screen order ----------
    The binder's FIELD_DEFS, verbatim. */
@@ -4701,6 +4719,365 @@ function t22bWireMedScan(el,res){
       reader.readAsDataURL(file);
     });
   });
+}
+
+// ===== MAR INSIDE TITLE22: MED LIST EDITING (build step 6b) =====
+//
+// The last binder-only piece of the LIC 622 record: adding a
+// medication by hand, and editing one, on the Medications tab —
+// SPEC §8 step 5 family (iv), the meds half. Ported from the
+// binder's own med flow (title22-binder app/index.html: pageMeds'
+// form-med + wireMeds), against the binder's own med write: the
+// differ (binder-wiring.js) sends ANY meds change as one call —
+// updateResident(id, { meds: <the whole new list> }) — which the
+// transport (binder-transport.js) puts on the wire as
+// PUT /binder/residents/<id> with { resident: { meds } }
+// (facility_id rides in the body via t22BinderFetch, as the
+// transport's fbody does it). The corner applies the list as sent;
+// there is no per-med endpoint, and this step invents none.
+//
+// The med record is the binder's shape, field for field: id, name,
+// strength, instructions, exp, filled, started, physician, rx,
+// refills, pharmacy, times, prn — plus waitHours on a PRN med
+// (the binder's rule: the wait box read as a number when it is one
+// and greater than zero, else 4). Times are set by pass, the
+// binder's way: the form's four pass fields (AM / Noon / PM /
+// Bedtime, <input type="time">) become clock labels through the
+// binder's own passTimeLabel ("08:30" -> "8:30 AM"), a blank pass
+// is skipped, and a regular medication with no time at all is
+// refused — the binder's refusal, on the notice line.
+//
+// Edit is the binder's mechanism, given the binder's fields: the
+// binder edits a med by changing it in the list and letting the
+// differ send the list (its one in-app med edit, the PRN wait on
+// the PRN page, works exactly that way). Here the same form loads
+// the med, and saving sends the whole list with that one med
+// changed — every field the form does not carry (a scanned med's
+// extra fields, the id) rides through untouched, because the new
+// record starts from the stored one. Discontinue is NOT here, on
+// purpose: the binder has no discontinue — no field, no flow,
+// nothing is ever taken off its list — so there is no binder
+// semantics to port, and inventing a flag the binder app cannot
+// read would split the two windows (Title22 showing a med stopped
+// while the binder keeps charting it). Named in the step report
+// as the decision it is; the record's lines are never deleted
+// from inside Title22 either.
+//
+// Title22 adaptations, named: the LIC 622 table itself stays the
+// pure paper mirror (no edit column in it) — the edit picker is a
+// row of finger-sized buttons in the form box, one per med, that
+// loads the med into the form. A stored time the pass fields
+// cannot hold more than once (two times in one pass, a free-text
+// time from a scan) survives an edit: a pass field left showing
+// the stored time keeps every stored time in that pass, and a
+// time no pass word claims rides through at the end. A stored
+// date the date box cannot show (a scan's "06/2027") stands as
+// the box's hint and is kept when the box is left empty — an edit
+// never silently erases what it could not display.
+//
+// Eli's input rule rides on every typed box, exactly as step 6
+// built it for the scan: the same matcher (t22bMsAheadMatches) and
+// the same pools (t22bMsSuggestions — the home's own med names,
+// strengths, directions, prescribers and pharmacies first, then
+// the standard completions). Medication, Strength, Instructions,
+// Prescribing Physician and Pharmacy suggest; the strength pool
+// leads with the strengths the medication in the name box already
+// carries at this home. A tap fills the box — never auto-commits.
+// Prefilled values (an edit's boxes) pass through the scan's
+// clean-landing helper, so a stored label prefix never sits in a
+// box. Rx no. suggests nothing — unique per bottle, as in step 6.
+//
+// Write discipline is steps 5a/5b's: the list changes on screen at
+// once, the PUT goes through the one serialized chain
+// (t22bQueueWrite), and on any rejection t22bWriteFailed5b says
+// so, drops the cache, re-reads the corner and renders its truth
+// on both tabs — the MAR sheet reads this same cached list, so
+// the two tabs can never disagree about what the meds are.
+
+/* The med the form is editing; null = the form is adding. */
+let t22bMedEditId=null;
+
+/* The binder's passTimeLabel, verbatim: an <input type="time">
+   value ("08:30") becomes the stored clock label ("8:30 AM"); a
+   value that is not a clock time passes through as typed. */
+function t22bPassTimeLabel(hhmm){
+  const m=/^(\d{1,2}):(\d{2})/.exec(String(hhmm||''));
+  if(!m)return String(hhmm||'');
+  const h=+m[1],ap=h>=12?'PM':'AM';
+  let h12=h%12;if(h12===0)h12=12;
+  return (+m[2]===0)?h12+' '+ap:h12+':'+m[2]+' '+ap;
+}
+/* A stored clock label back into an <input type="time"> value
+   ("8:30 PM" -> "20:30", "8 AM" -> "08:00"); '' when the label is
+   not a clock time. A label with no AM/PM is read as the 24-hour
+   clock it is written on. */
+function t22bMedTimeToInput(label){
+  const m=/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i.exec(String(label||''));
+  if(!m)return '';
+  let h=+m[1];const mm=m[2]||'00',ap=(m[3]||'').toUpperCase();
+  if(ap==='PM'&&h!==12)h+=12;
+  if(ap==='AM'&&h===12)h=0;
+  if(h>23)return '';
+  return t22bPad2(h)+':'+mm;
+}
+/* The stored times, sorted into their passes by the section's own
+   pass word. A time no pass word claims is loose: the form has no
+   box for it, and an edit carries it through untouched. */
+function t22bMedBuckets(times){
+  const out={AM:[],Noon:[],PM:[],Bedtime:[],loose:[]};
+  (times||[]).forEach(function(t){
+    const w=t22bPassLabel(t);
+    if(w&&out[w])out[w].push(t);else out.loose.push(t);
+  });
+  return out;
+}
+/* The form's four pass fields -> the stored times list, in pass
+   order. Add mode (storedTimes null) is the binder's rule plain:
+   each filled field becomes its label. Edit mode adds the carry:
+   a field still showing its pass's first stored time keeps every
+   stored time in that pass (a scan can file two), a changed field
+   speaks for its whole pass, an emptied field clears its pass,
+   and loose times ride through at the end. */
+function t22bMedTimesFromPasses(passes,storedTimes){
+  const order=[['am','AM'],['noon','Noon'],['pm','PM'],['bed','Bedtime']];
+  const buckets=storedTimes?t22bMedBuckets(storedTimes):null;
+  const out=[];
+  order.forEach(function(pair){
+    const raw=String((passes&&passes[pair[0]])||'').trim();
+    if(!raw)return;
+    const label=t22bPassTimeLabel(raw);
+    if(buckets){
+      const b=buckets[pair[1]]||[];
+      if(b.length&&b[0]===label){
+        b.forEach(function(t){if(out.indexOf(t)<0)out.push(t);});
+        return;
+      }
+    }
+    if(out.indexOf(label)<0)out.push(label);
+  });
+  if(buckets)buckets.loose.forEach(function(t){if(out.indexOf(t)<0)out.push(t);});
+  return out;
+}
+/* A stored date into the date box: an ISO date passes, a scan's
+   MM/DD/YYYY converts, anything else ("06/2027") cannot be shown
+   and returns '' — the form shows it as the box's hint instead,
+   and t22bMedDateCollect keeps it when the box is left empty. */
+function t22bMedDateForInput(v){
+  const s=String(v==null?'':v).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if(m)return m[3]+'-'+t22bPad2(+m[1])+'-'+t22bPad2(+m[2]);
+  return '';
+}
+function t22bMedDateCollect(boxVal,oldVal){
+  const b=String(boxVal||'').trim();
+  if(b)return b;
+  const o=String(oldVal==null?'':oldVal).trim();
+  /* The box opened empty only because the stored value could not
+     be shown in it; leaving it empty keeps the stored value. A
+     stored ISO date WAS shown, so an empty box there is a
+     deliberate clear and stands. */
+  if(o&&!t22bMedDateForInput(o))return o;
+  return '';
+}
+/* The pure core: form values (+ the stored med, when editing) ->
+   the med record, or the refusal. Field for field the binder's
+   wireMeds build, including the wait rule and the no-time
+   refusal. An edit starts from the stored record, so the id and
+   any field the form does not carry ride through; a PRN med
+   turned scheduled keeps its stored waitHours (the record stays
+   whole — the binder's add simply never sets one). */
+function t22bMedFromValues(vals,old){
+  const name=String(vals.name||'').trim();
+  if(!name)return {error:'Write the medication name — '+(old?'the change was not saved.':'the medication was not added.')};
+  const times=t22bMedTimesFromPasses(vals.passes,old?old.times:null);
+  const prn=!!vals.prn;
+  if(!prn&&!times.length){
+    return {error:'Add at least one time — AM, Noon, PM, or Bedtime — or check “When needed only (PRN)” below. '+(old?'The change was not saved.':'The medication was not added.')};
+  }
+  const med=old?JSON.parse(JSON.stringify(old)):{id:t22bUid()};
+  med.name=name;
+  med.strength=String(vals.strength||'').trim();
+  med.instructions=String(vals.instructions||'').trim();
+  med.exp=t22bMedDateCollect(vals.exp,old?old.exp:'');
+  med.filled=t22bMedDateCollect(vals.filled,old?old.filled:'');
+  med.started=t22bMedDateCollect(vals.started,old?old.started:'');
+  med.physician=String(vals.physician||'').trim();
+  med.rx=String(vals.rx||'').trim();
+  med.refills=String(vals.refills||'').trim();
+  med.pharmacy=String(vals.pharmacy||'').trim();
+  med.times=times;
+  med.prn=prn;
+  if(prn){const w=parseFloat(vals.wait);med.waitHours=(w>0)?w:4;}
+  return {med:med};
+}
+/* One form field, with the type-ahead drop-down under it when the
+   box has a pool — the scan screen's field shape, for the form. */
+function t22bMedFieldHTML(id,label,type,ph,required,poolKey,value){
+  let h='<div><label for="'+id+'">'+esc(label)+'</label>'
+    +'<input id="'+id+'" type="'+type+'" placeholder="'+esc(ph||'')+'"'+(required?' required':'')
+    +(value!=null&&value!==''?' value="'+esc(value)+'"':'')+'>';
+  if(poolKey)h+='<div class="med-ahead" id="t22b-ahead-'+poolKey+'" hidden></div>';
+  return h+'</div>';
+}
+/* The form box: the binder's "Add a medication" form (pageMeds),
+   fields and pass note verbatim — plus the edit picker above it
+   and, in edit mode, the stored med loaded into the same boxes.
+   The LIC 622 table above stays the pure paper mirror; nothing
+   about editing touches its columns. */
+function t22bMedFormHTML(res){
+  const meds=res.meds||[];
+  const old=meds.filter(function(md){return md.id===t22bMedEditId;})[0]||null;
+  if(t22bMedEditId&&!old)t22bMedEditId=null;
+  const v=function(k){return old?String(old[k]==null?'':old[k]):'';};
+  const clean=function(field,k){return t22bMsCleanValue(field,v(k));};
+  const buckets=t22bMedBuckets(old?old.times:null);
+  const tval=function(w){return buckets[w].length?t22bMedTimeToInput(buckets[w][0]):'';};
+  const datePh=function(k){const s=v(k);return (s&&!t22bMedDateForInput(s))?('On file: '+s):'';};
+  let h='';
+  if(meds.length){
+    h+='<p class="form-note" style="margin-top:18px">Edit a medication — tap one to load it into the form below. Editing never removes a line from the record.</p>'
+      +'<div class="mededit-chips">'
+      +'<button type="button" class="t22b-btn t22b-pick'+(old?'':' active')+'" data-t22b-medadd="1">Add new</button>'
+      +meds.map(function(md){
+        return '<button type="button" class="t22b-btn t22b-pick'+(old&&old.id===md.id?' active':'')+'" data-t22b-mededit="'+esc(md.id)+'">'+esc((md.name+' '+(md.strength||'')).trim())+'</button>';
+      }).join('')+'</div>';
+  }
+  h+='<div class="addbox"><h3>'+(old?('Edit a medication — '+esc((old.name+' '+(old.strength||'')).trim())):'Add a medication')+'</h3>'
+    +'<form id="t22b-form-med"><div class="cols">'
+    +t22bMedFieldHTML('t22b-m-name','Medication Name','text','',true,'medName',clean('medName','name'))
+    +t22bMedFieldHTML('t22b-m-strength','Strength/Quantity','text','e.g. 10 mg tablet',false,'strength',clean('strength','strength'))
+    +t22bMedFieldHTML('t22b-m-instructions','Instructions–Control/Custody','text','e.g. 1 tablet by mouth once a day — Centrally stored',false,'directions',clean('directions','instructions'))
+    +t22bMedFieldHTML('t22b-m-exp','Expiration Date','date',datePh('exp'),false,null,t22bMedDateForInput(v('exp')))
+    +t22bMedFieldHTML('t22b-m-filled','Date Filled','date',datePh('filled'),false,null,t22bMedDateForInput(v('filled')))
+    +t22bMedFieldHTML('t22b-m-started','Date Started','date',datePh('started'),false,null,t22bMedDateForInput(v('started')))
+    +t22bMedFieldHTML('t22b-m-physician','Prescribing Physician','text','',false,'prescriber',clean('prescriber','physician'))
+    +t22bMedFieldHTML('t22b-m-rx','Prescription No.','text','',false,null,clean('rx','rx'))
+    +t22bMedFieldHTML('t22b-m-refills','No. of Refills','text','',false,null,v('refills'))
+    +t22bMedFieldHTML('t22b-m-pharmacy','Pharmacy','text','',false,'pharmacy',clean('pharmacy','pharmacy'))
+    +t22bMedFieldHTML('t22b-m-time-am','AM time — morning','time','',false,null,tval('AM'))
+    +t22bMedFieldHTML('t22b-m-time-noon','Noon time — midday','time','',false,null,tval('Noon'))
+    +t22bMedFieldHTML('t22b-m-time-pm','PM time — afternoon, evening','time','',false,null,tval('PM'))
+    +t22bMedFieldHTML('t22b-m-time-bed','Bedtime time — night','time','',false,null,tval('Bedtime'))
+    +t22bMedFieldHTML('t22b-m-wait','Wait between doses — hours (PRN only)','text','e.g. 4',false,null,(old&&old.waitHours!=null)?String(old.waitHours):'')
+    +'</div><p class="form-note">Times are set by pass: fill in each pass this medication is given at — a blank pass is skipped. A regular medication needs at least one time.</p>'
+    +'<div class="checkrow"><label><input type="checkbox" id="t22b-m-prn"'+(old&&old.prn?' checked':'')+'> When needed only (PRN) — no set times</label></div>'
+    +'<p><button class="t22b-btn primary" type="submit">'+(old?'Save changes to this medication':'Add medication to this page')+'</button></p></form></div>';
+  return h;
+}
+/* Type-ahead on the form's typed boxes — step 6's mechanism
+   unchanged: the same matcher, the same pools (the home's own
+   first, then the standards). The strength pool is composed as
+   the box is used, keyed by whatever the name box holds then:
+   this med's strengths at this home, the home's strengths, the
+   standard strengths and units. A tap fills the box; keeping
+   typing is always the other choice. */
+function t22bWireMedAhead(scope){
+  const sug=t22bMsSuggestions();
+  const boxes=[['t22b-m-name','medName'],['t22b-m-strength','strength'],['t22b-m-instructions','directions'],['t22b-m-physician','prescriber'],['t22b-m-pharmacy','pharmacy']];
+  boxes.forEach(function(pair){
+    const inp=document.getElementById(pair[0]);
+    const dd=document.getElementById('t22b-ahead-'+pair[1]);
+    if(!inp||!dd)return;
+    function show(){
+      let pool;
+      if(pair[1]==='strength'){
+        const nameEl=document.getElementById('t22b-m-name');
+        const key=String(nameEl?nameEl.value:'').trim().toLowerCase();
+        pool=t22bMsDedup([].concat((sug.strengthByMed&&sug.strengthByMed[key])||[],sug.strength||[],T22B_MS_STANDARD_STRENGTHS));
+      }else{
+        pool=sug[pair[1]]||[];
+      }
+      const ms=t22bMsAheadMatches(pool,inp.value);
+      if(!ms.length){dd.hidden=true;dd.innerHTML='';return;}
+      dd.innerHTML=ms.map(function(s){
+        return '<button type="button" class="med-ahead-item" data-t22b-ahead-for="'+pair[0]+'" data-t22b-ahead-value="'+esc(s)+'">'+esc(s)+'</button>';
+      }).join('');
+      dd.hidden=false;
+    }
+    inp.addEventListener('input',show);
+    inp.addEventListener('focus',show);
+    inp.addEventListener('blur',function(){setTimeout(function(){dd.hidden=true;},200);});
+  });
+  scope.addEventListener('click',function(ev){
+    const t=ev.target;
+    if(t.classList&&t.classList.contains('med-ahead-item')){
+      const inp=document.getElementById(t.getAttribute('data-t22b-ahead-for'));
+      if(inp)inp.value=t.getAttribute('data-t22b-ahead-value');
+      const dd=t.parentNode;
+      if(dd)dd.hidden=true;
+    }
+  });
+}
+/* Save: build the new list, show it at once on both tabs (the MAR
+   reads the same cache), and send the binder's one meds write
+   through the serialized chain. A refusal from the form's own
+   rules sends nothing; a refusal from the corner rolls the page
+   back to the corner's truth (t22bWriteFailed5b). */
+function t22bSubmitMedForm(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const old=(res.meds||[]).filter(function(md){return md.id===t22bMedEditId;})[0]||null;
+  const prnEl=document.getElementById('t22b-m-prn');
+  const built=t22bMedFromValues({
+    name:t22bFormVal('t22b-m-name'),strength:t22bFormVal('t22b-m-strength'),
+    instructions:t22bFormVal('t22b-m-instructions'),
+    exp:t22bFormVal('t22b-m-exp'),filled:t22bFormVal('t22b-m-filled'),started:t22bFormVal('t22b-m-started'),
+    physician:t22bFormVal('t22b-m-physician'),rx:t22bFormVal('t22b-m-rx'),
+    refills:t22bFormVal('t22b-m-refills'),pharmacy:t22bFormVal('t22b-m-pharmacy'),
+    passes:{am:t22bFormVal('t22b-m-time-am'),noon:t22bFormVal('t22b-m-time-noon'),
+            pm:t22bFormVal('t22b-m-time-pm'),bed:t22bFormVal('t22b-m-time-bed')},
+    prn:!!(prnEl&&prnEl.checked),wait:t22bFormVal('t22b-m-wait')
+  },old);
+  if(built.error){
+    t22bMedsNotice=built.error;
+    t22bMedsNoticeErr=true;
+    t22bRenderMeds();
+    return;
+  }
+  const med=built.med;
+  const newMeds=(res.meds||[]).slice();
+  if(old){
+    const ix=newMeds.findIndex(function(md){return md.id===old.id;});
+    if(ix>=0)newMeds[ix]=med;else newMeds.push(med);
+  }else{
+    newMeds.push(med);
+  }
+  res.meds=newMeds;
+  t22bMedEditId=null;
+  t22bMedsNotice=old
+    ?'Saved. The change is on the Medications page and the MAR page.'
+    :('Added. It is now on the Medications page'+(med.prn?' and on the PRN page.':' and on the MAR page.'));
+  t22bMedsNoticeErr=false;
+  t22bRenderMeds();
+  t22bRenderMAR();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id),{method:'PUT',body:{resident:{meds:newMeds}},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bWireMedForm(el,res){
+  if(!res)return;
+  el.querySelectorAll('[data-t22b-mededit]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      t22bMedEditId=btn.getAttribute('data-t22b-mededit');
+      t22bMedsNotice='';t22bMedsNoticeErr=false;
+      t22bRenderMeds();
+    });
+  });
+  el.querySelectorAll('[data-t22b-medadd]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      t22bMedEditId=null;
+      t22bMedsNotice='';t22bMedsNoticeErr=false;
+      t22bRenderMeds();
+    });
+  });
+  const f=document.getElementById('t22b-form-med');
+  if(f){
+    t22bWireMedAhead(f);
+    f.addEventListener('submit',function(ev){ev.preventDefault();t22bSubmitMedForm(res);});
+  }
 }
 
 // ===== TITLE22 LITE =====
