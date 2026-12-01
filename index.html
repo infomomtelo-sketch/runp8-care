@@ -238,9 +238,11 @@
   .t22b .medscan .ms-time-add{display:inline-flex;gap:8px;align-items:center}
   .t22b .medscan .ms-time-add input{width:110px;min-height:48px}
   .t22b .medscan .ms-time-add button{font:inherit;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:10px 14px;min-height:48px}
-  .t22b .medscan .ms-suggests{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .t22b .medscan .ms-suggest{font:inherit;cursor:pointer;background:#eef4f1;color:#1c1c1c;border:2px solid #0e5a54;border-radius:24px;padding:6px 12px;min-height:40px;font-weight:600}
-  .t22b .medscan .ms-suggest:active{background:#e8e2d2}
+  .t22b .medscan .ms-ahead{border:2px solid #0e5a54;border-radius:8px;background:#fff;margin-top:6px;overflow:hidden}
+  .t22b .medscan .ms-ahead[hidden]{display:none}
+  .t22b .medscan .ms-ahead-item{display:block;width:100%;text-align:left;font:inherit;font-weight:600;cursor:pointer;background:#fff;color:#1c1c1c;border:0;border-bottom:1px solid #cfe0da;padding:10px 12px;min-height:44px}
+  .t22b .medscan .ms-ahead-item:last-child{border-bottom:0}
+  .t22b .medscan .ms-ahead-item:active{background:#eef4f1}
   .t22b .medscan .ms-confirm-bar{margin-top:14px;background:#fffdf4;border:2px solid #1c1c1c;border-radius:10px;padding:12px 14px}
   .t22b .medscan .ms-initials{max-width:220px}
   .t22b .medscan .ms-problems{color:#b03a3a;font-weight:700;margin:8px 0 0}
@@ -4181,11 +4183,17 @@ function t22bWireMedsWrites(el,res){
 //    strips a label prefix the read carried ("Rx: 8841207" lands as
 //    "8841207"), so the box holds the value itself, never raw label
 //    text.
-//  - The typed boxes offer tap-to-pick suggestions drawn from what
-//    the home already has (t22bMsSuggestions: the med names,
-//    strengths, directions, prescribers and pharmacies on the home's
-//    own med lists) — tap a chip and the box is filled, no typing,
-//    no typo.
+//  - The typed boxes carry TYPE-AHEAD (Eli's mechanism, named by
+//    him): as the user types the first letters, matching suggestions
+//    drop down to tap — "ace" offers Acetaminophen; "2" in the
+//    strength box offers 20 mg, 250 mg, 2 tablets. Pools are drawn
+//    from what the home already has (t22bMsSuggestions: the med
+//    names, strengths, directions, prescribers and pharmacies on the
+//    home's own med lists) plus standard completions (common med
+//    names, standard strengths and units, standard direction
+//    phrases). A suggestion is tap-to-fill, never auto-committed —
+//    the user taps it or keeps typing. The binder has no suggestion
+//    behavior of any kind; this is built here, minimal.
 //
 // Title22 adaptations, named: the confirm bar's initials box opens
 // filled with the Signing-as initials (step 5a's signer — still
@@ -4252,9 +4260,43 @@ function t22bMsCleanValue(name,value){
   return v;
 }
 
-/* ---------- Eli's input rule (2): tap-to-pick suggestions ----------
-   Drawn from the home's own med lists in the cached corner state:
-   every resident's meds. First spelling wins; duplicates fold. */
+/* ---------- Eli's input rule (2): type-ahead suggestions ----------
+   The standard completions: common medication names, standard
+   strengths and units, standard direction phrases. The home's own
+   values always stand in front of these in every pool. */
+const T22B_MS_COMMON_MEDS=['Acetaminophen','Ibuprofen','Aspirin','Amoxicillin','Azithromycin','Cephalexin','Prednisone','Lisinopril','Losartan','Metoprolol','Amlodipine','Hydrochlorothiazide','Furosemide','Atorvastatin','Simvastatin','Omeprazole','Levothyroxine','Metformin','Gabapentin','Sertraline','Trazodone','Donepezil','Memantine','Risperidone','Quetiapine','Lorazepam','Tramadol','Warfarin','Apixaban','Clopidogrel','Potassium Chloride','Magnesium Oxide','Ferrous Sulfate','Folic Acid','Vitamin B12','Vitamin D3','Calcium','Multivitamin','Melatonin','Docusate Sodium','Senna','Bisacodyl','Polyethylene Glycol','Ondansetron','Loratadine','Cetirizine','Fluticasone','Albuterol','Insulin Glargine','Hydrocodone-Acetaminophen','Artificial Tears'];
+const T22B_MS_STANDARD_STRENGTHS=['5 mg','10 mg','20 mg','25 mg','50 mg','100 mg','125 mg','200 mg','250 mg','325 mg','500 mg','650 mg','1 g','2.5 ml','5 ml','10 ml','15 ml','400 IU','1000 IU','2000 IU','0.5 tablet','1 tablet','2 tablets','1 capsule','2 capsules'];
+const T22B_MS_STANDARD_DIRECTIONS=['Take 1 tablet by mouth once daily','Take 1 tablet by mouth twice daily','Take 1 tablet by mouth three times daily','Take 1 tablet by mouth at bedtime','Take 1 tablet by mouth in the morning','Take 1 tablet by mouth with food','Take 2 tablets by mouth once daily','Take 1 capsule by mouth once daily','Take 1 capsule by mouth twice daily','Take 1 tablet by mouth every 6 hours as needed','Take 1 tablet by mouth every 8 hours','Give 5 ml by mouth once daily','Apply a thin layer to the affected area twice daily','Instill 1 drop in each eye twice daily'];
+function t22bMsDedup(list){
+  const seen={},out=[];
+  (list||[]).forEach(function(v){
+    v=String(v==null?'':v).trim();
+    if(!v)return;
+    const k=v.toLowerCase();
+    if(seen[k])return;
+    seen[k]=1;
+    out.push(v);
+  });
+  return out;
+}
+/* The matcher, pure: a candidate shows when the typed letters begin
+   the candidate or any word in it. An exact match is not a
+   suggestion — it is already typed. Nothing shows for no letters. */
+function t22bMsAheadMatches(pool,typed){
+  const q=String(typed||'').trim().toLowerCase();
+  if(!q)return [];
+  const out=[];
+  (pool||[]).forEach(function(c){
+    const s=String(c||'');
+    const low=s.toLowerCase();
+    if(low===q)return;
+    if(low.indexOf(q)===0||low.split(/\s+/).some(function(w){return w.indexOf(q)===0;}))out.push(s);
+  });
+  return out.slice(0,8);
+}
+/* The pools: the home's own med lists in the cached corner state
+   first (every resident's meds — first spelling wins), then the
+   standard completions. */
 function t22bMsSuggestions(){
   const out={medName:[],strength:[],directions:[],prescriber:[],pharmacy:[],strengthByMed:{}};
   const seen={};
@@ -4280,6 +4322,8 @@ function t22bMsSuggestions(){
       }
     });
   });
+  out.medName=t22bMsDedup(out.medName.concat(T22B_MS_COMMON_MEDS));
+  out.directions=t22bMsDedup(out.directions.concat(T22B_MS_STANDARD_DIRECTIONS));
   return out;
 }
 
@@ -4385,7 +4429,7 @@ function t22bMsDiscardDraft(transport,residentId,draftId,initials){
 }
 
 /* ---------- the confirm screen (the binder's DOM) ---------- */
-function t22bMsFieldRow(row,suggests){
+function t22bMsFieldRow(row,hasPool){
   const checkTag=row.confidence==='low'?'<span class="ms-tag">Check</span>':'';
   let html='<div class="ms-field'+(row.confidence==='low'?' ms-check':'')+'" data-ms-field="'+row.name+'">';
   html+='<label for="ms-in-'+row.name+'">'+esc(row.label)+checkTag+'</label>';
@@ -4401,16 +4445,9 @@ function t22bMsFieldRow(row,suggests){
   }else{
     const ph=row.confidence==='low'&&!row.value?'Couldn’t read — fill in':'';
     html+='<input id="ms-in-'+row.name+'" type="text" value="'+esc(row.value)+'"'+(ph?' placeholder="'+ph+'"':'')+'>';
-    /* Eli's input rule (2): tap a known value instead of typing it. */
-    if(suggests&&suggests.length){
-      const cur=String(row.value||'').trim().toLowerCase();
-      const chips=suggests.filter(function(s){return String(s||'').trim()&&String(s).trim().toLowerCase()!==cur;}).slice(0,6);
-      if(chips.length){
-        html+='<div class="ms-suggests">'+chips.map(function(s){
-          return '<button type="button" class="ms-suggest" data-ms-suggest="'+row.name+'" data-ms-value="'+esc(s)+'">'+esc(s)+'</button>';
-        }).join('')+'</div>';
-      }
-    }
+    /* Eli's input rule (2): the type-ahead drop-down lives under the
+       box, empty until the first letters are typed. */
+    if(hasPool)html+='<div class="ms-ahead" id="ms-ahead-'+row.name+'" hidden></div>';
   }
   return html+'</div>';
 }
@@ -4423,7 +4460,19 @@ function t22bMsConfirmScreen(opts){
   rows.forEach(function(r){values[r.name]=r.type==='times'?(r.value||[]).slice():r.value;});
   const sug=opts.suggestions||{};
   const scanName=String(values.medName||'').trim().toLowerCase();
-  const strengthSug=(sug.strengthByMed&&sug.strengthByMed[scanName]&&sug.strengthByMed[scanName].length)?sug.strengthByMed[scanName]:sug.strength;
+  /* The type-ahead pools, one per typed box: the strength box leads
+     with the strengths this med already carries at this home, then
+     the home's strengths, then the standard strengths and units. */
+  const pools={
+    medName:sug.medName||[],
+    directions:sug.directions||[],
+    prescriber:sug.prescriber||[],
+    pharmacy:sug.pharmacy||[],
+    strength:t22bMsDedup([].concat(
+      (sug.strengthByMed&&sug.strengthByMed[scanName])||[],
+      sug.strength||[],
+      T22B_MS_STANDARD_STRENGTHS))
+  };
 
   let html='<div class="medscan">';
   html+='<div class="ms-banner"><strong>Not saved.</strong> Check every field against the bottle — then confirm. Nothing enters the record until you do.</div>';
@@ -4436,7 +4485,7 @@ function t22bMsConfirmScreen(opts){
     (opts.imageSrc?'<img src="'+opts.imageSrc+'" alt="The scanned medication label or order">':'<p class="ms-nophoto">No photo</p>')+
     '</div>';
   html+='<div class="ms-fields">'+rows.map(function(r){
-    return t22bMsFieldRow(r,r.name==='strength'?strengthSug:sug[r.name]);
+    return t22bMsFieldRow(r,!!(pools[r.name]&&pools[r.name].length));
   }).join('')+'</div>';
   html+='</div>';
   html+='<div class="ms-confirm-bar">';
@@ -4459,16 +4508,42 @@ function t22bMsConfirmScreen(opts){
     return values;
   }
 
-  /* Pass-time chips and suggestion chips edit in place — no
+  /* Type-ahead: as the user types, matches drop down under the box;
+     a tap fills the box — never auto-committed, and keeping typing
+     is always the other choice. The drop-down hides on blur a beat
+     late, so the tap lands first. */
+  T22B_MS_FIELD_DEFS.forEach(function(def){
+    if(def.type!=='text')return;
+    const pool=pools[def.name];
+    if(!pool||!pool.length)return;
+    const inp=container.querySelector('#ms-in-'+def.name);
+    const dd=container.querySelector('#ms-ahead-'+def.name);
+    if(!inp||!dd)return;
+    function show(){
+      const ms=t22bMsAheadMatches(pool,inp.value);
+      if(!ms.length){dd.hidden=true;dd.innerHTML='';return;}
+      dd.innerHTML=ms.map(function(s){
+        return '<button type="button" class="ms-ahead-item" data-ms-ahead="'+def.name+'" data-ms-value="'+esc(s)+'">'+esc(s)+'</button>';
+      }).join('');
+      dd.hidden=false;
+    }
+    inp.addEventListener('input',show);
+    inp.addEventListener('focus',show);
+    inp.addEventListener('blur',function(){setTimeout(function(){dd.hidden=true;},200);});
+  });
+
+  /* Pass-time chips and type-ahead picks edit in place — no
      re-render, so the human's other edits (and initials) are never
      lost mid-check. */
   container.addEventListener('click',function(ev){
     const t=ev.target;
-    if(t.classList&&t.classList.contains('ms-suggest')){
-      const sf=t.getAttribute('data-ms-suggest'),sv=t.getAttribute('data-ms-value');
-      const sin=container.querySelector('#ms-in-'+sf);
-      if(sin)sin.value=sv;
-      values[sf]=sv;
+    if(t.classList&&t.classList.contains('ms-ahead-item')){
+      const af=t.getAttribute('data-ms-ahead'),av=t.getAttribute('data-ms-value');
+      const ain=container.querySelector('#ms-in-'+af);
+      if(ain)ain.value=av;
+      values[af]=av;
+      const add2=container.querySelector('#ms-ahead-'+af);
+      if(add2){add2.hidden=true;add2.innerHTML='';}
     }
     if(t.id==='ms-time-add-btn'){
       const inp=container.querySelector('#ms-time-new');
