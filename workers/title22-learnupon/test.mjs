@@ -27,6 +27,9 @@ const db = {
   facilities: { 'fac-1': 'u-owner', 'fac-2': 'someone-else' },
   members: [{ facility_id: 'fac-2', user_id: 'u-member', role: 'administrator' }, { facility_id: 'fac-1', user_id: 'u-member', role: 'caregiver' }],
   links: [], catalog: [], trainings: [], trainingWrites: [], trainingStatus: 201, invites: [],
+  // One login already made, for a staff member in another home: its username
+  // is taken everywhere, and its auth user is a real row to delete.
+  logins: [{ id: 'login-1', staff_id: OTHER_STAFF, facility_id: 'fac-2', username: 'takenname', code_hash: 'seed-hash', login_email: 'staff-99999999-2222-3333-4444-555555555555@staff.title22.app', auth_user_id: 'u-auth-other', attempts: 0 }],
 };
 // Sign-on stubs: token 'owner' is the partner admin, 'member' is not.
 const USERS = { owner: { id: 'u-owner', email: 'Owner@Title22.example' }, member: { id: 'u-member', email: 'member@title22.example' }, stranger: { id: 'u-stranger', email: 'stranger@title22.example' } };
@@ -35,6 +38,31 @@ globalThis.fetch = async (url, init = {}) => {
   if (url === 'https://db.example/auth/v1/user') {
     const u = USERS[(init.headers.Authorization || '').replace('Bearer ', '')];
     return u ? new Response(JSON.stringify(u), { status: 200 }) : new Response('{}', { status: 401 });
+  }
+  // The Auth Admin API: list, create, update, delete. The list is the only
+  // way to find an account by email — GoTrue has no email filter on it.
+  if (url.startsWith('https://db.example/auth/v1/admin/users')) {
+    const id = url.split('/').pop().split('?')[0];
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      const u = { id: 'u-auth-' + (authUsers.length + 1), email: b.email, password: b.password, user_metadata: b.user_metadata || {} };
+      authUsers.push(u);
+      return new Response(JSON.stringify(u), { status: 200 });
+    }
+    if (init.method === 'PUT') {
+      const u = authUsers.find(x => x.id === id);
+      if (!u) return new Response('{}', { status: 404 });
+      const b = JSON.parse(init.body);
+      if (b.password) u.password = b.password;
+      return new Response(JSON.stringify(u), { status: 200 });
+    }
+    if (init.method === 'DELETE') {
+      const i = authUsers.findIndex(x => x.id === id);
+      if (i < 0) return new Response('{}', { status: 404 });
+      authUsers.splice(i, 1);
+      return new Response(JSON.stringify({}), { status: 200 });
+    }
+    return new Response(JSON.stringify({ users: authUsers }), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/profiles')) {
     return new Response(JSON.stringify([{ title22_is_partner_admin: url.includes('u-owner') }]), { status: 200 });
@@ -78,10 +106,31 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify(owner === q.get('user_id').replace('eq.', '') ? [{ id: 1 }] : []), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/facility_members?')) {
+    if (init.method === 'DELETE') {
+      db.members = db.members.filter(m => !(m.facility_id === q.get('facility_id').replace('eq.', '')
+        && m.user_id === q.get('user_id').replace('eq.', '')));
+      return new Response(null, { status: 204 });
+    }
     const role = q.get('role');
     const hit = db.members.filter(m => m.facility_id === q.get('facility_id').replace('eq.', '')
       && m.user_id === q.get('user_id').replace('eq.', '') && (!role || m.role === role.replace('eq.', '')));
     return new Response(JSON.stringify(hit.map(() => ({ id: 1 }))), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/staff_logins')) {
+    const match = (l) => (!q.get('staff_id') || l.staff_id === q.get('staff_id').replace('eq.', ''))
+      && (!q.get('facility_id') || l.facility_id === q.get('facility_id').replace('eq.', ''))
+      && (!q.get('id') || l.id === q.get('id').replace('eq.', ''))
+      && (!q.get('username') || l.username.toLowerCase() === q.get('username').replace(/^ilike\./, '').toLowerCase());
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      const row = { id: 'login-' + (db.logins.length + 1), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...b };
+      db.logins.push(row);
+      return new Response('', { status: 201 });
+    }
+    const hits = db.logins.filter(match);
+    if (init.method === 'PATCH') { hits.forEach(l => Object.assign(l, JSON.parse(init.body))); return new Response(null, { status: 204 }); }
+    if (init.method === 'DELETE') { db.logins = db.logins.filter(l => !match(l)); return new Response(null, { status: 204 }); }
+    return new Response(JSON.stringify(hits), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/learnupon_staff_invites')) {
     if (init.method === 'POST') { db.invites.push({ use_count: 0, revoked_at: null, ...JSON.parse(init.body) }); return new Response('', { status: 201 }); }
@@ -173,6 +222,7 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response('unexpected ' + url, { status: 500 });
 };
 const portal = { calls: [], users: [], members: [], enrollments: [], enrollmentRows: [], mode: 'ok' };
+const authUsers = [{ id: 'u-auth-other', email: 'staff-99999999-2222-3333-4444-555555555555@staff.title22.app', password: 'old-code' }];
 
 async function call(path, { method = 'POST', body = '', headers = {}, e = env } = {}) {
   inserts = [];
@@ -881,6 +931,85 @@ const v2Headers = (body, secret = SECRET) => ({
   // 3768111,3768109 were replaced when the switch to the real portal was made
   // permanent in this file); this check keeps a deploy from restoring them.
   ok(m && m[1] === '5321842,5321840,5321836,5321832', 'wrangler.toml lists the four designated sample courses');
+}
+
+// Staff logins (Caring Data shape): the administrator makes a username +
+// code for one staff member; the Worker creates the auth user confirmed,
+// because email confirmation is on and a client-side signUp could never
+// confirm the synthesized address.
+{
+  const owner = { Origin: 'https://title22.app', Authorization: 'Bearer owner' };
+  const member = { Origin: 'https://title22.app', Authorization: 'Bearer member' };
+  const stranger = { Origin: 'https://title22.app', Authorization: 'Bearer stranger' };
+  const upsert = (body, headers) => call('/api/staff/upsert-login', { headers: headers || owner, body: JSON.stringify(body) });
+  const remove = (body, headers) => call('/api/staff/remove-login', { headers: headers || owner, body: JSON.stringify(body) });
+  const loginEmail = (id) => `staff-${id}@staff.title22.app`;
+
+  // Validation: bad username, short code, bad ids, wrong method.
+  let r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'ab', code: 'secret1' });
+  ok(r.status === 400 && r.data.error === 'invalid_username', 'upsert-login: 2-char username -> 400');
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'has space', code: 'secret1' });
+  ok(r.status === 400 && r.data.error === 'invalid_username', 'upsert-login: username with a space -> 400');
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'daniel', code: 'short' });
+  ok(r.status === 400 && r.data.error === 'invalid_code', 'upsert-login: 5-char code -> 400');
+  r = await upsert({ facility_id: 'fac-1', staff_id: 'not-a-uuid', username: 'daniel', code: 'secret1' });
+  ok(r.status === 400, 'upsert-login: malformed staff id -> 400');
+  r = await call('/api/staff/upsert-login', { method: 'GET', headers: owner });
+  ok(r.status === 405, 'upsert-login: GET -> 405');
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'daniel', code: 'secret1' }, {});
+  ok(r.status === 401, 'upsert-login: no sign-in -> 401');
+
+  // Admin-only: a caregiver member of the home, and a stranger, are refused.
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'daniel', code: 'secret1' }, member);
+  ok(r.status === 404, 'upsert-login: caregiver member refused');
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'daniel', code: 'secret1' }, stranger);
+  ok(r.status === 404, 'upsert-login: stranger refused');
+  r = await upsert({ facility_id: 'fac-2', staff_id: OTHER_STAFF, username: 'otherone', code: 'secret1' });
+  ok(r.status === 404, 'upsert-login: a home the caller does not own -> 404');
+  r = await upsert({ facility_id: 'fac-1', staff_id: OTHER_STAFF, username: 'otherone', code: 'secret1' });
+  ok(r.status === 404, 'upsert-login: staff from another home -> 404');
+
+  // A username taken by another staff member — in any home — is refused.
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'takenname', code: 'secret1' });
+  ok(r.status === 409 && r.data.error === 'username_taken', 'upsert-login: username taken elsewhere -> 409');
+
+  // Create: a new login makes the auth user confirmed and stores only a hash.
+  const beforeLogins = db.logins.length;
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'daniel', code: 'secret1' });
+  ok(r.status === 200 && r.data.ok === true && r.data.username === 'daniel' && r.data.login_email === loginEmail(STAFF), 'upsert-login: created, deterministic login email');
+  const made = db.logins.find(l => l.staff_id === STAFF);
+  ok(db.logins.length === beforeLogins + 1 && made && made.facility_id === 'fac-1', 'upsert-login: login row stored for the home');
+  ok(made && made.code_hash === createHash('sha256').update('secret1').digest('hex') && !JSON.stringify(made).includes('secret1'), 'upsert-login: only the hash is stored, never the code');
+  const authUser = authUsers.find(u => u.email === loginEmail(STAFF));
+  ok(authUser && authUser.password === 'secret1', 'upsert-login: auth user created with the code as password');
+  ok(authUser && made && made.auth_user_id === authUser.id, 'upsert-login: login row points at the auth user');
+
+  // Reset: the same staff member, a new code — the username may change, the
+  // auth user is updated in place, and the attempts count clears.
+  made.attempts = 3;
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'danielr', code: 'brand-new-code' });
+  ok(r.status === 200 && r.data.username === 'danielr', 'upsert-login: reset returns the new username');
+  ok(db.logins.filter(l => l.staff_id === STAFF).length === 1, 'upsert-login: reset does not make a second row');
+  ok(authUsers.filter(u => u.email === loginEmail(STAFF)).length === 1 && authUser.password === 'brand-new-code', 'upsert-login: reset updates the same auth user');
+  ok(made.attempts === 0 && made.username === 'danielr', 'upsert-login: reset clears attempts and renames');
+  // A reset to a username another staff member holds is still refused.
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'takenname', code: 'brand-new-code' });
+  ok(r.status === 409, 'upsert-login: reset onto a taken username -> 409');
+
+  // Remove: the login row, the seat, and the auth user all go. Again is a
+  // no-op, and a non-admin cannot remove.
+  db.members.push({ facility_id: 'fac-1', user_id: authUser.id, role: 'caregiver' });
+  r = await remove({ facility_id: 'fac-1', staff_id: STAFF }, member);
+  ok(r.status === 404, 'remove-login: caregiver member refused');
+  r = await remove({ facility_id: 'fac-1', staff_id: STAFF });
+  ok(r.status === 200 && r.data.removed === true, 'remove-login: removed');
+  ok(!db.logins.some(l => l.staff_id === STAFF), 'remove-login: login row gone');
+  ok(!db.members.some(m => m.user_id === authUser.id), 'remove-login: seat gone');
+  ok(!authUsers.some(u => u.email === loginEmail(STAFF)), 'remove-login: auth user gone');
+  r = await remove({ facility_id: 'fac-1', staff_id: STAFF });
+  ok(r.status === 200 && r.data.removed === false, 'remove-login: removing again is a no-op');
+  r = await remove({ facility_id: 'fac-1', staff_id: STAFF2 });
+  ok(r.status === 200 && r.data.removed === false, 'remove-login: staff with no login is a no-op');
 }
 
 insertStatus = 201;

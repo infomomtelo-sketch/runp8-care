@@ -19,6 +19,11 @@
 //   POST /api/learnupon/sync-completions  pull a home's completions from
 //                                 the portal into staff records: who is
 //                                 learning what, on this home
+//   POST /api/staff/upsert-login  the administrator makes (or resets) a
+//                                 username + code for one staff member; the
+//                                 Worker creates the auth user confirmed
+//   POST /api/staff/remove-login  remove a staff login, its seat and its
+//                                 auth user
 //   GET  /t/<token>               that link, opened on the staff member's phone
 //                                 (title22.app/train/<token> redirects here)
 //   POST /t/<token>               "Start my training": enrolls the staff
@@ -420,6 +425,139 @@ async function handleStaffJoined(request, env) {
   else if (g.status === 'failed') { learner = 'failed'; note = g.note || 'Enrollment was refused.'; }
   else if (allAlready) { learner = 'already_set_up'; }
   return json({ ok: true, joined: true, learner, note, link: made.link, expires_at: made.expires_at }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+// ---- Staff logins (Caring Data shape) -------------------------------------
+// POST /api/staff/upsert-login and /api/staff/remove-login — the
+// administrator makes a username + code for one staff member, and the staff
+// member signs in with it and lands straight in as that staff member.
+// The code IS the person's password: it stays good until the administrator
+// resets it (a new code) or removes the login.
+//
+// The auth user is made HERE, not in the browser: this project's Supabase
+// has email confirmation switched on, so a client-side signUp would leave
+// the account unconfirmed — and the synthesized staff address can never
+// receive a confirmation link. The service key creates the account with
+// email_confirm: true through the Auth Admin API. Only a SHA-256 of the
+// code is stored in staff_logins; the plain code is never written anywhere
+// except the auth user's password, which only the Admin API can set.
+// The caller must own or administer the facility — not just be a member.
+function staffLoginEmail(staffId) { return `staff-${staffId}@staff.title22.app`; }
+function staffLoginUsernameValid(username) { return /^[a-z0-9]{3,30}$/.test(String(username || '').trim().toLowerCase()); }
+function staffLoginCodeValid(code) { return typeof code === 'string' && code.length >= 6 && code.length <= 64; }
+
+const authAdmin = (env, path, init = {}) => fetch(`${env.SUPABASE_URL}/auth/v1/admin/${path}`, {
+  ...init,
+  headers: {
+    'apikey': env.SUPABASE_SERVICE_KEY,
+    'Authorization': 'Bearer ' + env.SUPABASE_SERVICE_KEY,
+    'Content-Type': 'application/json',
+    ...(init.headers || {}),
+  },
+});
+
+async function adminFindUserByEmail(env, email) {
+  const r = await authAdmin(env, 'users?per_page=1000');
+  if (!r.ok) return null;
+  const data = await r.json().catch(() => ({}));
+  const users = Array.isArray(data) ? data : (data.users || []);
+  return users.find(u => String(u.email || '').toLowerCase() === String(email).toLowerCase()) || null;
+}
+
+async function handleStaffUpsertLogin(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  const staffId = body && body.staff_id;
+  const username = String((body && body.username) || '').trim().toLowerCase();
+  const code = String((body && body.code) || '').trim();
+  if (!facilityId || !staffId || !/^[0-9a-f-]{36}$/i.test(String(staffId))) return json({ error: 'invalid_request' }, 400, cors);
+  if (!staffLoginUsernameValid(username)) return json({ error: 'invalid_username' }, 400, cors);
+  if (!staffLoginCodeValid(code)) return json({ error: 'invalid_code' }, 400, cors);
+  if (!(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
+  const s = await REST(env, `staff?id=eq.${staffId}&select=facility_id,full_name`);
+  if (!s.ok) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  const row = (await s.json())[0] || {};
+  if (!row.facility_id || String(row.facility_id) !== String(facilityId)) return json({ error: 'facility_not_found' }, 404, cors);
+  // Usernames are unique across the whole project: two staff members in two
+  // homes must not share one, or the sign-in check could not tell them apart.
+  const taken = await REST(env, `staff_logins?username=ilike.${encodeURIComponent(username)}&select=id,staff_id`);
+  if (!taken.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const clash = (await taken.json()).find(r => String(r.staff_id) !== String(staffId));
+  if (clash) return json({ error: 'username_taken' }, 409, cors);
+  const loginEmail = staffLoginEmail(staffId);
+  const ex = await REST(env, `staff_logins?staff_id=eq.${staffId}&select=id,auth_user_id,username`);
+  if (!ex.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const existing = (await ex.json())[0] || null;
+  // Create or reset the auth user. A stored auth_user_id is tried first; a
+  // missing or stale one falls back to finding the account by email, then
+  // to creating it. Each step is best-effort in sequence — a reset that
+  // fails because the account was deleted out of band is remade, not refused.
+  let authUserId = existing && existing.auth_user_id;
+  if (authUserId) {
+    const up = await authAdmin(env, `users/${encodeURIComponent(authUserId)}`, { method: 'PUT', body: JSON.stringify({ password: code, email_confirm: true }) });
+    if (!up.ok) authUserId = null;
+  }
+  if (!authUserId) {
+    const found = await adminFindUserByEmail(env, loginEmail);
+    if (found && found.id) {
+      const up = await authAdmin(env, `users/${encodeURIComponent(found.id)}`, { method: 'PUT', body: JSON.stringify({ password: code, email_confirm: true }) });
+      if (up.ok) authUserId = found.id;
+    }
+  }
+  if (!authUserId) {
+    const created = await authAdmin(env, 'users', { method: 'POST', body: JSON.stringify({ email: loginEmail, password: code, email_confirm: true, user_metadata: { staff_login: true, facility_id: facilityId, staff_id: staffId } }) });
+    if (!created.ok) return json({ error: 'auth_user_failed' }, 500, cors);
+    const made = await created.json().catch(() => ({}));
+    authUserId = made.id || null;
+    if (!authUserId) return json({ error: 'auth_user_failed' }, 500, cors);
+  }
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const now = new Date().toISOString();
+  if (existing) {
+    const w = await REST(env, `staff_logins?id=eq.${existing.id}`, { method: 'PATCH', body: JSON.stringify({ username, code_hash: codeHash, auth_user_id: authUserId, attempts: 0, updated_at: now }) });
+    if (!w.ok) return json({ error: 'login_save_failed' }, 500, cors);
+  } else {
+    const w = await REST(env, 'staff_logins', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ staff_id: staffId, facility_id: facilityId, username, code_hash: codeHash, login_email: loginEmail, auth_user_id: authUserId, attempts: 0 }) });
+    if (!w.ok) return json({ error: 'login_save_failed' }, 500, cors);
+  }
+  return json({ ok: true, username, login_email: loginEmail }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+async function handleStaffRemoveLogin(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  const staffId = body && body.staff_id;
+  if (!facilityId || !staffId || !/^[0-9a-f-]{36}$/i.test(String(staffId))) return json({ error: 'invalid_request' }, 400, cors);
+  if (!(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
+  const ex = await REST(env, `staff_logins?staff_id=eq.${staffId}&select=id,auth_user_id,facility_id`);
+  if (!ex.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const existing = (await ex.json()).find(r => String(r.facility_id) === String(facilityId));
+  if (!existing) return json({ ok: true, removed: false }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  // The login is gone, so the account must not keep its seat either — and
+  // the auth user itself is deleted, so the username + code stop working.
+  // If the auth delete fails the row is still removed and the seat is still
+  // taken away, so the account cannot get back in; the failure is logged.
+  if (existing.auth_user_id) {
+    await REST(env, `facility_members?facility_id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(existing.auth_user_id)}`, { method: 'DELETE' });
+    const del = await authAdmin(env, `users/${encodeURIComponent(existing.auth_user_id)}`, { method: 'DELETE' });
+    if (!del.ok) console.warn('title22-learnupon: staff auth user not deleted:', existing.auth_user_id);
+  }
+  await REST(env, `staff_logins?id=eq.${existing.id}`, { method: 'DELETE' });
+  return json({ ok: true, removed: true }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 function page(title, text, status) {
@@ -1096,6 +1234,8 @@ export default {
     if (url.pathname === '/api/learnupon/staff-link') return handleStaffLink(request, env);
     if (url.pathname === '/api/learnupon/staff-enroll-all') return handleStaffEnrollAll(request, env);
     if (url.pathname === '/api/learnupon/staff-joined') return handleStaffJoined(request, env);
+    if (url.pathname === '/api/staff/upsert-login') return handleStaffUpsertLogin(request, env);
+    if (url.pathname === '/api/staff/remove-login') return handleStaffRemoveLogin(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
