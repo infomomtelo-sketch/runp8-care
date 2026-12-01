@@ -274,6 +274,15 @@
   .t22b .med-ahead-item:last-child{border-bottom:0}
   .t22b .med-ahead-item:active{background:#eef4f1}
 
+  /* MAR inside Title22 (step 6c): the History rows — one line per
+     entry the record names: when, what, whose initials. The row
+     frame is the notes row's (.noterow); the three spans are the
+     line's whole content, labels only. */
+  .t22b .histrow{display:flex;gap:10px;align-items:baseline;border:2px solid #1c1c1c;border-radius:8px;background:#fff;padding:8px 12px;margin-bottom:8px;font-size:14px}
+  .t22b .histrow .histwhen{flex-shrink:0;font-weight:700;min-width:158px}
+  .t22b .histrow .histwhat{flex:1;min-width:0}
+  .t22b .histrow .histwho{flex-shrink:0;color:#444;font-size:13px;font-weight:700}
+
   /* MAR inside Title22 (step 3): printing the MAR prints only the
      paper sheet — the binder's print mirror, pointed at Title22's own
      print area. On paper the sheet reads like the hand-filled page. */
@@ -3046,7 +3055,8 @@ function clearT22BinderSection(kind){
 // PUT of the corner's facility staff list, only when it is empty),
 // step 5a's marks + sign-off, step 5b's MAR notes, PRN entries,
 // destruction log and delivered meds, step 6's med scan, and
-// step 6b's med list editing (the blocks after the section loaders). The binder's renderers were ported with the rest of
+// step 6b's med list editing, and step 6c's History view
+// (the blocks after the section loaders). The binder's renderers were ported with the rest of
 // their write furniture left off (no med list editing, no med
 // scan); step 6 wires the scan, step 6b the med form.
 //
@@ -3551,7 +3561,8 @@ function t22bRenderMAR(){
       +(t22bMarNotice?'<p class="mar-notice'+(t22bMarNoticeErr?' err':'')+'">'+esc(t22bMarNotice)+'</p>':'')
       +t22bSignBarHTML(res)
       +t22bMarNotesHTML(res,t22bMarY,t22bMarM)
-      +t22bPrnHTML(res);
+      +t22bPrnHTML(res)
+      +t22bHistoryHTML(res);
   }
   h+='</div>';
   const oldGridWrap=el.querySelector('[data-t22b-gridwrap]');
@@ -5078,6 +5089,178 @@ function t22bWireMedForm(el,res){
     t22bWireMedAhead(f);
     f.addEventListener('submit',function(ev){ev.preventDefault();t22bSubmitMedForm(res);});
   }
+}
+// ===== MAR INSIDE TITLE22: HISTORY — WHO, WHEN (build step 6c) =====
+//
+// The accountability view (Eli, Nov 30, 2026: "If wrong i put how
+// tell who did it" — "Will tell whos account and when" — "From
+// audit log too."). One History block on the MAR tab, under the
+// sheet, for the resident on screen: every entry the corner record
+// names, newest first — what happened, whose initials are on it,
+// and when. Labels, not paragraphs.
+//
+// What the record actually holds (checked against the binder's
+// transport + wiring differ + the corner's own test shell, and the
+// app, this step — STEP6C-REPORT.md carries the full findings):
+//
+//   - The corner stamps INITIALS, never an account. Marks store
+//     { m, by, at } (by = the Signing-as initials; the corner
+//     refuses a mark without them), sign-offs { initials, time },
+//     PRN entries carry staff, delivered meds carry by, destruction
+//     rows carry witness, and a scan-filed med carries confirmedBy.
+//     No entry in /binder/state holds an account id, and the
+//     transport contract has no audit / events / history route —
+//     so this view assembles from the one state read, and NO line
+//     in it names an account: the header says plainly that the
+//     record holds initials only. Inventing the account half is
+//     exactly what this view must never do.
+//   - MAR notes carry NO stamp at all: a note is { id, from, to,
+//     medId, text } — from/to are its date range. Its line says
+//     "not recorded" for the who, and covers instead of when.
+//   - Hand-added / hand-edited meds carry no stamp either (a
+//     scan-filed med does: confirmedBy). The closing line says so.
+//   - Marks and sign-offs hold only their LATEST stamp: the store
+//     replaces a changed mark and deletes a cleared one, so an
+//     earlier stamp is not kept anywhere a client can read. The
+//     closing line says that too. The append-only families (PRN
+//     log, delivered log, destruction log) are true logs.
+//   - Title22's own audit log (the Audit Log tab) cannot take
+//     these rows: public.audit_log is written ONLY by its
+//     SECURITY DEFINER trigger on Title22's own Supabase tables,
+//     clients hold SELECT only — INSERT is revoked by design
+//     (migrations/2026-07-23_title22_audit_log.sql) — and MAR
+//     writes go to the corner, where no trigger runs. There is
+//     no app-side audit write to wire; the follow-ups that would
+//     make the audit half real are specified in STEP6C-REPORT.md.
+//
+// Pure render of the cached state: this block makes no corner
+// call and no write of any kind.
+
+const T22B_HISTORY_MAX=400;
+const T22B_MARK_WORDS={'✓':'Given','R':'Refused','H':'Held'};
+
+/* "8:04 AM" -> minutes since midnight; anything else -> -1, so a
+   line with no clock time sorts after that day's timed lines. */
+function t22bParseClock(s){
+  const mm=/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i.exec(String(s||''));
+  if(!mm)return -1;
+  let h=+mm[1];const ap=(mm[3]||'').toUpperCase();
+  if(ap==='PM'&&h!==12)h+=12;
+  if(ap==='AM'&&h===12)h=0;
+  if(!ap&&h>23)return -1;
+  return h*60+(+mm[2]||0);
+}
+
+/* Assemble the resident's named entries from the cached state.
+   Each event: { date (ISO, for sorting), tm (minutes or -1),
+   when (the label shown), what, who }. The who is exactly what
+   the record holds — initials, a witness, or the plain words
+   for "the record does not say". */
+function t22bHistoryEvents(res){
+  const evs=[];
+  const medName=function(id){
+    const ms=res.meds||[];
+    for(let i=0;i<ms.length;i++)if(ms[i].id===id)return (ms[i].name+' '+(ms[i].strength||'')).trim();
+    return 'Medication';
+  };
+  const push=function(date,timeStr,when,what,who){
+    evs.push({date:date||'',tm:t22bParseClock(timeStr),when:when,what:what,who:who});
+  };
+  // Marks — the current stamp on each box (see the banner: a
+  // changed or cleared mark's earlier stamp is not kept).
+  const mar=res.mar||{};
+  Object.keys(mar).forEach(function(key){
+    const e=t22bMarEntry(res,key);
+    if(!e||!e.m)return;
+    const p=key.split('|');
+    if(p.length<4)return;
+    const medId=p.slice(0,p.length-3).join('|');
+    const iso=p[p.length-3]+'-'+t22bPad2(parseInt(p[p.length-2],10)||0);
+    const passTime=p[p.length-1];
+    const word=T22B_MARK_WORDS[e.m]||('Marked '+e.m);
+    push(iso,e.at,
+      t22bPrettyDate(iso)+(e.at?' · '+e.at:''),
+      word+' — '+medName(medId)+' · '+passTime,
+      (e.by&&e.by!=='—')?('by '+e.by):'no initials recorded');
+  });
+  // Sign-offs — one stamp per day.
+  const sos=res.signoffs||{};
+  Object.keys(sos).forEach(function(date){
+    const so=sos[date]||{};
+    let what='Signed off the day';
+    if(typeof so.blanks==='number')what+=' · '+so.blanks+' blank'+(so.blanks===1?'':'s');
+    if(so.stale)what+=' · stale after a later change';
+    push(date,so.time,
+      t22bPrettyDate(date)+(so.time?' · '+so.time:''),
+      what,
+      so.initials?('by '+so.initials):'no initials recorded');
+  });
+  // PRN givings — the append-only log.
+  (res.prnLog||[]).forEach(function(e){
+    let what='PRN given — '+String(e.med||'')+(e.dosage?' '+e.dosage:'');
+    if(e.reason)what+=' · reason: '+e.reason;
+    if(e.response)what+=' · response: '+e.response;
+    push(e.date,e.time,
+      t22bPrettyDate(e.date)+(e.time?' · '+e.time:''),
+      what,
+      e.staff?('by '+e.staff):'no initials recorded');
+  });
+  // Destruction log (LIC 622) — append-only; the who is the witness.
+  (res.destruction||[]).forEach(function(e){
+    push(e.date,'',
+      t22bPrettyDate(e.date),
+      'Destroyed — '+String(e.medication||'')+(e.qty?' · qty '+e.qty:''),
+      e.witness?('witness '+e.witness):'no witness recorded');
+  });
+  // Delivered meds — the home's log, this resident's lines.
+  const delivered=(t22bState&&t22bState.facility&&t22bState.facility.delivered)||[];
+  delivered.forEach(function(e){
+    if(!e||e.residentId!==res.id)return;
+    push(e.date,'',
+      t22bPrettyDate(e.date),
+      'Delivered meds received — '+String(e.medication||'')+(e.qty?' · qty '+e.qty:''),
+      e.by?('by '+e.by):'no initials recorded');
+  });
+  // MAR notes — no stamp exists on a note; the line says so, and
+  // its "when" is the range the note covers.
+  (res.marNotes||[]).forEach(function(n){
+    push(n.from,'',
+      'Covers '+t22bPrettyDate(n.from)+' – '+t22bPrettyDate(n.to),
+      'MAR note — '+String(n.text||'')+(n.medId?(' · '+medName(n.medId)):' · Whole resident'),
+      'not recorded');
+  });
+  // Scan filings — the one med stamp the record holds.
+  (res.meds||[]).forEach(function(md){
+    if(!md||md.source!=='scan')return;
+    push(md.started||'','',
+      md.started?t22bPrettyDate(md.started):'',
+      'Medication filed from a scan — '+(md.name+' '+(md.strength||'')).trim(),
+      md.confirmedBy?('confirmed by '+md.confirmedBy):'not recorded');
+  });
+  evs.sort(function(a,b){
+    if(a.date!==b.date)return a.date<b.date?1:-1;
+    return b.tm-a.tm;
+  });
+  return evs;
+}
+
+function t22bHistoryHTML(res){
+  const evs=t22bHistoryEvents(res);
+  let h='<h3>History</h3>'
+    +'<p class="form-note">Each line names the initials written on the entry. The record holds initials only — it does not hold which account was signed in.</p>';
+  if(!evs.length){
+    h+='<div class="empty-note">Nothing recorded yet.</div>';
+  }else{
+    const shown=evs.slice(0,T22B_HISTORY_MAX);
+    h+=shown.map(function(e){
+      return '<div class="histrow"><span class="histwhen">'+esc(e.when)+'</span>'
+        +'<span class="histwhat">'+esc(e.what)+'</span>'
+        +'<span class="histwho">'+esc(e.who)+'</span></div>';
+    }).join('');
+    if(evs.length>T22B_HISTORY_MAX)h+='<p class="form-note">Latest '+T22B_HISTORY_MAX+' lines shown.</p>';
+  }
+  h+='<p class="form-note">A changed or cleared mark keeps only its latest stamp — the earlier stamp is not kept. MAR notes and hand-added medication changes carry no name in the record.</p>';
+  return h;
 }
 
 // ===== TITLE22 LITE =====
