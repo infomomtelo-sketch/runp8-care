@@ -99,6 +99,13 @@
   body.t22-no-phi #dash-mar-card,    body.t22-no-phi #qa-add-resident,
   body.t22-no-phi #cl-filter-residents, body.t22-no-phi #cl-filter-medication{display:none!important}
 
+  /* MAR inside Title22 (step 2): in binder-corner mode the MAR and
+     Medications tabs show ONLY the corner section container — every
+     legacy child of the tab is hidden by this one class, and removing
+     the class restores the tab exactly as it was. */
+  #tab-mar.t22-binder-mode>*:not(#binder-mar-section),
+  #tab-medications.t22-binder-mode>*:not(#binder-meds-section){display:none!important}
+
   /* Launch Hub — the "Start Your Home" tab.
      Built for someone who has never held a licence and may not be reading in
      their first language: three cards, ONE open at a time, one decision per
@@ -1721,6 +1728,7 @@
 
       <!-- MEDICATIONS -->
       <div id="tab-medications" style="display:none">
+        <div id="binder-meds-section" style="display:none"></div>
         <div class="page-header"><h1>Medications</h1></div>
         <div id="medications-empty" class="empty" style="margin-top:40px;display:none"><div style="font-size:2.5rem;margin-bottom:12px"><svg class="ic ic-lg"><use href="#i-pill"/></svg></div><div style="font-weight:600;margin-bottom:6px">No residents to manage medications for</div><div>Add residents first, then prescribe medications here</div></div>
         <div id="medications-list"></div>
@@ -1728,6 +1736,7 @@
 
       <!-- MAR -->
       <div id="tab-mar" style="display:none">
+        <div id="binder-mar-section" style="display:none"></div>
         <div class="page-header"><h1>Medication Administration Record</h1><button class="btn btn-primary" style="font-size:13px" onclick="showMAREntry()">+ Log Medication</button></div>
         <div style="font-size:13px;color:var(--text2);background:var(--amber-light);border:1px solid #e6c170;border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;"><svg class="ic"><use href="#i-alert"/></svg> MAR entries reflect what was logged in this system. Always verify administration in person.</div>
         <div style="margin-bottom:16px;">
@@ -2731,6 +2740,97 @@ async function t22BinderFetch(path,opts){
   return t22BinderCall(method,p,body,opts);
 }
 
+// ===== MAR INSIDE TITLE22: GATE BRANCH (build step 2 — TEST ACCOUNT ONLY) =====
+//
+// The third t22MarAllowed() branch, and deliberately the narrowest one in
+// this file: the binder gate (subscription active + agreement signed — the
+// Binders door's own two reads) admits the MAR only for the corner test
+// account named below, and only at the home whose gates resolved open.
+// Step 7 of the build removes the account restriction; until then every
+// other account — including every paying customer — keeps exactly the
+// behavior it has today.
+//
+// NOTE the account: T22_BINDER_TEST_ACCOUNT_ID is eli@title-22.com, the
+// account the binder corner knows as its test account. It is NOT
+// T22_TEST_ACCOUNT_ID above (b65c3827-…) — that one gates the dormant
+// Phase-2 MAR corner, a different API, and is not touched here.
+//
+// The door's two reads are async and t22MarAllowed() is synchronous, so
+// the reads resolve into t22BinderGateState (per facility, fail closed)
+// and the getter reads the cache — the same shape t22CornerAccount()
+// uses with t22EntitlementVerified. refreshT22BinderGate() runs at the
+// end of initFacility() and of renderBindersDoor(); for every account
+// but the test account it returns before reading anything.
+const T22_BINDER_TEST_ACCOUNT_ID = 'e480a101-5a85-4d0e-adaa-805bdf350764';   // eli@title-22.com — binder corner test account
+let t22BinderGateState = {fid:null,passed:false};
+
+function t22BinderTestAccount(){
+  // try/catch for the same reason as t22CornerAccount: currentUser and
+  // the entitlement flags are declared further down, and this is
+  // reachable before they resolve. Unresolved means NOT the test account.
+  try{
+    if(!t22EntitlementVerified)return false;
+    return !!(currentUser&&currentUser.id===T22_BINDER_TEST_ACCOUNT_ID);
+  }catch(e){return false;}
+}
+
+// Binder-corner mode: the one predicate the gate branch and the MAR /
+// Medications tab repoint share, so the two can never disagree. Test
+// account + a real (non-demo) home + that home's two gates resolved open.
+function t22BinderCornerMode(){
+  try{
+    if(!t22BinderTestAccount())return false;
+    if(!currentFacility||currentFacility.is_demo)return false;
+    return t22BinderGateState.fid===currentFacility.id&&t22BinderGateState.passed===true;
+  }catch(e){return false;}
+}
+
+async function refreshT22BinderGate(){
+  if(!t22BinderTestAccount())return;
+  const fac=currentFacility;
+  if(!fac||fac.is_demo){t22BinderGateState={fid:fac?fac.id:null,passed:false};return;}
+  const fid=fac.id;
+  try{
+    const res=await Promise.all([readBinderAgreement(),readBinderAddonActive()]);
+    // The home on screen may have changed while the reads were out.
+    if(!currentFacility||currentFacility.id!==fid)return;
+    const passed=!!(res[1]&&res[0].known&&res[0].agreement);
+    const changed=t22BinderGateState.fid!==fid||t22BinderGateState.passed!==passed;
+    t22BinderGateState={fid:fid,passed:passed};
+    // Opening the gate changes which tabs exist, so repaint the nav from
+    // the same pass a facility init uses. Closing needs no repaint: a
+    // tab left visible is refused by switchTab's own showMAR check.
+    if(changed&&passed){try{applyRoleUI();}catch(e){}}
+  }catch(e){/* a failed read leaves the cached answer — unknown stays closed */}
+}
+
+// The corner section shell (step 2). Step 3 replaces this with the
+// read-only roster + MAR sheet rendered from the corner; the shell
+// exists so the repointed tabs land somewhere real the moment the gate
+// opens — and never on the legacy screens.
+function renderT22BinderSection(kind){
+  const mar=kind==='mar';
+  const tab=document.getElementById(mar?'tab-mar':'tab-medications');
+  if(tab)tab.classList.add('t22-binder-mode');
+  const el=document.getElementById(mar?'binder-mar-section':'binder-meds-section');
+  if(!el)return;
+  el.style.display='block';
+  const home=currentFacility?esc(currentFacility.name||''):'';
+  el.innerHTML='<div class="page-header"><h1>'+(mar?'Medication Administration Record':'Medications')+'</h1></div>'
+    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">'+(mar?'MAR':'Medications')+(home?' \u2014 '+home:'')+'</div><div>Corner section. Roster and MAR sheet open here in the next build step.</div></div>';
+}
+
+// Leaving binder-corner mode for a tab: the class comes off and the
+// legacy tab is exactly as it was. Runs on the legacy path of both
+// loaders, so a home switch can never strand a tab in the shell.
+function clearT22BinderSection(kind){
+  const mar=kind==='mar';
+  const tab=document.getElementById(mar?'tab-mar':'tab-medications');
+  if(tab)tab.classList.remove('t22-binder-mode');
+  const el=document.getElementById(mar?'binder-mar-section':'binder-meds-section');
+  if(el){el.style.display='none';el.innerHTML='';}
+}
+
 // ===== TITLE22 LITE =====
 // Lite is facility and staff compliance only. Resident records, medications,
 // the MAR and LIC 602A are out of the product — that is what takes the BAA
@@ -2778,6 +2878,13 @@ function t22MarAllowed(){
   // served from the AWS corner (see the corner section above). Every other
   // account falls through to the classroom rule below, unchanged.
   if(t22CornerAccount())return true;
+  // MAR INSIDE TITLE22 (step 2): the binder gate admits the MAR for the
+  // corner test account alone, at a home whose subscription + agreement
+  // resolved open. The same step repoints the MAR / Medications tabs to
+  // the corner section — loadMAR / loadMedications branch on the same
+  // t22BinderCornerMode() — so this branch never exposes the legacy
+  // Supabase MAR screens.
+  if(t22BinderCornerMode())return true;
   // try/catch because everything below is declared ~1200 lines further down.
   // Reading a `let` before its declaration runs is a ReferenceError, not
   // undefined, and this getter is reachable from t22Fetch the moment the
@@ -5468,6 +5575,7 @@ async function renderBindersDoor() {
       </div></div>`;
   }
   el.innerHTML = html;
+  refreshT22BinderGate();
 }
 
 async function openBinderApp() {
@@ -6354,6 +6462,7 @@ async function initFacility(){
   loadDashboardMARStats();
   setTimeout(()=>loadDashboardAIBriefing(false),1000);
   t22FirstLanding();
+  refreshT22BinderGate();
 }
 
 // Where a trainer and a student each want to be on their first screen, rather
@@ -7990,6 +8099,8 @@ async function deleteStaff(id,name){
 let medicationsByResident={};
 async function loadMedications(){
   if(!showMAR||!currentFacility)return;
+  if(t22BinderCornerMode()){renderT22BinderSection('medications');return;}
+  clearT22BinderSection('medications');
   if(t22CornerMode()){
     marMedCache={};medicationsByResident={};
     try{
@@ -8979,6 +9090,8 @@ let marEmbedNote='';   // set when the joined read failed and names were resolve
 
 async function loadMAR(){
   if(!currentFacility)return;
+  if(t22BinderCornerMode()){renderT22BinderSection('mar');return;}
+  clearT22BinderSection('mar');
   const resSel=document.getElementById('mar-resident-filter');
   if(resSel){
     const curVal=resSel.value;
