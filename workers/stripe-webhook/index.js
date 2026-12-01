@@ -1532,6 +1532,293 @@ async function handleCheckout(request, env) {
   return checkoutJson(request, 200, { url: session.url, session_id: session.id });
 }
 
+// --- Roster sync: the /roster-sync route (2026-12-01, SYNC-SPEC) ---
+//
+// The per-resident binder price ($5/mo, CHECKOUT_PRICES.binderPerResident)
+// is honest only while the line's quantity tracks the roster: a resident
+// who leaves must stop billing, and a resident who arrives must start
+// (Eli, Nov 28, 2026). Checkout sets the quantity ONCE, from the count
+// the buyer declared; this route is what keeps it true afterwards.
+//
+// The binder front end calls it after a roster change lands in the
+// corner (resident added, binder closed to the back shelf, binder
+// returned). Its auth is the home owner's own Supabase session token —
+// the same wall as /checkout, verified the same way — and the corner is
+// read with that token FORWARDED: the corner authenticates the caller
+// itself, and this Worker holds no corner credential of its own.
+//
+// The count: SYNC-SPEC names a corner GET /binder/roster-count. That
+// route is not in the corner's contract (binder-transport.js carries no
+// such call), so the count is read from the read the contract DOES
+// offer: GET /binder/state?facility=<id>&active=1, whose residents are
+// exactly the active binders — the transport's own loadState(activeOnly)
+// reads it the same way. A resident counts while their binder is
+// active; a closed (back-shelf) binder does not count, and records are
+// never deleted, only uncounted. If the corner grows the dedicated
+// count route, cornerActiveResidents() below is the one function to
+// re-point.
+//
+// Multi-home: the subscription is the ACCOUNT's, and its one
+// per-resident line bills the account's binder homes together — the
+// checkout quantity was max(declared residents, binder homes) across
+// the whole purchase. So the synced quantity is the TOTAL active
+// residents across the account's binder homes, where a binder home is
+// a home a filed binder_agreements row names, floored at one per
+// binder home: a home whose roster empties bills $5 until the owner
+// cancels, which is the checkout floor restated — the cart copy never
+// promises a $0 month. The facility_id in the body names the home
+// whose roster changed; it must be one of the caller's own homes, and
+// it is the home the audit row records.
+//
+// Guards, from the spec: ONLY the per-resident line is ever touched —
+// the line is found by its price id, so flat $30/$20 subscriptions
+// (Diko's $35 among them) have nothing here to find and are never
+// quantity-synced; proration_behavior 'none' — the new count bills
+// from the next invoice, never a mid-cycle micro-charge; and every
+// quantity CHANGE writes an audit row (binder_roster_sync_log,
+// migrations/2026-12-01_title22_binder_roster_sync.sql) — best-effort,
+// exactly like recordCheckoutSession: the audit is traceability, not
+// entitlement, and a not-yet-run migration must not block a sync.
+const BINDER_CORNER_URL = 'https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com';
+
+// Active binders at one home, read from the corner with the owner's
+// token forwarded. Throws on any failure — the caller aborts the whole
+// sync rather than bill from a partial roster.
+async function cornerActiveResidents(token, facilityId) {
+  const res = await fetch(
+    `${BINDER_CORNER_URL}/binder/state?facility=${encodeURIComponent(facilityId)}&active=1`,
+    { headers: { 'Authorization': 'Bearer ' + token } }
+  );
+  if (!res.ok) throw new Error('corner state read failed: HTTP ' + res.status);
+  const body = await res.json().catch(() => null);
+  if (!body || !Array.isArray(body.residents)) throw new Error('corner state read failed: no residents list');
+  return body.residents.length;
+}
+
+// The account's binder homes: its own facilities that a filed
+// binder_agreements row names. hasFiledBinderAgreement() above answers
+// the account-wide version (any row at all) for the checkout door; the
+// sync needs the per-home set, because the count and the floor both
+// run per home.
+async function accountBinderFacilities(env, userId, facilities) {
+  const ids = (facilities || []).map(f => f && f.id).filter(Boolean);
+  if (!ids.length) return [];
+  const res = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/binder_agreements?facility_id=in.(${encodeURIComponent(ids.join(','))})&select=facility_id`,
+    { headers: sbHeaders(env) }
+  );
+  if (!res.ok) throw new Error('binder_agreements read failed: HTTP ' + res.status);
+  const rows = await res.json().catch(() => []);
+  const covered = new Set((rows || []).map(r => r && r.facility_id).filter(Boolean));
+  return ids.filter(id => covered.has(id));
+}
+
+// Candidate subscription ids for the account, most-trusted ledger
+// first: the subscriptions table (the store resolveUserId trusts in
+// the other direction), then the checkout_sessions record, whose
+// stripe_subscription_id the completed handler fills in. Either store
+// can miss a row the other holds; the union is cheap, and the Stripe
+// read in findPerResidentLine is the arbiter.
+async function accountSubscriptionIds(env, userId) {
+  const ids = [];
+  const seen = new Set();
+  const add = id => { if (id && !seen.has(id)) { seen.add(id); ids.push(id); } };
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=stripe_subscription_id`,
+      { headers: sbHeaders(env) }
+    );
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      (rows || []).forEach(r => add(r && r.stripe_subscription_id));
+    }
+  } catch (e) { /* the sessions ledger below still gets its read */ }
+  try {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/checkout_sessions?account_id=eq.${encodeURIComponent(userId)}&select=stripe_subscription_id&order=created_at.desc&limit=25`,
+      { headers: sbHeaders(env) }
+    );
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      (rows || []).forEach(r => add(r && r.stripe_subscription_id));
+    }
+  } catch (e) { /* candidates are best-effort; Stripe decides */ }
+  return ids;
+}
+
+// The account's per-resident binder line, if it has one: the first
+// live subscription — active, trialing, or past_due, the states a
+// billing home can be in — carrying an item at the per-resident price.
+// Flat binder lines are invisible to this search BY CONSTRUCTION: it
+// matches the one price id, and no other price is ever returned.
+async function findPerResidentLine(env, subscriptionIds) {
+  const priceId = CHECKOUT_PRICES.binderPerResident;
+  if (!priceId) return null;
+  for (const id of subscriptionIds) {
+    const sub = await stripeSubscription(env, id);
+    if (!sub || !sub.id) continue;
+    if (!['active', 'trialing', 'past_due'].includes(sub.status)) continue;
+    const items = (sub.items && sub.items.data) || [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i] && items[i].price && items[i].price.id === priceId) {
+        return { sub, item: items[i], itemIndex: i };
+      }
+    }
+  }
+  return null;
+}
+
+// Set one item's quantity with proration_behavior 'none' — the
+// quantity twin of stripeSwapSubscriptionPrice above: the new count
+// first bites at the next invoice. Returns the updated subscription,
+// or null when Stripe refused.
+async function stripeSetItemQuantity(env, sub, itemIndex, item, quantity) {
+  if (!sub || !sub.id || !item || !item.id || !env.STRIPE_SECRET_KEY) return null;
+  const form = new URLSearchParams();
+  form.set(`items[${itemIndex}][id]`, item.id);
+  form.set(`items[${itemIndex}][quantity]`, String(quantity));
+  form.set('proration_behavior', 'none');
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: form.toString(),
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+// The audit row (SYNC-SPEC guard): one row per quantity CHANGE — the
+// home whose roster moved, old qty, new qty, the count behind it, and
+// the source. BEST-EFFORT, deliberately, like recordCheckoutSession:
+// the table is staged in
+// migrations/2026-12-01_title22_binder_roster_sync.sql and may not be
+// run yet when this route first serves. A failed insert is logged and
+// the sync stands — the audit is traceability, not entitlement.
+async function recordRosterSync(env, row) {
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/binder_roster_sync_log`, {
+      method: 'POST',
+      headers: { ...sbHeaders(env), 'Prefer': 'return=minimal' },
+      body: JSON.stringify(row),
+    });
+    if (!res.ok) {
+      console.error('binder_roster_sync_log insert failed: HTTP ' + res.status +
+        ' — is migrations/2026-12-01_title22_binder_roster_sync.sql run yet? The sync itself is unaffected.');
+    }
+  } catch (e) {
+    console.error('binder_roster_sync_log insert failed:', (e && e.message) || String(e));
+  }
+}
+
+async function handleRosterSync(request, env) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: checkoutCors(request) });
+  }
+  // The same probe as /checkout: a 200 here is how a deployed route
+  // proves itself apart from the webhook flow's 405, so the trigger's
+  // silence before Eli's deploy is never mistaken for a broken sync.
+  if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'roster-sync' });
+  if (request.method !== 'POST') return checkoutJson(request, 405, { error: 'Method not allowed' });
+
+  const missing = missingBindings(env);
+  if (missing.length) {
+    console.error('roster-sync route is misconfigured — missing binding(s):', missing.join(', '));
+    return checkoutJson(request, 500, { error: 'Roster sync is not set up yet — email hello@title-22.com and we will take it from there.' });
+  }
+
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  const user = await supabaseUserFromToken(env, token);
+  if (!user) return checkoutJson(request, 401, { error: 'Sign in to Title22 first, then try again.' });
+
+  let body;
+  try { body = await request.json(); } catch (e) {
+    return checkoutJson(request, 400, { error: 'That sync request could not be read — the count was not changed.' });
+  }
+  const facilityId = body && typeof body.facility_id === 'string' ? body.facility_id.trim() : '';
+  if (!facilityId) return checkoutJson(request, 400, { error: 'That sync request named no home — the count was not changed.' });
+
+  let facilities;
+  try {
+    facilities = await accountFacilities(env, user.id);
+  } catch (e) {
+    return checkoutJson(request, 502, { error: 'Your homes could not be read just now — the count was not changed. Try again in a moment.' });
+  }
+  // The named home must be the caller's own: the sync runs on the
+  // caller's subscription, so a home the caller does not own can
+  // neither move it nor be counted toward it.
+  if (!facilities.some(f => f.id === facilityId)) {
+    return checkoutJson(request, 403, { error: 'That home is not on this account — the count was not changed.' });
+  }
+
+  let binderHomes;
+  try {
+    binderHomes = await accountBinderFacilities(env, user.id, facilities);
+  } catch (e) {
+    return checkoutJson(request, 502, { error: 'Your binder homes could not be read just now — the count was not changed. Try again in a moment.' });
+  }
+  if (!binderHomes.length) {
+    return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-binder-homes' });
+  }
+
+  // Every binder home is counted BEFORE anything is written: a corner
+  // read that fails anywhere aborts the sync whole, because a quantity
+  // computed from a partial roster would under-bill a real home — the
+  // one direction this route may never err in.
+  let activeResidents = 0;
+  try {
+    for (const fid of binderHomes) {
+      activeResidents += await cornerActiveResidents(token, fid);
+    }
+  } catch (e) {
+    console.error('roster-sync corner read failed:', (e && e.message) || String(e));
+    return checkoutJson(request, 502, { error: 'The binder store could not be read just now — the count was not changed. Try again in a moment.' });
+  }
+  const quantity = Math.max(activeResidents, binderHomes.length, 1);
+
+  const found = await findPerResidentLine(env, await accountSubscriptionIds(env, user.id));
+  if (!found) {
+    // The flat-subscription answer, and the no-binder-subscription
+    // answer: nothing on the account is per-resident, so nothing is
+    // touched — exactly the spec's guard.
+    return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-per-resident-line' });
+  }
+  const { sub, item, itemIndex } = found;
+  const oldQuantity = typeof item.quantity === 'number' ? item.quantity : null;
+  if (oldQuantity === quantity) {
+    return checkoutJson(request, 200, {
+      ok: true, synced: true, changed: false, quantity,
+      active_residents: activeResidents, homes: binderHomes.length,
+    });
+  }
+
+  const updated = await stripeSetItemQuantity(env, sub, itemIndex, item, quantity);
+  if (!updated) {
+    console.error('roster-sync quantity update failed for subscription', sub.id);
+    return checkoutJson(request, 502, { error: 'Stripe could not update the resident count just now — the count was not changed. Try again in a moment.' });
+  }
+
+  await recordRosterSync(env, {
+    account_id: user.id,
+    facility_id: facilityId,
+    stripe_subscription_id: sub.id,
+    stripe_item_id: item.id,
+    old_quantity: oldQuantity,
+    new_quantity: quantity,
+    active_residents: activeResidents,
+    homes: binderHomes.length,
+    source: 'trigger',
+  });
+  return checkoutJson(request, 200, {
+    ok: true, synced: true, changed: true, quantity,
+    previous_quantity: oldQuantity,
+    active_residents: activeResidents, homes: binderHomes.length,
+  });
+}
+
 export default {
   async fetch(request, env) {
     // The one-checkout route, dispatched before the webhook flow: it
@@ -1541,6 +1828,7 @@ export default {
     let pathname = '';
     try { pathname = new URL(request.url).pathname; } catch (e) { pathname = ''; }
     if (pathname === '/checkout') return handleCheckout(request, env);
+    if (pathname === '/roster-sync') return handleRosterSync(request, env);
 
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 

@@ -965,7 +965,265 @@ const refundCharge = (id, cusKey, amount, refunded, extra = {}) => ({
   ok(res.status === 200 && patchesSince(before).some(p => p.userId === U.B && p.body.title22_binder_addon === false),
     'refund (l): binder-only refund, fallback route -- binder flag off');
 }
-globalThis.fetch = origFetch;
+
+// ---------- Roster sync (2026-12-01): the /roster-sync route ----------
+// The per-resident line's quantity must track the roster (SYNC-SPEC).
+// This section installs its own augmented stub — corner state reads,
+// Stripe subscription reads/updates, and the Supabase reads the base
+// stub does not model (subscriptions by user, checkout_sessions by
+// account, agreements with facility_id, the audit log) — and restores
+// the original afterwards, exactly like the refund section above.
+// No real subscription is ever touched: every Stripe object below is
+// invented, and the corner is a fixture keyed by facility id.
+const PERRES = CHECKOUT_PRICES.binderPerResident;
+const rosterData = {
+  corner: {},          // facility_id -> active resident count the corner serves
+  cornerFail: new Set(),
+  cornerCalls: [],     // { facility, active, auth }
+  subsById: {},        // stripe subscription fixtures
+  updates: [],         // { id, form } — every Stripe subscription POST
+  auditRows: [],       // binder_roster_sync_log inserts
+  auditFail: false,
+};
+const rosterOrigFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  const method = init.method || 'GET';
+  if (url.startsWith('https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com/binder/state')) {
+    const u = new URL(url);
+    const fac = u.searchParams.get('facility');
+    rosterData.cornerCalls.push({ facility: fac, active: u.searchParams.get('active'), auth: (init.headers && init.headers.Authorization) || '' });
+    if (rosterData.cornerFail.has(fac)) return new Response('corner boom', { status: 500 });
+    const n = rosterData.corner[fac] || 0;
+    const residents = Array.from({ length: n }, (_, i) => ({ id: fac + '-r' + i }));
+    return new Response(JSON.stringify({ residents, facility: {} }), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/binder_roster_sync_log')) {
+    if (rosterData.auditFail) return new Response('boom', { status: 500 });
+    rosterData.auditRows.push(JSON.parse(init.body));
+    return new Response('', { status: 201 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/subscriptions') && method === 'GET' && url.includes('user_id=eq.')) {
+    const userId = eq(new URL(url).searchParams, 'user_id');
+    const rows = Object.values(db.subs).filter(r => r.user_id === userId)
+      .map(r => ({ stripe_subscription_id: r.stripe_subscription_id }));
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/checkout_sessions') && method === 'GET') {
+    const acct = eq(new URL(url).searchParams, 'account_id');
+    const rows = db.checkoutSessions.filter(r => r.account_id === acct)
+      .map(r => ({ stripe_subscription_id: r.stripe_subscription_id || null }));
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/binder_agreements')) {
+    const raw = new URL(url).searchParams.get('facility_id') || '';
+    const ids = raw.startsWith('in.(') && raw.endsWith(')') ? raw.slice(4, -1).split(',').filter(Boolean) : [];
+    const rows = ids.filter(id => db.agreements.has(id)).map(id => ({ facility_id: id }));
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/') && method === 'POST') {
+    const id = decodeURIComponent(url.split('/').pop().split('?')[0]);
+    const form = new URLSearchParams(String(init.body || ''));
+    rosterData.updates.push({ id, form });
+    const sub = rosterData.subsById[id];
+    if (sub) {
+      for (const [k, v] of form.entries()) {
+        const m = k.match(/^items\[(\d+)\]\[quantity\]$/);
+        if (m) sub.items.data[Number(m[1])].quantity = Number(v);
+      }
+    }
+    return new Response(JSON.stringify(sub || { id }), { status: 200 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/')) {
+    const id = decodeURIComponent(url.split('/').pop().split('?')[0]);
+    const sub = rosterData.subsById[id];
+    return new Response(JSON.stringify(sub || {}), { status: sub ? 200 : 404 });
+  }
+  return rosterOrigFetch(url, init);
+};
+const rosterReq = (method, { token, body } = {}) => new Request('https://worker.example/roster-sync', {
+  method,
+  headers: {
+    ...(token ? { Authorization: 'Bearer ' + token } : {}),
+    'Content-Type': 'application/json',
+    Origin: 'https://binder.title22.app',
+  },
+  body: body ? JSON.stringify(body) : undefined,
+});
+const perResSub = (id, quantity, status = 'active', extraItems = []) => ({
+  id, status,
+  items: { data: [...extraItems, { id: 'si_' + id, price: { id: PERRES }, quantity }] },
+});
+{ // GET probe — how a deployed route proves itself apart from the webhook 405.
+  const res = await worker.fetch(rosterReq('GET', {}), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.ok === true && body.route === 'roster-sync',
+    'roster-sync: GET probe answers 200');
+}
+{ // No token: refused before anything is read or written.
+  const calls = rosterData.cornerCalls.length, ups = rosterData.updates.length;
+  const res = await worker.fetch(rosterReq('POST', { body: { facility_id: 'fa1' } }), env);
+  ok(res.status === 401 && rosterData.cornerCalls.length === calls && rosterData.updates.length === ups,
+    'roster-sync: no sign-in — 401, corner and Stripe untouched');
+}
+{ // A body naming no home is a 400, not a silent no-op.
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: {} }), env);
+  ok(res.status === 400, 'roster-sync: missing facility_id — 400');
+}
+{ // Another account's home: 403, and the corner is never even asked.
+  const calls = rosterData.cornerCalls.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fb0' } }), env);
+  ok(res.status === 403 && rosterData.cornerCalls.length === calls,
+    'roster-sync: a home on another account — 403, nothing read');
+}
+{ // Happy path, one home: 1 declared at purchase, 3 on the roster now.
+  db.agreements.add('fa1');
+  rosterData.corner['fa1'] = 3;
+  db.subs['sub_r1'] = { user_id: U.A, stripe_subscription_id: 'sub_r1' };
+  rosterData.subsById['sub_r1'] = perResSub('sub_r1', 1);
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.synced === true && body.changed === true && body.quantity === 3 && body.previous_quantity === 1,
+    'roster-sync: roster grew 1 -> 3, quantity follows');
+  const up = rosterData.updates[rosterData.updates.length - 1];
+  ok(up && up.id === 'sub_r1' && up.form.get('items[0][id]') === 'si_sub_r1'
+    && up.form.get('items[0][quantity]') === '3' && up.form.get('proration_behavior') === 'none',
+    'roster-sync: the Stripe write names the per-resident item, proration none');
+  const row = rosterData.auditRows[rosterData.auditRows.length - 1];
+  ok(row && row.account_id === U.A && row.facility_id === 'fa1' && row.old_quantity === 1 && row.new_quantity === 3
+    && row.active_residents === 3 && row.source === 'trigger',
+    'roster-sync: the change wrote its audit row (facility, old, new, source)');
+  const call = rosterData.cornerCalls[rosterData.cornerCalls.length - 1];
+  ok(call && call.facility === 'fa1' && call.active === '1' && call.auth === 'Bearer tok-A',
+    'roster-sync: the corner was read active-only, with the owner token forwarded');
+}
+{ // Same roster again: no Stripe write, no audit row — a change is the
+  // only thing either is for.
+  const ups = rosterData.updates.length, rows = rosterData.auditRows.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.synced === true && body.changed === false && body.quantity === 3
+    && rosterData.updates.length === ups && rosterData.auditRows.length === rows,
+    'roster-sync: quantity already true — no write, no audit row');
+}
+{ // The roster empties: the floor bills $5 for the home, never $0.
+  rosterData.corner['fa1'] = 0;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.changed === true && body.quantity === 1
+    && rosterData.subsById['sub_r1'].items.data[0].quantity === 1,
+    'roster-sync: empty roster — quantity floors at 1 per home');
+}
+{ // Multi-home: the line is the account's, so the count is the total
+  // across the account's binder homes — and a home with no agreement
+  // is not counted even though the corner holds a roster for it.
+  db.agreements.add('fb0'); db.agreements.add('fb1');
+  rosterData.corner['fb0'] = 2; rosterData.corner['fb1'] = 4; rosterData.corner['fb2'] = 9;
+  db.subs['sub_r2'] = { user_id: U.B, stripe_subscription_id: 'sub_r2' };
+  rosterData.subsById['sub_r2'] = perResSub('sub_r2', 1);
+  const callsBefore = rosterData.cornerCalls.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-B', body: { facility_id: 'fb0' } }), env);
+  const body = await res.json().catch(() => ({}));
+  const called = rosterData.cornerCalls.slice(callsBefore).map(c => c.facility);
+  ok(res.status === 200 && body.quantity === 6 && body.homes === 2 && body.active_residents === 6,
+    'roster-sync: two binder homes — quantity is the total roster (2 + 4)');
+  ok(!called.includes('fb2'), 'roster-sync: a home with no binder agreement is never counted');
+  rosterData.corner['fb0'] = 0; rosterData.corner['fb1'] = 0;
+  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-B', body: { facility_id: 'fb1' } }), env);
+  const body2 = await res2.json().catch(() => ({}));
+  ok(res2.status === 200 && body2.quantity === 2,
+    'roster-sync: two empty homes — floor is one per home (2)');
+}
+{ // The flat guard: a $30 standalone subscription (Diko's shape, with
+  // a staff line beside it) and a $20 with-package binder line are
+  // never quantity-synced — the search finds no per-resident price.
+  db.agreements.add('fc1');
+  rosterData.corner['fc1'] = 5;
+  db.subs['sub_r3'] = { user_id: U.C, stripe_subscription_id: 'sub_r3' };
+  rosterData.subsById['sub_r3'] = { id: 'sub_r3', status: 'active', items: { data: [
+    { id: 'si_r3a', price: { id: CHECKOUT_PRICES.binderStandalone }, quantity: 1 },
+    { id: 'si_r3b', price: { id: CHECKOUT_PRICES.staffBundle }, quantity: 1 },
+  ] } };
+  const ups = rosterData.updates.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.synced === false && body.reason === 'no-per-resident-line'
+    && rosterData.updates.length === ups,
+    'roster-sync: flat $30 + staff subscription — untouched, by construction');
+  db.subs['sub_r4'] = { user_id: U.C, stripe_subscription_id: 'sub_r4' };
+  rosterData.subsById['sub_r4'] = { id: 'sub_r4', status: 'active', items: { data: [
+    { id: 'si_r4a', price: { id: PKG1 }, quantity: 1 },
+    { id: 'si_r4b', price: { id: CHECKOUT_PRICES.binderWithPackage }, quantity: 2 },
+  ] } };
+  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
+  const body2 = await res2.json().catch(() => ({}));
+  ok(res2.status === 200 && body2.synced === false && rosterData.updates.length === ups,
+    'roster-sync: package + $20 binder line — untouched');
+}
+{ // A corner read that fails aborts the sync whole: no partial count,
+  // no Stripe write, no audit row.
+  rosterData.cornerFail.add('fa1');
+  const ups = rosterData.updates.length, rows = rosterData.auditRows.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
+  ok(res.status === 502 && rosterData.updates.length === ups && rosterData.auditRows.length === rows,
+    'roster-sync: corner unreadable — 502, nothing written');
+  rosterData.cornerFail.delete('fa1');
+}
+{ // The audit table not yet migrated: the sync still lands (the audit
+  // is traceability, not entitlement — recordCheckoutSession's rule).
+  rosterData.corner['fa1'] = 4;
+  rosterData.auditFail = true;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.changed === true && body.quantity === 4
+    && rosterData.subsById['sub_r1'].items.data[0].quantity === 4,
+    'roster-sync: audit insert failing — the quantity still syncs');
+  rosterData.auditFail = false;
+}
+{ // A canceled subscription carrying the line is skipped; the live
+  // one is synced. (Both are candidates from the subscriptions table.)
+  db.agreements.add('ff1');
+  rosterData.corner['ff1'] = 2;
+  db.subs['sub_f_dead'] = { user_id: U.F, stripe_subscription_id: 'sub_f_dead' };
+  db.subs['sub_f_live'] = { user_id: U.F, stripe_subscription_id: 'sub_f_live' };
+  rosterData.subsById['sub_f_dead'] = perResSub('sub_f_dead', 9, 'canceled');
+  rosterData.subsById['sub_f_live'] = perResSub('sub_f_live', 1);
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-F', body: { facility_id: 'ff1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.quantity === 2
+    && rosterData.subsById['sub_f_live'].items.data[0].quantity === 2
+    && rosterData.subsById['sub_f_dead'].items.data[0].quantity === 9,
+    'roster-sync: canceled subscription skipped, the live one synced');
+}
+{ // Resolution through the checkout_sessions ledger alone (no
+  // subscriptions-table row), on a trialing subscription.
+  db.agreements.add('fe0');
+  rosterData.corner['fe0'] = 3;
+  db.checkoutSessions.push({ account_id: U.E, stripe_session_id: 'cs_e1', stripe_subscription_id: 'sub_e1', state: 'completed' });
+  rosterData.subsById['sub_e1'] = perResSub('sub_e1', 1, 'trialing');
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-E', body: { facility_id: 'fe0' } }), env);
+  const body = await res.json().catch(() => ({}));
+  ok(res.status === 200 && body.changed === true && body.quantity === 3
+    && rosterData.subsById['sub_e1'].items.data[0].quantity === 3,
+    'roster-sync: subscription found through checkout_sessions, trialing syncs');
+}
+{ // Mixed cart: the per-resident item is items[1]; the write names
+  // index 1 and leaves the package item alone.
+  rosterData.corner['fc1'] = 5;
+  delete db.subs['sub_r3']; delete db.subs['sub_r4'];
+  db.subs['sub_r5'] = { user_id: U.C, stripe_subscription_id: 'sub_r5' };
+  rosterData.subsById['sub_r5'] = { id: 'sub_r5', status: 'active', items: { data: [
+    { id: 'si_r5a', price: { id: PKG1 }, quantity: 1 },
+    { id: 'si_r5b', price: { id: PERRES }, quantity: 2 },
+  ] } };
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  const up = rosterData.updates[rosterData.updates.length - 1];
+  ok(res.status === 200 && body.quantity === 5 && up && up.form.get('items[1][id]') === 'si_r5b'
+    && up.form.get('items[1][quantity]') === '5' && !up.form.get('items[0][quantity]'),
+    'roster-sync: mixed cart — only the per-resident item is written');
+}
+globalThis.fetch = rosterOrigFetch;
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');
 process.exit(fails ? 1 : 0);
