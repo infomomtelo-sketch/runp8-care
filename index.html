@@ -993,18 +993,13 @@
       <div class="auth-switch" id="login-resend" style="display:none">Didn't get the confirmation email? <a onclick="handleResendConfirmation('login')">Send it again</a></div>
       <div class="auth-switch">Don't have an account? <a onclick="showPage('signup')">Create one</a></div>
       <div class="auth-switch" style="margin-top:8px"><a onclick="showPage('reset')">Forgot your password?</a></div>
-      <div id="login-code-join" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
-        <div style="font-weight:700;margin-bottom:4px">Have a join code?</div>
-        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator gave you an 8-digit code. Enter it to see who it is for, then sign in or create an account to join.</div>
-        <div id="login-code-entry" style="display:flex;gap:8px">
-          <input id="login-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8-digit code" style="flex:1;padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;letter-spacing:2px;outline:none">
-          <button class="btn btn-primary" id="login-code-btn" onclick="lookupJoinCode('login')">Check code</button>
-        </div>
-        <div class="error-msg" id="login-code-error"></div>
-        <div id="login-code-who" style="display:none;margin-top:4px">
-          <div style="font-size:13px;line-height:1.5" id="login-code-who-text"></div>
-          <div style="margin-top:8px"><a style="font-size:13px;cursor:pointer" onclick="clearPendingJoinCode()">Use a different code</a></div>
-        </div>
+      <div id="login-staff" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
+        <div style="font-weight:700;margin-bottom:4px">Staff sign-in</div>
+        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator made you a username and code. Sign in with them and you land straight in as yourself — no email, no account to create.</div>
+        <div class="form-group" style="margin-bottom:8px"><label>Username</label><input id="staff-login-username" autocomplete="username" placeholder="e.g. eliec" style="padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;outline:none"></div>
+        <div class="form-group" style="margin-bottom:10px"><label>Code</label><div class="pw-field"><input type="password" id="staff-login-code" autocomplete="current-password" placeholder="Your code" style="padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;outline:none"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div></div>
+        <button class="btn btn-primary" id="staff-login-btn" style="width:100%;padding:11px" onclick="handleStaffLogin()">Sign in as staff</button>
+        <div class="error-msg" id="staff-login-error"></div>
       </div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
@@ -1076,19 +1071,6 @@
       </form>
       <div class="auth-switch" id="signup-resend" style="display:none">Didn't get the confirmation email? <a onclick="handleResendConfirmation('signup')">Send it again</a></div>
       <div class="auth-switch">Already have an account? <a onclick="showPage('login')">Log in</a></div>
-      <div id="signup-code-join" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
-        <div style="font-weight:700;margin-bottom:4px">Have a join code?</div>
-        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator gave you an 8-digit code. Enter it to see who it is for, then create your account to join.</div>
-        <div id="signup-code-entry" style="display:flex;gap:8px">
-          <input id="signup-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8-digit code" style="flex:1;padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;letter-spacing:2px;outline:none">
-          <button class="btn btn-primary" id="signup-code-btn" onclick="lookupJoinCode('signup')">Check code</button>
-        </div>
-        <div class="error-msg" id="signup-code-error"></div>
-        <div id="signup-code-who" style="display:none;margin-top:4px">
-          <div style="font-size:13px;line-height:1.5" id="signup-code-who-text"></div>
-          <div style="margin-top:8px"><a style="font-size:13px;cursor:pointer" onclick="clearPendingJoinCode()">Use a different code</a></div>
-        </div>
-      </div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
       <div class="auth-visual-kicker">A look inside</div>
@@ -1189,15 +1171,6 @@
         <div class="error-msg" id="ob-invite-join-error"></div>
         <button class="btn btn-primary" style="width:100%;padding:11px" id="ob-invite-join-btn" onclick="retryInviteJoin()">Join now</button>
         <button class="btn btn-outline" style="width:100%;padding:11px;margin-top:10px" onclick="createFacilityInstead()">Set up my own facility instead</button>
-      </div>
-      <div id="ob-code-join" style="margin-top:16px;padding:14px;background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);text-align:left">
-        <div style="font-weight:700;margin-bottom:4px">Have a join code?</div>
-        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">Your administrator gave you an 8-digit code. Enter it here to join your facility — no link, no email to confirm.</div>
-        <div style="display:flex;gap:8px">
-          <input id="ob-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8-digit code" style="flex:1;padding:11px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:16px;letter-spacing:2px;outline:none">
-          <button class="btn btn-primary" id="ob-code-join-btn" onclick="redeemJoinCode()">Join</button>
-        </div>
-        <div class="error-msg" id="ob-code-error"></div>
       </div>
       <div id="ob-create-form">
       <!-- Which door. INSIDE #ob-create-form on purpose: renderInviteWaiting()
@@ -1802,7 +1775,7 @@
 
       <!-- TEAM -->
       <div id="tab-team" style="display:none">
-        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showJoinCodeModal()">+ Join code</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
+        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal()">+ Make login</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
         <!-- One card per role in ROLE_ACCESS. In-House Caregiver was added to
              both role dropdowns and missed here, so this grid described four
              roles while the invite form offered five. -->
@@ -1815,7 +1788,7 @@
         </div>
         <div id="team-members-list"></div>
           <div id="pending-invites-list"></div>
-        <div id="join-codes-list"></div>
+        <div id="staff-logins-list"></div>
         <div class="modal-overlay" id="invite-modal">
           <div class="modal">
             <div class="modal-header"><h3>Invite Team Member</h3><button class="modal-close" onclick="closeInviteModal()">×</button></div>
@@ -1829,21 +1802,15 @@
             </div>
           </div>
         </div>
-        <div class="modal-overlay" id="code-modal">
+        <div class="modal-overlay" id="staff-login-modal">
           <div class="modal">
-            <div class="modal-header"><h3>Join code</h3><button class="modal-close" onclick="closeJoinCodeModal()">×</button></div>
-            <p style="font-size:13px;color:var(--text2);margin:4px 0 16px">A code for one staff member. Hand it to them in person, by text, or by call — they open title22.app, enter the code, and land straight inside this facility. No link, no email to confirm.</p>
-            <div class="form-group"><label>Staff member</label><select id="code-staff"></select></div>
-            <div class="form-group"><label>Phone or email</label><input type="text" id="code-contact" placeholder="Phone number or email address"/></div>
-            <div class="form-group"><label>Role</label><select id="code-role"><option value="caregiver">Caregiver</option><option value="in_house_caregiver">In-House Caregiver — lead</option><option value="supervisor">Supervisor</option><option value="readonly">Read Only</option></select></div>
-            <div class="error-msg" id="code-error"></div>
-            <div class="modal-footer"><button class="btn btn-outline" onclick="closeJoinCodeModal()">Cancel</button><button class="btn btn-primary" onclick="sendJoinCode()">Make code</button></div>
-            <div id="code-result" style="display:none;margin-top:16px;padding:12px;background:var(--gray-bg);border-radius:var(--radius);">
-              <div style="font-size:12px;color:var(--text2);margin-bottom:6px;">Join code for <span id="code-made-for" style="font-weight:600;color:var(--text)"></span></div>
-              <div id="code-made" style="font-size:32px;font-weight:700;letter-spacing:6px;text-align:center;font-family:monospace"></div>
-              <div id="code-made-note" style="font-size:12px;color:var(--text2);margin-top:8px"></div>
-              <button class="btn btn-outline" style="margin-top:10px;width:100%;font-size:13px;" onclick="copyJoinCode()">Copy code</button>
-            </div>
+            <div class="modal-header"><h3 id="staff-login-modal-title">Make a staff login</h3><button class="modal-close" onclick="closeStaffLoginModal()">×</button></div>
+            <p style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
+            <div class="form-group"><label>Staff member</label><select id="staff-login-staff"></select></div>
+            <div class="form-group"><label>Username</label><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off"/></div>
+            <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1"><input type="text" id="staff-login-code-input" placeholder="At least 6 characters" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" onclick="generateStaffLoginCode()">Generate</button></div></div>
+            <div class="error-msg" id="staff-login-modal-error"></div>
+            <div class="modal-footer"><button class="btn btn-outline" onclick="closeStaffLoginModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffLogin()">Save login</button></div>
           </div>
         </div>
       </div>
@@ -3399,7 +3366,6 @@ function showPage(name){
   document.body.style.visibility='visible';
   if(name==='onboard')maybeShowFollowHint();
   if(name==='login'||name==='signup'||name==='reset')startAuthVisual();
-  if(name==='login'||name==='signup')t22RenderPendingCode();
 }
 
 // Auth readiness preview: a calm one-shot dial (0 to 92) on the split
@@ -6167,12 +6133,6 @@ async function loadAppInner(){
   // An invitation is addressed to an email. Signed in as that email is the
   // person it was written for, link or no link.
   else if(await acceptInviteForThisEmail())await readFacilities();
-  // A code entered before sign-in: redeem it now that somebody is signed
-  // in, before the list decides there is nothing to show. The code is the
-  // identifier, so this is also what lands an account that already has a
-  // home in the joined facility instead of the old one.
-  const joinedFacilityId=await redeemPendingJoinCode();
-  if(joinedFacilityId)await readFacilities();
   // checkInviteToken can end the session: signing out to continue as the
   // invited address does exactly that. Everything below here assumes somebody
   // is signed in — initFacility reads currentUser.email on its second line —
@@ -6182,8 +6142,7 @@ async function loadAppInner(){
   // Somebody with a facility already: ?mode=sandbox is not for them. Drop it
   // so it cannot fire on some later visit.
   try{localStorage.removeItem('title22_explore');}catch(e){}
-  if(joinedFacilityId&&allFacilities.find(f=>f.id===joinedFacilityId)){currentFacility=allFacilities.find(f=>f.id===joinedFacilityId);}
-  else if(!currentFacility||!allFacilities.find(f=>f.id===currentFacility.id)){currentFacility=allFacilities[0];}
+  if(!currentFacility||!allFacilities.find(f=>f.id===currentFacility.id)){currentFacility=allFacilities[0];}
   await initFacility();
 }
 
@@ -12374,12 +12333,13 @@ async function loadTeam(){
   if(!teamMembers.length){membersList.innerHTML='<div class="empty">No team members yet.</div>';}
   else{membersList.innerHTML='<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:10px">Active Members</div>'+teamMembers.map(m=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(m.profiles?.email||'Unknown')}</div><div style="font-size:12px;color:var(--text2)">${esc((ACCESS_LABEL[m.role])||m.role)}</div></div><div style="display:flex;gap:8px"><select onchange="updateMemberRole('${esc(m.id)}',this.value)" style="padding:5px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px"><option value="caregiver" ${m.role==='caregiver'?'selected':''}>Caregiver</option><option value="in_house_caregiver" ${m.role==='in_house_caregiver'?'selected':''}>In-House Caregiver</option><option value="supervisor" ${m.role==='supervisor'?'selected':''}>Supervisor</option><option value="readonly" ${m.role==='readonly'?'selected':''}>Read Only</option></select><button onclick="removeMember('${esc(m.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove</button></div></div>`).join('');}
   if(invitesList)invitesList.innerHTML=pendingInvites.length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Pending Invites</div>'+pendingInvites.map(inv=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(inv.email)}</div><div style="font-size:12px;color:var(--text2);text-transform:capitalize">${esc(inv.role)} · Pending</div></div><div style="display:flex;gap:8px"><button onclick="navigator.clipboard.writeText('https://title22.app/?invite='+encodeURIComponent('${esc(inv.token)}')).then(()=>alert('Copied!'))" class="btn btn-outline" style="font-size:12px;padding:4px 8px">Copy link</button><button onclick="cancelInvite('${esc(inv.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Cancel</button></div></div>`).join(''):'';
-  // Live join codes for this facility: who they are for, how to reach them,
-  // what role they join with, and when the code stops working. A used or
-  // cancelled code is gone from this list.
-  const{data:codes}=await sb.from('facility_join_codes').select('*').eq('facility_id',currentFacility.id).eq('status','live').order('created_at',{ascending:false});
-  const codesList=document.getElementById('join-codes-list');
-  if(codesList)codesList.innerHTML=(codes||[]).length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Join Codes</div>'+(codes||[]).map(c=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(c.staff_name||'Staff member')}</div><div style="font-size:12px;color:var(--text2)">${esc(c.contact)} · ${esc((ACCESS_LABEL[c.role])||c.role)} · good until ${esc(new Date(c.expires_at).toLocaleDateString())}</div></div><div style="display:flex;gap:8px"><button onclick="revokeJoinCode('${esc(c.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Cancel code</button></div></div>`).join(''):'';
+  // Staff logins for this facility: who has a username + code, and whether
+  // the login is locked (five wrong tries). The table itself is closed to
+  // every client role, so the list comes through the list function, which
+  // answers only to the owner or an administrator. The code is never shown.
+  const{data:logins}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
+  const loginsList=document.getElementById('staff-logins-list');
+  if(loginsList)loginsList.innerHTML=(logins||[]).length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Staff Logins</div>'+(logins||[]).map(l=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(l.staff_name||'Staff member')}</div><div style="font-size:12px;color:var(--text2)">@${esc(l.username)}${(l.attempts||0)>=5?' · <span style="color:var(--red)">locked — reset the code</span>':''}</div></div><div style="display:flex;gap:8px"><button onclick="showStaffLoginModal('${esc(l.staff_id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px">Reset code</button><button onclick="removeStaffLogin('${esc(l.staff_id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove login</button></div></div>`).join(''):'';
 }
 function showInviteModal(){if(!canTeam()){alert('Only the Administrator can invite team members.');return;}document.getElementById('invite-modal').classList.add('open');}
 function closeInviteModal(){document.getElementById('invite-modal').classList.remove('open');document.getElementById('invite-link-result').style.display='none';}
@@ -12400,131 +12360,109 @@ async function updateMemberRole(id,role){await sb.from('facility_members').updat
 async function removeMember(id){if(!confirm('Remove this team member?'))return;await sb.from('facility_members').delete().eq('id',id);loadTeam();}
 async function cancelInvite(id){await sb.from('facility_invites').update({status:'cancelled'}).eq('id',id);loadTeam();}
 
-// ===== JOIN CODES =====
-// A code is how a staff member joins without a link: the administrator makes
-// one for a staff member and hands it over in person, by text, or by call.
-// The staff member opens title22.app, enters the code, and lands straight
-// inside that facility as that staff member. The code carries the facility
-// and the role, so the join does not depend on the invite link or on the
-// email being confirmed. Only a SHA-256 of the code is stored — the plain
-// code is shown once, when it is made, and never again.
-// === JOIN CODE LOGIC (pure — extracted by tests/join-codes.test.mjs) ===
-const T22_JOIN_CODE_DAYS=7;
-// A code is 8 digits: short enough to read out over the phone, and with the
-// attempt limits the redeem function enforces, far too large to guess inside
-// the 7 days a code is live.
-function t22JoinCodeRandom(){
-  // Unbiased 8 digits: draw a 32-bit value, retry while it is above the
-  // largest multiple of 100000000 below 2^32, then take the remainder.
-  const a=new Uint32Array(1);
-  let n;
-  do{crypto.getRandomValues(a);n=a[0];}while(n>=4200000000);
-  return String(n%100000000).padStart(8,'0');
+// ===== STAFF LOGINS =====
+// A staff member signs in with a username + code made by the administrator,
+// the Caring Data shape: the admin makes the login, the staff person signs
+// in with it and lands straight in as themselves. The code IS the person's
+// password — it stays good until the administrator resets it or removes the
+// login — so it is never displayed after saving, and only a SHA-256 of it
+// is ever stored (the hash is computed by the Worker, which also creates
+// the auth user confirmed — the app never signs staff up client-side).
+// === STAFF LOGIN LOGIC (pure — extracted by tests/staff-login.test.mjs) ===
+// A username is 3–30 lowercase letters or digits, no spaces: short enough
+// to say out loud, and one name cannot belong to two people anywhere.
+function t22StaffLoginNormalizeUsername(u){return String(u||'').trim().toLowerCase();}
+function t22StaffLoginValidUsername(u){return /^[a-z0-9]{3,30}$/.test(t22StaffLoginNormalizeUsername(u));}
+// The code is a password now, not 8 digits: at least 6 characters (the
+// Supabase password minimum), at most 64 — anything else in it is allowed.
+function t22StaffLoginValidCode(code){return typeof code==='string'&&code.trim().length>=6&&code.trim().length<=64;}
+// Suggested username from the staff member's name: first name + last
+// initial, lowercased, letters and digits only — "Eli Cristobal" -> "elic".
+function t22StaffLoginSuggestUsername(fullName){
+  const parts=String(fullName||'').trim().split(/\s+/).filter(Boolean);
+  if(!parts.length)return '';
+  const first=parts[0].replace(/[^a-z0-9]/gi,'');
+  const last=parts.length>1?parts[parts.length-1].replace(/[^a-z0-9]/gi,''):'';
+  return (first+(last?last.charAt(0):'')).toLowerCase();
 }
-async function t22Sha256Hex(text){
-  if(typeof crypto==='undefined'||!crypto.subtle)throw new Error('no-subtle-crypto');
-  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+// A random 8-character code for the Generate button: letters and digits,
+// no look-alikes (0/O, 1/l), readable over the phone.
+function t22StaffLoginRandomCode(){
+  const chars='abcdefghjkmnpqrstuvwxyz23456789';
+  const a=new Uint32Array(8);
+  crypto.getRandomValues(a);
+  return [...a].map(n=>chars[n%chars.length]).join('');
 }
-function t22JoinCodeContactKind(contact){
-  const c=(contact||'').trim();
-  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c))return 'email';
-  if((c.replace(/\D/g,'')).length>=7)return 'phone';
-  return null;
-}
-// Code-first entry (Nov 30 2026): the code is checked BEFORE sign-in, so the
-// person sees who it is for before they sign in. Only three facts ever come
-// back from the lookup — first name, facility name, role — no email, no
-// phone, no other staff — and every failure reads the same, so a wrong code
-// says nothing about which part failed.
-const T22_CODE_FIRST_KEY='title22_pending_join_code';
-function t22CodeFirstNormalize(code){return String(code||'').replace(/\D/g,'');}
-function t22CodeFirstValid(code){return t22CodeFirstNormalize(code).length===8;}
-function t22CodeFirstWhoText(firstName,facilityName,roleLabel){
-  const who=(firstName||'').trim()||'A staff member';
-  const where=(facilityName||'').trim()||'your facility';
-  const role=(roleLabel||'').trim();
-  return 'This code is for '+who+' — '+where+(role?' · '+role:'')+'. Sign in or create an account to join.';
-}
-function t22CodeFirstPlainFail(){return "That code didn't work. Check the digits and try again.";}
-// The redeem's own reasons, shared by the onboarding box and the code-first
-// path. These speak to someone already signed in; the pre-sign-in lookup
-// never uses them — it answers the plain failure above, whatever went wrong.
-function t22JoinCodeFailMessage(reason,contactEmail){
-  return {
-    code_not_found:'That code does not match any join code. Check the digits and try again.',
-    code_expired:'That code has expired. Ask your administrator for a new one.',
-    code_used:'That code was already used. Ask your administrator for a new one.',
-    code_revoked:'That code was cancelled. Ask your administrator for a new one.',
-    too_many_attempts:'Too many tries on that code. Ask your administrator for a new one.',
-    wrong_email:'That code was made for another address'+(contactEmail?' ('+contactEmail+')':'')+'. Sign in as that address, then enter the code.',
-    not_signed_in:'Sign in first, then enter your code.'
-  }[reason]||'That code could not be used. Ask your administrator for a new one.';
-}
-// === END JOIN CODE LOGIC ===
-async function showJoinCodeModal(){
-  if(!canTeam()){alert('Only the Administrator can make join codes.');return;}
-  document.getElementById('code-modal').classList.add('open');
-  // Active staff of this facility: the code belongs to one of them.
+// === END STAFF LOGIN LOGIC ===
+async function showStaffLoginModal(staffId){
+  if(!canTeam()){alert('Only the Administrator can make staff logins.');return;}
+  document.getElementById('staff-login-modal').classList.add('open');
+  // Active staff of this facility: the login belongs to one of them.
   const{data}=await sb.from('staff').select('id,full_name,email,phone,active,status').eq('facility_id',currentFacility.id).order('full_name');
-  const sel=document.getElementById('code-staff');
+  const sel=document.getElementById('staff-login-staff');
   const list=(data||[]).filter(s=>s.active!==false&&s.status!=='inactive');
-  sel.innerHTML='<option value="">Choose a staff member…</option>'+list.map(s=>`<option value="${esc(s.id)}" data-email="${esc(s.email||'')}" data-phone="${esc(s.phone||'')}">${esc(s.full_name||'Unnamed')}</option>`).join('');
-  sel.onchange=()=>{const o=sel.options[sel.selectedIndex];const c=document.getElementById('code-contact');if(o&&o.value)c.value=o.dataset.email||o.dataset.phone||'';};
-  document.getElementById('code-result').style.display='none';
-  document.getElementById('code-contact').value='';
-  const err=document.getElementById('code-error');err.textContent='';err.style.display='none';
+  sel.innerHTML='<option value="">Choose a staff member\u2026</option>'+list.map(s=>`<option value="${esc(s.id)}">${esc(s.full_name||'Unnamed')}</option>`).join('');
+  const uname=document.getElementById('staff-login-username-input');
+  const codeEl=document.getElementById('staff-login-code-input');
+  const title=document.getElementById('staff-login-modal-title');
+  sel.onchange=()=>{const o=sel.options[sel.selectedIndex];if(o&&o.value&&!uname.value)uname.value=t22StaffLoginSuggestUsername(o.textContent);};
+  // Resetting: the staff member is fixed and their username is filled in;
+  // only the code is new.
+  if(staffId){
+    sel.value=staffId;
+    sel.disabled=true;
+    const{data:logins}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
+    const row=(logins||[]).find(l=>String(l.staff_id)===String(staffId));
+    if(row)uname.value=row.username;
+    title.textContent='Reset staff code';
+  }else{
+    sel.disabled=false;
+    uname.value='';
+    title.textContent='Make a staff login';
+  }
+  codeEl.value='';
+  const err=document.getElementById('staff-login-modal-error');err.textContent='';err.style.display='none';
 }
-function closeJoinCodeModal(){document.getElementById('code-modal').classList.remove('open');}
-async function sendJoinCode(){
-  const err=document.getElementById('code-error');
+function closeStaffLoginModal(){document.getElementById('staff-login-modal').classList.remove('open');}
+function generateStaffLoginCode(){
+  document.getElementById('staff-login-code-input').value=t22StaffLoginRandomCode();
+}
+async function saveStaffLogin(){
+  const err=document.getElementById('staff-login-modal-error');
   const fail=m=>{err.textContent=m;err.style.display='block';};
   err.textContent='';err.style.display='none';
-  const staffSel=document.getElementById('code-staff');
-  const staffId=staffSel.value;
-  const contact=document.getElementById('code-contact').value.trim();
-  const role=document.getElementById('code-role').value||'caregiver';
-  if(!staffId){fail('Choose the staff member this code is for.');return;}
-  const kind=t22JoinCodeContactKind(contact);
-  if(!kind){fail('Enter a phone number or an email address.');return;}
-  const staffName=(staffSel.options[staffSel.selectedIndex]||{}).textContent||'';
-  let code,hash;
-  try{code=t22JoinCodeRandom();hash=await t22Sha256Hex(code);}
-  catch(e){fail('This browser cannot make a secure code. Try a different browser.');return;}
-  const expiresAt=new Date(Date.now()+T22_JOIN_CODE_DAYS*24*60*60*1000).toISOString();
-  // One live code per staff member: making a new one switches the old one off.
-  await sb.from('facility_join_codes').update({status:'revoked'}).eq('staff_id',staffId).eq('status','live');
-  const{data,error}=await sb.from('facility_join_codes').insert({
-    facility_id:currentFacility.id,staff_id:staffId,staff_name:staffName,
-    contact,contact_email:kind==='email'?contact.toLowerCase():null,
-    role,code_hash:hash,expires_at:expiresAt,created_by:currentUser.id
-  }).select('id').single();
-  if(error||!data){fail('Could not make that code ('+(error?.message||'unknown error')+'). Try again.');return;}
-  // One email per person: the address the code was made for is the address
-  // the staff record — and later the learner — carries.
-  if(kind==='email'){
-    const{data:staffRow}=await sb.from('staff').select('email').eq('id',staffId).single();
-    if((staffRow?.email||'').toLowerCase()!==contact.toLowerCase())
-      await sb.from('staff').update({email:contact.toLowerCase()}).eq('id',staffId);
-  }else{
-    const{data:staffRow}=await sb.from('staff').select('phone').eq('id',staffId).single();
-    if((staffRow?.phone||'')!==contact)
-      await sb.from('staff').update({phone:contact}).eq('id',staffId);
+  const staffId=document.getElementById('staff-login-staff').value;
+  const username=t22StaffLoginNormalizeUsername(document.getElementById('staff-login-username-input').value);
+  const code=document.getElementById('staff-login-code-input').value.trim();
+  if(!staffId){fail('Choose the staff member this login is for.');return;}
+  if(!t22StaffLoginValidUsername(username)){fail('The username must be 3\u201330 lowercase letters or numbers, no spaces.');return;}
+  if(!t22StaffLoginValidCode(code)){fail('The code must be at least 6 characters.');return;}
+  const staffName=(document.getElementById('staff-login-staff').selectedOptions[0]||{}).textContent||'';
+  const session=(await sb.auth.getSession()).data.session;
+  if(!session||!session.access_token){fail('Sign in again, then try saving.');return;}
+  const res=await fetch(LEARNUPON_STAFF_LOGIN_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id,staff_id:staffId,username,code})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){
+    if(data&&data.error==='username_taken')fail('That username is already used by another staff member. Pick a different one.');
+    else if(data&&data.error==='invalid_username')fail('The username must be 3\u201330 lowercase letters or numbers, no spaces.');
+    else if(data&&data.error==='invalid_code')fail('The code must be at least 6 characters.');
+    else if(data&&data.error==='facility_not_found')fail('This home could not be found. Reload and try again.');
+    else if(data&&data.error==='not_configured')fail('Staff logins are not set up yet \u2014 deploy the LearnUpon Worker, then try again.');
+    else fail('Could not save that login ('+(data&&data.error||'unknown error')+'). Try again.');
+    return;
   }
-  document.getElementById('code-made').textContent=code;
-  document.getElementById('code-made-for').textContent=staffName+' · '+(ACCESS_LABEL[role]||role);
-  document.getElementById('code-made-note').textContent='Good for '+T22_JOIN_CODE_DAYS+' days, one use. Give it to '+staffName+' — in person, by text, or by call. This code will not be shown again.';
-  document.getElementById('code-result').style.display='block';
+  closeStaffLoginModal();
+  t22Toast('Login saved for '+staffName+' \u2014 username '+username+'. Give them the code; it will not be shown again.');
   loadTeam();
 }
-function copyJoinCode(){
-  const code=document.getElementById('code-made').textContent;
-  if(!code)return;
-  navigator.clipboard.writeText(code).then(()=>t22Toast('Code copied.')).catch(()=>{});
-}
-async function revokeJoinCode(id){
-  if(!confirm('Cancel this code? The staff member will not be able to use it.'))return;
-  await sb.from('facility_join_codes').update({status:'revoked'}).eq('id',id);
+async function removeStaffLogin(staffId){
+  if(!confirm('Remove this staff login? The staff member will not be able to sign in with it any more.'))return;
+  const session=(await sb.auth.getSession()).data.session;
+  if(!session||!session.access_token){t22Toast('Sign in again, then try again.');return;}
+  const res=await fetch(LEARNUPON_STAFF_LOGIN_REMOVE_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id,staff_id:staffId})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){t22Toast('Could not remove that login ('+(data&&data.error||'unknown error')+'). Try again.');return;}
+  t22Toast('Login removed.');
   loadTeam();
 }
 
@@ -12679,175 +12617,70 @@ async function retryInviteJoin(){
     err.style.display='block';
   }
 }
-// ---- Code-first join (Nov 30 2026) ---------------------------------------
-// The code is the identifier: the person types it BEFORE sign-in, sees who
-// it is for, and sign-in (or account creation) finishes the join. The
-// pending code is held in localStorage — like the invite token, it has to
-// survive a confirmation email or a Google redirect opening a new tab —
-// and is cleared the moment a redeem is attempted, so a used code is never
-// retried on the next sign-in.
-function t22ReadPendingJoinCode(){
-  try{
-    const raw=localStorage.getItem(T22_CODE_FIRST_KEY);
-    if(!raw)return null;
-    const p=JSON.parse(raw);
-    if(!p||!t22CodeFirstValid(p.code))return null;
-    return {code:t22CodeFirstNormalize(p.code),firstName:p.firstName||'',facilityName:p.facilityName||'',role:p.role||''};
-  }catch(e){return null;}
-}
-function t22SetPendingJoinCode(code,who){
-  try{localStorage.setItem(T22_CODE_FIRST_KEY,JSON.stringify({code:t22CodeFirstNormalize(code),firstName:who.first_name||'',facilityName:who.facility_name||'',role:who.member_role||''}));}catch(e){}
-  t22RenderPendingCode();
-}
-function clearPendingJoinCode(){
-  try{localStorage.removeItem(T22_CODE_FIRST_KEY);}catch(e){}
-  t22RenderPendingCode();
-}
-// Paints the pending code into both auth doors. The login and signup pages
-// are separate cards, but the code was typed once: whichever door the person
-// is looking at shows who it is for.
-function t22RenderPendingCode(){
-  const p=t22ReadPendingJoinCode();
-  ['login','signup'].forEach(prefix=>{
-    const entry=document.getElementById(prefix+'-code-entry');
-    const who=document.getElementById(prefix+'-code-who');
-    const text=document.getElementById(prefix+'-code-who-text');
-    const input=document.getElementById(prefix+'-code-input');
-    const err=document.getElementById(prefix+'-code-error');
-    if(err){err.textContent='';err.style.display='none';}
-    if(!entry||!who)return;
-    if(p){
-      entry.style.display='none';
-      if(text)text.textContent=t22CodeFirstWhoText(p.firstName,p.facilityName,ACCESS_LABEL[p.role]||p.role);
-      who.style.display='block';
-    }else{
-      entry.style.display='flex';
-      who.style.display='none';
-      if(input)input.value='';
-    }
-  });
-}
-// Pre-sign-in check: the code is looked up by hash, and the answer carries
-// only a first name, a facility name and a role. Anything else — wrong,
-// used, expired, or the lookup itself not deployed yet — reads the same.
-async function lookupJoinCode(prefix){
-  const input=document.getElementById(prefix+'-code-input');
-  const err=document.getElementById(prefix+'-code-error');
-  const btn=document.getElementById(prefix+'-code-btn');
-  const code=t22CodeFirstNormalize(input?input.value:'');
-  const fail=m=>{if(err){err.textContent=m;err.style.display='block';}};
-  if(err){err.textContent='';err.style.display='none';}
-  if(demoMode){fail('Join codes do not work in the practice home.');return;}
-  if(!t22CodeFirstValid(code)){fail('A join code is 8 digits. Check the code and try again.');return;}
-  if(btn)btn.disabled=true;
+// ---- Staff sign-in (Nov 30 2026) ----------------------------------------
+// The code IS the staff person's password, made by the administrator: the
+// person signs in with their username + code and lands straight in as that
+// staff member. The check runs before sign-in (the login email it returns
+// is what signInWithPassword needs); the join runs after, and binds the
+// signed-in account to the staff row by the login email, so nobody can
+// claim a colleague's staff record by signing in as themselves.
+// The one RPC call the sign-in join uses. Returns the row, or
+// {ok:false} — never throws.
+async function t22StaffLoginJoinRpc(staffId){
   let r;
-  try{r=await sb.rpc('title22_lookup_join_code',{p_code:code});}
-  catch(e){r={error:e};}
-  if(btn)btn.disabled=false;
-  if(r&&r.error){
-    const msg=String(r.error.message||'');
-    if(/could not find the function/i.test(msg))fail('Join codes are not set up yet — run migrations/2026-11-30_team_join_code_lookup.sql in the Supabase SQL editor, then try again.');
-    else fail(t22CodeFirstPlainFail());
-    return;
-  }
+  try{r=await sb.rpc('title22_staff_login_join',{p_staff_id:staffId});}
+  catch(e){return {ok:false};}
+  if(r&&r.error)return {ok:false};
   const row=Array.isArray(r.data)?r.data[0]:r.data;
-  if(!row||!row.ok){fail(t22CodeFirstPlainFail());return;}
-  t22SetPendingJoinCode(code,row);
-}
-// The one RPC call both redeem paths share. Returns the row, or
-// {ok:false, reason} — never throws.
-async function t22RedeemJoinCodeRpc(code){
-  let r;
-  try{r=await sb.rpc('title22_redeem_join_code',{p_code:code});}
-  catch(e){return {ok:false,reason:'unavailable',message:String((e&&e.message)||'')};}
-  if(r&&r.error){
-    const msg=String(r.error.message||'');
-    if(/could not find the function/i.test(msg))return {ok:false,reason:'not_set_up'};
-    return {ok:false,reason:'unavailable',message:msg};
-  }
-  const row=Array.isArray(r.data)?r.data[0]:r.data;
-  if(!row||typeof row.ok==='undefined')return {ok:false,reason:'unavailable'};
+  if(!row||typeof row.ok==='undefined')return {ok:false};
   return row;
 }
-// After a join, connect the person to LearnUpon: the learner link (and the
-// sample-course enrollment) for this staff member. The join itself never
-// waits on this and never fails because of it — if the partner gate is
-// closed the join stands and the learner simply is not made, said plainly.
-// Returns 'enrolled' | 'already_set_up' | 'gated' | 'failed' | 'unavailable'.
-const LEARNUPON_STAFF_JOINED_WORKER='https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/staff-joined';
-async function t22NotifyStaffJoined(facilityId,staffId){
-  try{
-    if(!facilityId||!staffId)return 'unavailable';
-    const{data:{session}}=await sb.auth.getSession();
-    if(!session||!session.access_token)return 'unavailable';
-    const res=await fetch(LEARNUPON_STAFF_JOINED_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:facilityId,staff_id:staffId})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok||!data||typeof data.learner==='undefined')return 'unavailable';
-    return data.learner;
-  }catch(e){return 'unavailable';}
-}
-function t22StaffJoinedNote(learner){
-  return {
-    enrolled:'Your training is set up — open the Training tab to see your courses.',
-    already_set_up:'Your training was already set up.',
-    gated:'Your training is not switched on for this home yet — the join is done, and training will be set up when it is.',
-    failed:'Your training could not be set up right now — open the Training tab and try the setup there.',
-    not_configured:'Training enrollment is not set up on the course platform yet.',
-    unavailable:'Your training could not be checked right now — open the Training tab later.'
-  }[learner]||'';
-}
-// Redeems the code entered before sign-in. Runs inside loadAppInner, after
-// the invite redeem and before the facility list decides there is nothing
-// to show — so a brand-new account joins instead of being shown onboarding,
-// and an account that already has a home lands in the joined facility, not
-// the old one. Returns the joined facility id, or null.
-async function redeemPendingJoinCode(){
-  const p=t22ReadPendingJoinCode();
-  if(!p||!currentUser)return null;
-  clearPendingJoinCode();
-  const row=await t22RedeemJoinCodeRpc(p.code);
-  if(!row||!row.ok){
-    if(row&&row.reason==='not_set_up')t22Toast('Join codes are not set up yet — run migrations/2026-11-30_team_join_code_lookup.sql in the Supabase SQL editor, then try again.');
-    else if(row&&row.reason==='unavailable')t22Toast('The code could not be checked. Try again.');
-    else if(row&&row.reason)t22Toast(t22JoinCodeFailMessage(row.reason,row.contact_email));
-    else t22Toast('That code could not be used. Ask your administrator for a new one.');
-    return null;
-  }
-  const learner=await t22NotifyStaffJoined(row.facility_id,row.staff_id);
-  const note=t22StaffJoinedNote(learner);
-  t22Toast('Welcome to '+(row.facility_name||'your facility')+' — you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.'+(note?' '+note:''));
-  return row.facility_id;
-}
-// Join with a code: the code itself carries the facility and the role, so
-// this does not depend on the invite link, on the redeem/accept functions,
-// or on the email being confirmed. After a join the app reloads and lands
-// on the Dashboard.
-async function redeemJoinCode(){
-  const input=document.getElementById('ob-code-input');
-  const err=document.getElementById('ob-code-error');
-  const btn=document.getElementById('ob-code-join-btn');
-  const code=t22CodeFirstNormalize(input?input.value:'');
+async function handleStaffLogin(){
+  const unameEl=document.getElementById('staff-login-username');
+  const codeEl=document.getElementById('staff-login-code');
+  const err=document.getElementById('staff-login-error');
+  const btn=document.getElementById('staff-login-btn');
+  const username=t22StaffLoginNormalizeUsername(unameEl?unameEl.value:'');
+  const code=codeEl?codeEl.value.trim():'';
   const fail=m=>{if(err){err.textContent=m;err.style.display='block';}};
   if(err){err.textContent='';err.style.display='none';}
-  if(demoMode){fail('Join codes do not work in the practice home.');return;}
-  if(!currentUser){fail('Sign in first, then enter your code.');return;}
-  if(!t22CodeFirstValid(code)){fail('A join code is 8 digits. Check the code and try again.');return;}
-  if(btn)btn.disabled=true;
-  const row=await t22RedeemJoinCodeRpc(code);
-  if(btn)btn.disabled=false;
-  if(!row||!row.ok){
-    if(row&&row.reason==='not_set_up')fail('Join codes are not set up yet — run migrations/2026-11-30_team_join_codes.sql in the Supabase SQL editor, then try again.');
-    else if(row&&row.reason==='unavailable')fail(row.message?('Could not check that code ('+row.message+'). Try again.'):'The code could not be checked. Try again.');
-    else if(row&&row.reason)fail(t22JoinCodeFailMessage(row.reason,row.contact_email));
-    else fail('The code could not be checked. Try again.');
+  if(demoMode){fail('Staff sign-in does not work in the practice home.');return;}
+  if(!t22StaffLoginValidUsername(username)||!t22StaffLoginValidCode(code)){fail("That username or code didn't work. Check them and try again.");return;}
+  if(btn){btn.disabled=true;btn.textContent='Signing in\u2026';}
+  let r;
+  try{r=await sb.rpc('title22_staff_login_check',{p_username:username,p_code:code});}
+  catch(e){r={error:e};}
+  if(btn){btn.disabled=false;btn.textContent='Sign in as staff';}
+  if(r&&r.error){
+    const msg=String(r.error.message||'');
+    if(/could not find the function/i.test(msg))fail('Staff sign-in is not set up yet \u2014 run migrations/2026-11-30_staff_logins.sql in the Supabase SQL editor, then try again.');
+    else fail("That username or code didn't work. Check them and try again.");
     return;
   }
-  const learner=await t22NotifyStaffJoined(row.facility_id,row.staff_id);
+  const row=Array.isArray(r.data)?r.data[0]:r.data;
+  if(!row||!row.ok){
+    if(row&&row.reason==='locked')fail('This login is locked \u2014 ask your administrator to reset it.');
+    else fail("That username or code didn't work. Check them and try again.");
+    return;
+  }
+  // The check passed: sign in as the login's own account, then join the
+  // facility as that staff member.
+  const{data,error}=await sb.auth.signInWithPassword({email:row.login_email,password:code});
+  if(error||!data||!data.user){fail("Couldn't sign you in \u2014 try again, or ask your administrator to reset your login.");return;}
+  currentUser=data.user;
+  const joined=await t22StaffLoginJoinRpc(row.staff_id);
+  if(!joined||!joined.ok){
+    try{await sb.auth.signOut();}catch(e){}
+    currentUser=null;
+    fail("Couldn't finish signing you in \u2014 ask your administrator to reset your login.");
+    return;
+  }
+  const learner=await t22NotifyStaffJoined(joined.facility_id,row.staff_id);
   const note=t22StaffJoinedNote(learner);
-  if(input)input.value='';
-  t22Toast('Welcome to '+(row.facility_name||'your facility')+' — you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.'+(note?' '+note:''));
-  // Reload into the facility: the app picks it up and lands on the Dashboard.
+  t22Toast('Welcome'+(row.first_name?' '+row.first_name:'')+' \u2014 you are in as '+(row.member_role?(ACCESS_LABEL[row.member_role]||row.member_role):'a team member')+'.'+(note?' '+note:''));
+  await ensureProfile(currentUser);
   await loadApp();
+  track('login_success',{method:'staff_login'});
 }
 async function acceptInviteForThisEmail(){
   t22PendingInvite=null;
