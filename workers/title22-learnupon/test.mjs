@@ -90,7 +90,7 @@ globalThis.fetch = async (url, init = {}) => {
       return new Response(JSON.stringify(rows), { status: 200 });
     }
     if (q.get('email')) {
-      const want = q.get('email').replace('eq.', '').toLowerCase();
+      const want = q.get('email').replace(/^(eq|ilike)\./, '').toLowerCase();
       const hit = Object.entries(db.staffEmail).find(([, em]) => (em || '').toLowerCase() === want);
       return new Response(JSON.stringify(hit ? [{ id: hit[0], facility_id: db.staff[hit[0]] }] : []), { status: 200 });
     }
@@ -118,6 +118,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (url.startsWith('https://db.example/rest/v1/staff_logins')) {
     const match = (l) => (!q.get('staff_id') || l.staff_id === q.get('staff_id').replace('eq.', ''))
+      && (!q.get('auth_user_id') || l.auth_user_id === q.get('auth_user_id').replace('eq.', ''))
       && (!q.get('facility_id') || l.facility_id === q.get('facility_id').replace('eq.', ''))
       && (!q.get('id') || l.id === q.get('id').replace('eq.', ''))
       && (!q.get('username') || l.username.toLowerCase() === q.get('username').replace(/^ilike\./, '').toLowerCase());
@@ -1010,6 +1011,88 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(r.status === 200 && r.data.removed === false, 'remove-login: removing again is a no-op');
   r = await remove({ facility_id: 'fac-1', staff_id: STAFF2 });
   ok(r.status === 200 && r.data.removed === false, 'remove-login: staff with no login is a no-op');
+}
+
+// My courses + my launch: the one-sign-in flow. The learner is the staff
+// record's real email — found first, created once with that same email,
+// and the made-up address is never minted on this path.
+{
+  const KEYS = { ...env, LEARNUPON_SQSSO_SECRET: 'sso-secret',
+    LEARNUPON_PORTAL_URL: 'https://portal.example', LEARNUPON_API_USERNAME: 'api-user', LEARNUPON_API_PASSWORD: 'api-pass',
+    STAFF_LINKS_OPEN: 'false' };
+  const STAFF_ME = '55555555-6666-7777-8888-999999999999';
+  const STAFF_NEW = '66666666-7777-8888-9999-000000000000';
+  USERS.me = { id: 'u-me', email: 'Me@Title22.example' };
+  USERS.me2 = { id: 'u-me2', email: 'staff-22222222-3333-4444-5555-666666666666@staff.title22.app' };
+  USERS.newp = { id: 'u-newp', email: 'new@example.com' };
+  db.staff[STAFF_ME] = 'fac-1'; db.names[STAFF_ME] = 'Me Myself'; db.active[STAFF_ME] = true; db.staffEmail[STAFF_ME] = 'me@title22.example';
+  db.staff[STAFF_NEW] = 'fac-1'; db.names[STAFF_NEW] = 'New Person'; db.active[STAFF_NEW] = true; db.staffEmail[STAFF_NEW] = 'new@example.com';
+  db.members.push({ facility_id: 'fac-1', user_id: 'u-me', role: 'caregiver' });
+  db.members.push({ facility_id: 'fac-1', user_id: 'u-newp', role: 'caregiver' });
+  db.logins.push({ id: 'login-me2', staff_id: STAFF2, facility_id: 'fac-1', username: 'maria', code_hash: 'x', login_email: 'staff-22222222-3333-4444-5555-666666666666@staff.title22.app', auth_user_id: 'u-me2', attempts: 0 });
+  portal.users.length = 0; portal.enrollments.length = 0; portal.enrollmentRows.length = 0; portal.mode = 'ok';
+  portal.users.push({ id: 601, email: 'me@title22.example', first_name: 'Me', last_name: 'Myself' });
+  portal.enrollmentRows.push(
+    { id: 9201, user_id: 601, course_id: 5321832, course_name: "Residents' Rights for RCFE", email: 'me@title22.example', status: 'completed', date_completed: '2026-11-30T10:00:00Z' },
+    { id: 9202, user_id: 601, course_id: 5321834, course_name: "Residents' Rights for ARF", email: 'me@title22.example', status: 'in_progress', date_completed: null },
+    { id: 9203, user_id: 601, course_id: 5321840, course_name: 'Infection Control', email: 'me@title22.example', status: 'not_started', date_completed: null },
+    { id: 9301, user_id: 602, course_id: 5321832, course_name: "Residents' Rights for RCFE", email: 'other@example.com', status: 'completed', date_completed: '2026-11-30T10:00:00Z' },
+    { id: 9401, user_id: 603, course_id: 5321842, course_name: 'Caregiving 101', email: 'new@example.com', status: 'not_started', date_completed: null },
+  );
+  const me = { Origin: 'https://title22.app', Authorization: 'Bearer me' };
+  const me2 = { Origin: 'https://title22.app', Authorization: 'Bearer me2' };
+  const newp = { Origin: 'https://title22.app', Authorization: 'Bearer newp' };
+  const stranger = { Origin: 'https://title22.app', Authorization: 'Bearer stranger' };
+  const mine = (headers, e, body) => call('/api/learnupon/my-courses', { headers, e, body: JSON.stringify(body || {}) });
+  const launch = (headers, e, body) => call('/api/learnupon/my-launch', { headers, e, body: JSON.stringify(body || {}) });
+
+  // The list: the caller's own courses, in the three words, gate closed.
+  let r = await mine(me, KEYS, { facility_id: 'fac-1' });
+  ok(r.status === 200 && r.data.state === 'ok' && r.data.learner_email === 'me@title22.example', 'my-courses: resolved by the staff record email, gate closed');
+  ok(r.data.courses.length === 3, 'my-courses: only the caller\'s three courses');
+  const byCourse = Object.fromEntries(r.data.courses.map(c => [c.course_id, c]));
+  ok(byCourse[5321832].label === 'Done' && byCourse[5321834].label === 'In progress' && byCourse[5321840].label === 'Not started', 'my-courses: statuses in the three words');
+  ok(r.data.courses[0].state === 'in_progress' && r.data.courses[r.data.courses.length - 1].state === 'done', 'my-courses: unfinished first, done last');
+
+  // No sign-in, not a member of the home, no record anywhere.
+  r = await call('/api/learnupon/my-courses', { headers: { Origin: 'https://title22.app' }, e: KEYS, body: '{}' });
+  ok(r.status === 401, 'my-courses: no sign-in -> 401');
+  r = await mine(stranger, KEYS, { facility_id: 'fac-1' });
+  ok(r.status === 404 && r.data.error === 'facility_not_found', 'my-courses: not a member of the home -> 404');
+  r = await mine(stranger, KEYS, {});
+  ok(r.status === 200 && r.data.state === 'no_staff_record' && r.data.courses.length === 0, 'my-courses: no staff record anywhere -> plain empty state');
+  r = await call('/api/learnupon/my-courses', { method: 'GET', headers: me, e: KEYS });
+  ok(r.status === 405, 'my-courses: GET -> 405');
+
+  // Resolved by staff login, but the record carries no email: a plain
+  // state, and no learner is minted to fill the gap.
+  r = await mine(me2, KEYS, { facility_id: 'fac-1' });
+  ok(r.status === 200 && r.data.state === 'no_email' && r.data.staff_id === STAFF2, 'my-courses: staff-login resolution, no email on file -> plain state');
+  ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-courses: no made-up learner minted');
+
+  // The launch: signed on as the same learner, straight into the course.
+  r = await launch(me, KEYS, { facility_id: 'fac-1', enrollment_id: 9201 });
+  ok(r.status === 200 && r.data.email === 'me@title22.example', 'my-launch: signs on as the caller\'s own learner');
+  ok(r.data.url.startsWith('https://portal.example/sqsso?Email=me@title22.example&'), 'my-launch: SQSSO carries the raw real email');
+  ok(r.data.url.includes('&redirect_uri=' + encodeURIComponent('/enrollments/9201')), 'my-launch: opens the tapped enrollment\'s course');
+  ok(portal.users.filter(u => u.email === 'me@title22.example').length === 1, 'my-launch: the existing learner was found, not remade');
+  r = await launch(me, KEYS, { facility_id: 'fac-1', enrollment_id: 9201 });
+  ok(r.status === 200 && portal.users.filter(u => u.email === 'me@title22.example').length === 1, 'my-launch: launching again makes no second learner');
+  r = await launch(me, KEYS, { facility_id: 'fac-1', course_id: 5321834 });
+  ok(r.status === 200 && r.data.url.includes(encodeURIComponent('/enrollments/9202')), 'my-launch: by course number, lands on that enrollment');
+
+  // Someone else's enrollment is not launchable; an absent learner is
+  // created once — with the real email, and only that email.
+  r = await launch(me, KEYS, { facility_id: 'fac-1', enrollment_id: 9301 });
+  ok(r.status === 404 && r.data.error === 'course_not_found', 'my-launch: another learner\'s enrollment refused');
+  r = await launch(newp, KEYS, { facility_id: 'fac-1', enrollment_id: 9401 });
+  ok(r.status === 200 && r.data.email === 'new@example.com', 'my-launch: new learner signs on with their real email');
+  const made = portal.users.filter(u => u.email === 'new@example.com');
+  ok(made.length === 1 && made[0].first_name === 'New', 'my-launch: absent learner created once, named from the staff record');
+  ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-launch: no made-up learner minted, ever');
+  r = await launch(me2, KEYS, { facility_id: 'fac-1', enrollment_id: 9201 });
+  ok(r.status === 409 && r.data.error === 'no_email_on_file', 'my-launch: no email on file -> plain refusal, nothing minted');
+  ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-launch: still no made-up learner');
 }
 
 insertStatus = 201;

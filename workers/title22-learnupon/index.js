@@ -19,6 +19,10 @@
 //   POST /api/learnupon/sync-completions  pull a home's completions from
 //                                 the portal into staff records: who is
 //                                 learning what, on this home
+//   POST /api/learnupon/my-courses  the signed-in person's own courses on
+//                                 the portal, each with its status
+//   POST /api/learnupon/my-launch a signed sign-on link that opens one of
+//                                 the person's own courses (redirect_uri)
 //   POST /api/staff/upsert-login  the administrator makes (or resets) a
 //                                 username + code for one staff member; the
 //                                 Worker creates the auth user confirmed
@@ -1178,6 +1182,173 @@ async function handleStaffSyncCompletions(request, env) {
 // is closed, because the sync creates no learner on the portal. Anyone
 // else still needs the gate open or partner-admin.
 
+// ---- My courses: the signed-in person's own training -----------------------
+// POST /api/learnupon/my-courses and /api/learnupon/my-launch — the
+// one-sign-in flow (training-flow/SPEC.md, 2026-12-01): a staff member
+// signs in to Title22, opens Training, sees THEIR courses with their
+// status, and taps one to be carried straight into it on the portal.
+// No link, no second account, no portal password.
+//
+// Identity is the whole design. The learner is the staff member's email
+// on file — found first, and (on launch) created only when truly absent,
+// with that same real email. The made-up address the older paths fall
+// back to (staffLearnerEmail) is NEVER used here: a learner minted under
+// it is a second person the portal-side record can never be matched to,
+// which is exactly how one person became two learners. A staff record
+// with no email on file gets a plain answer, not a made-up learner.
+//
+// Neither route sits behind STAFF_LINKS_OPEN: that gate guards making
+// links and learners FOR other people. These routes only ever read or
+// launch the caller's OWN enrollments, matched to the caller's own staff
+// record — there is nothing here for the gate to protect.
+
+// The portal's enrollment statuses, in the three words the app shows.
+export function enrollmentState(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed' || s === 'passed') return { state: 'done', label: 'Done' };
+  if (s === 'not_started') return { state: 'not_started', label: 'Not started' };
+  return { state: 'in_progress', label: 'In progress' };
+}
+
+// Whose staff record is the signed-in user's? Two proofs, either enough:
+// the staff login an administrator made for them (staff_logins names the
+// auth user), or the staff record that carries their account email — the
+// owner reading their own record, or a member invited by email. Scoped
+// to the open home when the app names one; the caller must belong to
+// that home (owner, team member, or staff login there) before any
+// record in it is read as theirs.
+export async function resolveOwnStaff(user, env, facilityId) {
+  const fac = facilityId ? String(facilityId) : null;
+  if (fac && !/^[A-Za-z0-9-]{1,64}$/.test(fac)) return { error: 'facility_not_found' };
+  const logins = await REST(env, `staff_logins?auth_user_id=eq.${encodeURIComponent(user.id)}&select=staff_id,facility_id`);
+  if (!logins.ok) return { error: 'staff_lookup_failed' };
+  const loginRows = (await logins.json()).filter(r => !fac || String(r.facility_id) === fac);
+  if (fac && !loginRows.length && !(await isFacilityMember(fac, user.id, env))) return { error: 'facility_not_found' };
+  const byId = async (staffId) => {
+    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email`);
+    if (!r.ok) return null;
+    return (await r.json())[0] || null;
+  };
+  for (const row of loginRows) {
+    const person = await byId(row.staff_id);
+    if (person) return { staff: person };
+  }
+  const email = String(user.email || '').trim().toLowerCase();
+  if (!email) return { state: 'no_staff_record' };
+  const found = await REST(env, `staff?email=ilike.${encodeURIComponent(email)}&select=id,facility_id`);
+  if (!found.ok) return { error: 'staff_lookup_failed' };
+  const matches = await found.json();
+  const scoped = fac ? matches.filter(m => String(m.facility_id) === fac) : matches;
+  if (scoped.length !== 1) return { state: 'no_staff_record' };
+  const person = await byId(scoped[0].id);
+  // ilike treats _ and % as wildcards; the record only counts when the
+  // address on it is exactly the caller's, folded the same way.
+  if (!person || String(person.email || '').trim().toLowerCase() !== email) return { state: 'no_staff_record' };
+  return { staff: person };
+}
+
+// Find the learner by email; make them — with that same email — only
+// when the portal has never heard of them. The find-or-create half of
+// joinStaffGroup, without the enrollments: a launch must never sign a
+// person up for courses nobody assigned them.
+export async function ensureLearnerByEmail(env, email, name) {
+  const found = await portalApi(env, 'users/search?email=' + encodeURIComponent(email));
+  const foundText = await found.text().catch(() => '');
+  if (found.ok) {
+    let u = null;
+    try { u = firstUser(JSON.parse(foundText)); } catch { u = null; }
+    if (u && u.id) return { user: u, created: false };
+  } else if (found.status !== 404) {
+    return { error: `user search ${found.status}` };
+  }
+  const r = await portalApi(env, 'users', {
+    method: 'POST',
+    body: JSON.stringify({ User: {
+      email, first_name: (name && name.first) || 'Staff', last_name: (name && name.last) || 'Member',
+      // Never used: this learner only ever arrives by signed sign-on.
+      password: randomBytes(18).toString('base64url') + 'Aa1!',
+    } }),
+  });
+  const text = await r.text().catch(() => '');
+  let d = null; try { d = JSON.parse(text); } catch { d = null; }
+  const u = d && (d.id ? d : d.user || firstUser(d));
+  if (!r.ok || !u || !u.id) return { error: `user create ${r.status}` };
+  return { user: u, created: true };
+}
+
+async function handleMyCourses(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_API_USERNAME || !env.LEARNUPON_API_PASSWORD || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const own = await resolveOwnStaff(user, env, body && body.facility_id);
+  if (own.error === 'facility_not_found') return json({ error: 'facility_not_found' }, 404, cors);
+  if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  if (!own.staff) return json({ state: 'no_staff_record', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id, name: own.staff.full_name || 'Staff member' };
+  const email = String(own.staff.email || '').trim().toLowerCase();
+  if (!email) return json({ ...base, state: 'no_email', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const listed = await listEnrollmentsByEmail(env, email);
+  if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
+  const order = { in_progress: 0, not_started: 1, done: 2 };
+  const courses = listed.enrollments.map(e => {
+    const st = enrollmentState(e.status);
+    return {
+      enrollment_id: e.id, course_id: e.course_id, course_name: e.course_name || 'A course',
+      status: e.status, state: st.state, label: st.label, date_completed: e.date_completed,
+    };
+  }).sort((a, b) => (order[a.state] - order[b.state]) || String(a.course_name).localeCompare(String(b.course_name)));
+  return json({ ...base, state: 'ok', learner_email: email, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+async function handleMyLaunch(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY
+    || !env.LEARNUPON_API_USERNAME || !env.LEARNUPON_API_PASSWORD) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const enrollmentId = num(body && body.enrollment_id);
+  const courseId = num(body && body.course_id);
+  if (enrollmentId == null && courseId == null) return json({ error: 'invalid_request' }, 400, cors);
+  const own = await resolveOwnStaff(user, env, body && body.facility_id);
+  if (own.error === 'facility_not_found') return json({ error: 'facility_not_found' }, 404, cors);
+  if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  if (!own.staff) return json({ error: 'no_staff_record' }, 404, cors);
+  const email = String(own.staff.email || '').trim().toLowerCase();
+  if (!email) return json({ error: 'no_email_on_file' }, 409, cors);
+  // The enrollment must be this learner's own: the launch signs the
+  // caller in as themselves and nowhere else, and this check is what
+  // proves the course they tapped is one of theirs.
+  const listed = await listEnrollmentsByEmail(env, email);
+  if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
+  const enrollment = listed.enrollments.find(e => (enrollmentId != null ? e.id === enrollmentId : e.course_id === courseId));
+  if (!enrollment) return json({ error: 'course_not_found' }, 404, cors);
+  // Find-or-create by that same email, so the sign-on lands on the one
+  // learner who holds the enrollment — never a second person. A failure
+  // here does not block the launch: the enrollment list above already
+  // proved the learner exists under this email.
+  const ensured = await ensureLearnerByEmail(env, email, splitName(own.staff.full_name || '')).catch(() => ({ error: 'unreachable' }));
+  if (ensured.error) console.warn('title22-learnupon: my-launch learner check failed:', ensured.error);
+  const ts = Math.floor(Date.now() / 1000);
+  // redirect_uri is the portal's documented way to open one course for
+  // the signed-in learner: /enrollments/<id> launches that enrollment.
+  const url = sqssoUrl(env.LEARNUPON_PORTAL_URL, email, ts, env.LEARNUPON_SQSSO_SECRET)
+    + '&redirect_uri=' + encodeURIComponent('/enrollments/' + enrollment.id);
+  return json({ url, email }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
 async function insertRows(env, rows) {
   // Dedupe on (enrollment_id, completed_at, webhook_type): LearnUpon retries a
   // delivery it thinks failed, and a retry must not log a second completion.
@@ -1237,6 +1408,8 @@ export default {
     if (url.pathname === '/api/staff/upsert-login') return handleStaffUpsertLogin(request, env);
     if (url.pathname === '/api/staff/remove-login') return handleStaffRemoveLogin(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
+    if (url.pathname === '/api/learnupon/my-courses') return handleMyCourses(request, env);
+    if (url.pathname === '/api/learnupon/my-launch') return handleMyLaunch(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
       if (request.method === 'GET') return handleStaffWelcome(token, env);
