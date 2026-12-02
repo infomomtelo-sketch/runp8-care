@@ -1056,7 +1056,7 @@
         <button id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
         <button id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
         <button id="menu-mar" onclick="switchTab('mar');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clipboard"/></svg> MAR</button>
-        <button id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> Binders</button>
+        <button id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
         <button id="menu-medications" onclick="switchTab('medications');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-pill"/></svg> Medications</button>
         <button id="menu-daily" onclick="switchTab('daily');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-note"/></svg> Daily log</button>
         <button id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
@@ -1498,7 +1498,7 @@
       <div class="nav-group-label">Featured</div>
       <button class="nav-item active nav-featured" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
       <button class="nav-item nav-featured" id="nav-mar" onclick="switchTab('mar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR</button>
-      <button class="nav-item nav-featured" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>Binders</button>
+      <button class="nav-item nav-featured" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
       <button class="nav-item nav-featured" id="nav-staff" onclick="switchTab('staff')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Staff</button>
       <button class="nav-item nav-featured" id="nav-ai" onclick="switchTab('ai')" style="color:var(--teal);font-weight:600;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>Tello</button>
       <button class="nav-item nav-featured" id="nav-billing" onclick="switchTab('billing')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>Billing</button>
@@ -2212,9 +2212,9 @@
       <!-- BILLING -->
       <div id="tab-binders" style="display:none">
         <div class="card" style="margin-bottom:20px">
-          <div class="card-title">Resident Binder</div>
-          <p style="font-size:14px;color:var(--text2);margin:0 0 14px">The daily binder for this home — MAR, ADL charting, and resident records — living in its own corner under the signed agreement. It opens only for a subscriber with the agreement signed: both, together.</p>
-          <div id="binders-door"><div class="empty">Checking your binder...</div></div>
+          <div class="card-title">MAR + ADL</div>
+          <p style="font-size:14px;color:var(--text2);margin:0 0 14px">MAR, ADL charting, and resident records for this home — living in their own covered corner under the signed agreement. It opens only for a subscriber with the agreement signed: both, together.</p>
+          <div id="binders-door"><div class="empty">Checking MAR + ADL...</div></div>
         </div>
       </div>
       <div id="tab-billing" style="display:none">
@@ -2286,10 +2286,10 @@
                   <div style="width:26px;height:56px;background:#f5efe2;border:1.5px solid #8a7a5c;border-left:5px solid var(--teal);border-radius:2px 2px 0 0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px"><span style="font-size:7px;font-weight:700;color:#5c5342">ADL</span></div>
                   <div style="width:20px;height:48px;background:#3c4147;border:1.5px solid #23272c;border-radius:2px 2px 0 0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px"><span style="font-size:7px;font-weight:700;color:#e8e2d2">LIC</span></div>
                 </div>
-                <div><div style="font-weight:700;font-size:15px">Resident Binder &mdash; MAR &middot; ADL &middot; resident records</div><div style="font-size:13px;color:var(--text2)">One package: the daily med pass &mdash; given, refused, held, missed &mdash; and daily care records &mdash; bathing, dressing, meals, mobility, toileting &mdash; written at the bedside, in the binder on your shelf, on your phone.</div></div>
+                <div><div style="font-weight:700;font-size:15px">MAR + ADL &mdash; resident records</div><div style="font-size:13px;color:var(--text2)">One package: the daily med pass &mdash; given, refused, held, missed &mdash; and daily care records &mdash; bathing, dressing, meals, mobility, toileting &mdash; written at the bedside, in the binder on your shelf, on your phone.</div></div>
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$30</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo</div></div>
+                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo per Home</div></div>
                 <div id="binder-addon-state" style="display:flex;align-items:center;gap:12px"><div style="font-size:13px;font-weight:600;color:var(--text2)">Coming soon</div></div>
               </div>
             </div>
@@ -2318,8 +2318,8 @@
      source draft only. One signature covers MAR + ADL + the binders. -->
 <div class="modal-overlay" id="binder-agreement-modal" onclick="if(event.target===this)closeBinderAgreement()">
   <div class="modal" style="max-width:720px">
-    <div class="modal-header"><h3>Resident Binder Agreement</h3><button class="modal-close" onclick="closeBinderAgreement()" aria-label="Close">&times;</button></div>
-    <div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:14px;font-weight:600;margin-bottom:14px">Before this add-on: the agreement is signed in Title22. No signed agreement, no resident binder.</div>
+    <div class="modal-header"><h3>MAR + ADL Agreement</h3><button class="modal-close" onclick="closeBinderAgreement()" aria-label="Close">&times;</button></div>
+    <div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:14px;font-weight:600;margin-bottom:14px">Before this add-on: the agreement is signed in Title22. No signed agreement, no MAR + ADL.</div>
     <div style="display:flex;gap:8px;margin-bottom:14px">
       <button class="btn btn-outline" style="font-size:13px" onclick="printBinderAgreement()">Print</button>
       <button class="btn btn-outline" style="font-size:13px" onclick="shareBinderAgreement()">Share a copy</button>
@@ -2376,7 +2376,7 @@
     </div>
     <div id="binder-agreement-signview">
       <div style="border-top:1.5px solid var(--border);margin-top:18px;padding-top:16px">
-        <p style="font-size:14px;margin-bottom:12px">By signing, I state that I am authorized to sign for the Home named below, and the Home agrees to this Resident Binder Agreement (version v1.0).</p>
+        <p style="font-size:14px;margin-bottom:12px">By signing, I state that I am authorized to sign for the Home named below, and the Home agrees to this MAR + ADL Agreement (version v1.0).</p>
         <div style="background:var(--gray-bg);border-radius:var(--radius);padding:12px 14px;font-size:14px;margin-bottom:14px">
           <div><strong>Home:</strong> <span id="binder-facility-name"></span></div>
           <div><strong>Facility license number:</strong> <span id="binder-facility-license"></span></div>
@@ -2424,7 +2424,7 @@
       <p><strong>And:</strong> the care home named in the signature block at the end of this agreement (&ldquo;the Home&rdquo;), a California Residential Care Facility for the Elderly (RCFE) or Adult Residential Facility (ARF) licensed by the California Department of Social Services, Community Care Licensing Division.</p>
       <h4 style="margin:18px 0 6px">1. What this agreement covers</h4>
       <p>This agreement covers the <strong>Title22 package</strong> the Home selects at checkout: the 1-home package ($29/month), the 2&ndash;5 home package ($79/month), or the 6-or-more home package ($139/month). One signed agreement covers whichever package the Home selects. The Home does not sign again to move between package sizes &mdash; the new size is billed at the new price from the change.</p>
-      <p>This agreement does <strong>not</strong> cover add-ons bought on their own (staff training or Tello Staff without a package), and it does not cover the Resident Binder add-on, which has its own agreement.</p>
+      <p>This agreement does <strong>not</strong> cover add-ons bought on their own (staff training or Tello Staff without a package), and it does not cover the MAR + ADL add-on, which has its own agreement.</p>
       <h4 style="margin:18px 0 6px">2. What the package includes</h4>
       <p>The package includes, for the homes it covers:</p>
       <ul style="margin:6px 0 6px 20px">
@@ -2944,10 +2944,10 @@ function t22CornerQS(o){
 //
 // Transport for the LIVE binder corner (title22-binder-corner stack) — a
 // different API from the Phase-2 MAR corner above: it speaks /binder/*
-// routes, not /mar/* routes. T22_CORNER_URL above is NOT touched, and
-// neither is T22_BINDER_URL further down (that constant is the binder
-// APP's web address, binder.title22.app — this one is the corner API,
-// so it is named T22_BINDER_API_URL to keep the two apart).
+// routes, not /mar/* routes. T22_CORNER_URL above is NOT touched. (The
+// binder APP's web address constant, T22_BINDER_URL, lived further
+// down until the Dec 1, 2026 activation removed it — this corner API
+// is named T22_BINDER_API_URL to keep the two apart.)
 //
 // DARK: nothing in the app calls this client yet. No UI, no nav, no gate
 // reads it — t22MarAllowed() and showMAR are exactly as they were. It
@@ -3036,29 +3036,32 @@ async function t22BinderFetch(path,opts){
   return t22BinderCall(method,p,body,opts);
 }
 
-// ===== MAR INSIDE TITLE22: GATE BRANCH (build step 2 — TEST ACCOUNT ONLY) =====
+// ===== MAR INSIDE TITLE22: GATE BRANCH (step 2; ACTIVATED Dec 1, 2026) =====
 //
-// The third t22MarAllowed() branch, and deliberately the narrowest one in
-// this file: the binder gate (subscription active + agreement signed — the
-// Binders door's own two reads) admits the MAR only for the corner test
-// account named below, and only at the home whose gates resolved open.
-// Step 7 of the build removes the account restriction; until then every
-// other account — including every paying customer — keeps exactly the
-// behavior it has today.
+// The third t22MarAllowed() branch: the binder gate (subscription active +
+// agreement signed — the MAR + ADL door's own two reads) admits the MAR
+// for ANY account, at the home whose gates resolved open. Step 7 of the
+// build (the Dec 1, 2026 activation) removed the step-2 account
+// restriction; before it, only the corner test account named below was
+// admitted.
 //
 // NOTE the account: T22_BINDER_TEST_ACCOUNT_ID is eli@title-22.com, the
 // account the binder corner knows as its test account. It is NOT
 // T22_TEST_ACCOUNT_ID above (b65c3827-…) — that one gates the dormant
-// Phase-2 MAR corner, a different API, and is not touched here.
+// Phase-2 MAR corner, a different API, and is not touched here. The id
+// stays for one purpose only: the mar.html page guard keeps it as a
+// silent break-glass bypass, so that one account always reaches the
+// page even if a gate read fails. It no longer decides who the MAR is
+// for — the home's two gates do.
 //
 // The door's two reads are async and t22MarAllowed() is synchronous, so
 // the reads resolve into t22BinderGateState (per facility, fail closed)
 // and the getter reads the cache — the same shape t22CornerAccount()
 // uses with t22EntitlementVerified. refreshT22BinderGate() runs at the
-// end of initFacility() and of renderBindersDoor(); for every account
-// but the test account it returns before reading anything.
-const T22_BINDER_TEST_ACCOUNT_ID = 'e480a101-5a85-4d0e-adaa-805bdf350764';   // eli@title-22.com — binder corner test account
-let t22BinderGateState = {fid:null,passed:false};
+// end of initFacility() and of renderBindersDoor(), for every signed-in
+// account, and re-runs the page guard when the reads land.
+const T22_BINDER_TEST_ACCOUNT_ID = 'e480a101-5a85-4d0e-adaa-805bdf350764';   // eli@title-22.com — binder corner test account (page-guard break-glass only)
+let t22BinderGateState = {fid:null,passed:false,known:false,agreement:false,addon:false};
 
 function t22BinderTestAccount(){
   // try/catch for the same reason as t22CornerAccount: currentUser and
@@ -3071,20 +3074,19 @@ function t22BinderTestAccount(){
 }
 
 // Binder-corner mode: the one predicate the gate branch and the MAR /
-// Medications tab repoint share, so the two can never disagree. Test
-// account + a real (non-demo) home + that home's two gates resolved open.
+// Medications tab repoint share, so the two can never disagree. A real
+// (non-demo) home + that home's two gates resolved open — for any
+// account. (The account restriction was step 2's; activation removed it.)
 function t22BinderCornerMode(){
   try{
-    if(!t22BinderTestAccount())return false;
     if(!currentFacility||currentFacility.is_demo)return false;
     return t22BinderGateState.fid===currentFacility.id&&t22BinderGateState.passed===true;
   }catch(e){return false;}
 }
 
 async function refreshT22BinderGate(){
-  if(!t22BinderTestAccount())return;
   const fac=currentFacility;
-  if(!fac||fac.is_demo){t22BinderGateState={fid:fac?fac.id:null,passed:false};return;}
+  if(!fac||fac.is_demo){t22BinderGateState={fid:fac?fac.id:null,passed:false,known:false,agreement:false,addon:false};try{t22MarPageGuard();}catch(e){}return;}
   const fid=fac.id;
   try{
     const res=await Promise.all([readBinderAgreement(),readBinderAddonActive()]);
@@ -3092,12 +3094,23 @@ async function refreshT22BinderGate(){
     if(!currentFacility||currentFacility.id!==fid)return;
     const passed=!!(res[1]&&res[0].known&&res[0].agreement);
     const changed=t22BinderGateState.fid!==fid||t22BinderGateState.passed!==passed;
-    t22BinderGateState={fid:fid,passed:passed};
+    // The reads' detail rides along so the page guard can name the
+    // missing step — and can tell "couldn't check" (known:false) apart
+    // from "not signed", which P8 risk 2 requires it never confuse.
+    t22BinderGateState={fid:fid,passed:passed,known:!!res[0].known,agreement:!!res[0].agreement,addon:!!res[1]};
     // Opening the gate changes which tabs exist, so repaint the nav from
     // the same pass a facility init uses. Closing needs no repaint: a
     // tab left visible is refused by switchTab's own showMAR check.
     if(changed&&passed){try{applyRoleUI();}catch(e){}}
-  }catch(e){/* a failed read leaves the cached answer — unknown stays closed */}
+  }catch(e){
+    // A failed read is "couldn't check", never "not signed": record it
+    // as unknown for this home (passed stays false — fail closed) and
+    // let the guard say so.
+    if(currentFacility&&currentFacility.id===fid)
+      t22BinderGateState={fid:fid,passed:false,known:false,agreement:false,addon:false};
+  }
+  // The reads have landed: the page guard can now decide for this home.
+  try{t22MarPageGuard();}catch(e){}
 }
 
 // The corner sections (step 2 shell; step 3 fills them). One info
@@ -3122,7 +3135,7 @@ function renderT22BinderSection(kind){
   el.style.display='block';
   const home=currentFacility?esc(currentFacility.name||''):'';
   el.innerHTML='<div class="page-header"><h1>'+info.title+'</h1></div>'
-    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">'+info.label+(home?' \u2014 '+home:'')+'</div><div>Loading the binder record\u2026</div></div>';
+    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">'+info.label+(home?' \u2014 '+home:'')+'</div><div>Loading the MAR + ADL record\u2026</div></div>';
 }
 
 // Leaving binder-corner mode for a tab: the class comes off and the
@@ -5401,12 +5414,12 @@ function t22MarAllowed(){
   // served from the AWS corner (see the corner section above). Every other
   // account falls through to the classroom rule below, unchanged.
   if(t22CornerAccount())return true;
-  // MAR INSIDE TITLE22 (step 2): the binder gate admits the MAR for the
-  // corner test account alone, at a home whose subscription + agreement
-  // resolved open. The same step repoints the MAR / Medications tabs to
-  // the corner section — loadMAR / loadMedications branch on the same
-  // t22BinderCornerMode() — so this branch never exposes the legacy
-  // Supabase MAR screens.
+  // MAR INSIDE TITLE22 (step 2; activated Dec 1, 2026): the binder gate
+  // admits the MAR for any account at a home whose subscription +
+  // agreement resolved open. Step 2 repointed the MAR / Medications
+  // tabs to the corner section — loadMAR / loadMedications branch on
+  // the same t22BinderCornerMode() — so this branch never exposes the
+  // legacy Supabase MAR screens.
   if(t22BinderCornerMode())return true;
   // try/catch because everything below is declared ~1200 lines further down.
   // Reading a `let` before its declaration runs is a ReferenceError, not
@@ -7582,8 +7595,8 @@ async function refreshBinderAddonRows(){
   const priceEl=document.getElementById('binder-addon-price');
   if(priceEl){
     priceEl.innerHTML = t22Package
-      ? '<span style="font-size:1.4rem;font-weight:700">$20</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">your package price &middot; $30/mo on its own</div>'
-      : '<span style="font-size:1.4rem;font-weight:700">$30</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo</div>';
+      ? '<span style="font-size:1.4rem;font-weight:700">$20</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">your package price &middot; on its own, $5/mo per resident</div>'
+      : '<span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo per Home</div>';
   }
   if(!currentFacility||currentFacility.is_demo)return;
   const res=await readBinderAgreement();
@@ -7594,7 +7607,7 @@ async function refreshBinderAddonRows(){
     const a=res.agreement;
     html=`<div><div style="font-size:13px;font-weight:700;color:var(--teal)">&#10003; Agreement signed</div><div style="font-size:12px;color:var(--text2)">${esc(a.signer_name)} &middot; ${esc(new Date(a.signed_at).toLocaleDateString())} &middot; add it in Your checkout below to start it</div></div><button class="btn btn-outline" style="font-size:13px" onclick="openBinderAgreement()">View signed copy</button>`;
   }else if(currentUserRole==='administrator'){
-    html=`<div><div style="font-size:13px;font-weight:700">Starts with a signed agreement</div><div style="font-size:12px;color:var(--text2)">No signed agreement, no resident binder.</div></div><button class="btn btn-primary" style="font-size:13px" onclick="openBinderAgreement()">Read &amp; sign the agreement</button>`;
+    html=`<div><div style="font-size:13px;font-weight:700">Starts with a signed agreement</div><div style="font-size:12px;color:var(--text2)">No signed agreement, no MAR + ADL.</div></div><button class="btn btn-primary" style="font-size:13px" onclick="openBinderAgreement()">Read &amp; sign the agreement</button>`;
   }else{
     html=`<div><div style="font-size:13px;font-weight:700">Starts with a signed agreement</div><div style="font-size:12px;color:var(--text2)">Your administrator signs it here, in Billing.</div></div>`;
   }
@@ -7698,13 +7711,13 @@ function printBinderAgreement(){
   }
   const w=window.open('','_blank');
   if(!w){t22Toast('Allow pop-ups to print the agreement.');return;}
-  w.document.write('<!DOCTYPE html><html><head><title>Resident Binder Agreement</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18;line-height:1.6;font-size:14px}h4{margin:18px 0 6px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.toolbar button{font:14px Arial,sans-serif;padding:9px 16px;border:1.5px solid #1a1a18;border-radius:8px;background:#fff;color:#1a1a18;cursor:pointer}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">\u2190 Back to the agreement</button><span style="font:13px Arial,sans-serif;color:#555;align-self:center">On a phone: the Print button cannot open the printer \u2014 use the browser\u2019s Share button, then Print, or Save to Files for a PDF.</span></div><p><em>This is a copy.</em></p><h2>Resident Binder Agreement</h2>'+textEl.innerHTML+filed+'</body></html>');
+  w.document.write('<!DOCTYPE html><html><head><title>MAR + ADL Agreement</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18;line-height:1.6;font-size:14px}h4{margin:18px 0 6px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}.toolbar button{font:14px Arial,sans-serif;padding:9px 16px;border:1.5px solid #1a1a18;border-radius:8px;background:#fff;color:#1a1a18;cursor:pointer}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">\u2190 Back to the agreement</button><span style="font:13px Arial,sans-serif;color:#555;align-self:center">On a phone: the Print button cannot open the printer \u2014 use the browser\u2019s Share button, then Print, or Save to Files for a PDF.</span></div><p><em>This is a copy.</em></p><h2>MAR + ADL Agreement</h2>'+textEl.innerHTML+filed+'</body></html>');
   w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},250);
 }
 
 async function shareBinderAgreement(){
-  const text='Resident Binder Agreement \u2014 Title22. The agreement is read and signed inside Title22 (Billing, on the MAR / ADL Charting rows) before the Resident Binder add-on can start. Sign in at https://title22.app';
-  if(navigator.share){try{await navigator.share({title:'Resident Binder Agreement',text});return;}catch(e){}}
+  const text='MAR + ADL Agreement \u2014 Title22. The agreement is read and signed inside Title22 (Billing, on the MAR / ADL Charting rows) before the MAR + ADL add-on can start. Sign in at https://title22.app';
+  if(navigator.share){try{await navigator.share({title:'MAR + ADL Agreement',text});return;}catch(e){}}
   try{await navigator.clipboard.writeText(text);t22Toast('Copied \u2014 paste it anywhere to share the agreement note.');}
   catch(e){t22Toast('Use Print to take a copy of the agreement.');}
 }
@@ -7937,7 +7950,7 @@ function t22CartCompute(input) {
   let binderMode, binderUnit = null;
   if (input.binderActive) {
     binderMode = 'on';
-    haveLines.push({ label: 'Resident Binder — MAR · ADL · resident records', note: 'Already on' });
+    haveLines.push({ label: 'MAR + ADL — resident records', note: 'Already on' });
   } else if (!input.agreementKnown) {
     binderMode = 'unknown';
   } else {
@@ -7947,7 +7960,7 @@ function t22CartCompute(input) {
       if (pkgPresent) {
         lines.push({
           kind: 'binder',
-          label: 'Resident Binder — ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
+          label: 'MAR + ADL — ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
           detail: 'Binder: $20 per home — the package price. On its own it is $5 per resident.',
           amount: binderUnit * sel.binderHomes,
           unpriced: !T22_CART_PRICE_READY.binderWithPackage,
@@ -7960,7 +7973,7 @@ function t22CartCompute(input) {
         const residents = Math.max(sel.binderResidents || 0, sel.binderHomes);
         lines.push({
           kind: 'binder',
-          label: 'Resident Binder — ' + residents + (residents === 1 ? ' resident' : ' residents') + ' · ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
+          label: 'MAR + ADL — ' + residents + (residents === 1 ? ' resident' : ' residents') + ' · ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
           detail: 'Binder: $5 per resident per month, counted from your binder roster — it goes up and down as your roster changes. With a package it is $20 per home.',
           amount: binderUnit * residents,
           unpriced: !T22_CART_PRICE_READY.binderPerResident,
@@ -7982,8 +7995,8 @@ function t22CartCompute(input) {
         kind: 'staff',
         label: 'Tello Staff — ' + sel.staffHomes + (sel.staffHomes === 1 ? ' home' : ' homes'),
         detail: bundled
-          ? 'Staff: $5 per home — with the Resident Binder. On its own it is $10.'
-          : 'Staff: $10 per home. With the Resident Binder it is $5.',
+          ? 'Staff: $5 per home — with MAR + ADL. On its own it is $10.'
+          : 'Staff: $10 per home. With MAR + ADL it is $5.',
         amount: staffUnit * sel.staffHomes,
         unpriced: !(bundled ? T22_CART_PRICE_READY.staffBundle : T22_CART_PRICE_READY.staffRegular),
       });
@@ -7998,7 +8011,7 @@ function t22CartCompute(input) {
   const pkgAgreementBlocked = !!sel.pkg && !!input.pkgAgreementKnown && !input.pkgAgreementFiled;
   const pkgAgreementUnknown = !!sel.pkg && !input.pkgAgreementKnown;
   const total = lines.reduce((sum, l) => sum + l.amount, 0);
-  const unpricedNames = lines.filter(l => l.unpriced).map(l => l.kind === 'binder' ? 'The Resident Binder' : (l.kind === 'staff' ? 'Tello Staff at the $5 binder price' : l.label));
+  const unpricedNames = lines.filter(l => l.unpriced).map(l => l.kind === 'binder' ? 'MAR + ADL' : (l.kind === 'staff' ? 'Tello Staff at the $5 binder price' : l.label));
   return { lines, haveLines, total, unpricedNames, modes: { training: trainingMode, binder: binderMode, staff: staffMode }, binderUnit, staffUnit, tier, pkgAgreementBlocked, pkgAgreementUnknown };
 }
 // === END CART LOGIC ===
@@ -8047,51 +8060,50 @@ async function readBinderAddonActive() {
   } catch (e) { return false; }
 }
 
-/* ===== THE BINDERS DOOR (pairing build, Nov 26, 2026) =====
-   Eli's rule: inside Title22 the binder opens ONLY for a subscriber
+/* ===== THE MAR + ADL DOOR (pairing build, Nov 26, 2026; MAR
+   activation, Dec 1, 2026) =====
+   Eli's rule: inside Title22, MAR + ADL opens ONLY for a subscriber
    with the agreement signed — both gates together. This door reads
-   the same two facts the binder app reads (the profiles flag the
+   the same two facts the MAR gate reads (the profiles flag the
    webhook stamps, and the binder_agreements row), names whichever
-   gate is missing, and routes to it. The hand-off carries the user's
-   own Supabase session in the URL fragment — fragments never reach a
-   server — and the binder app stores it where its transport already
-   looks, then scrubs the fragment from the address bar. */
-const T22_BINDER_URL = 'https://binder.title22.app/app/';
-
+   gate is missing, and routes to it. Since the Dec 1, 2026
+   activation the passing state opens the MAR inside Title22 itself
+   — this page — and nothing routes to the standalone binder app
+   any more. */
 async function renderBindersDoor() {
   const el = document.getElementById('binders-door');
   if (!el) return;
   if (!currentFacility || currentFacility.is_demo) {
-    el.innerHTML = '<div class="empty">Pick one of your homes first — the binder belongs to a home.</div>';
+    el.innerHTML = '<div class="empty">Pick one of your homes first — MAR + ADL belongs to a home.</div>';
     return;
   }
-  el.innerHTML = '<div class="empty">Checking your binder...</div>';
+  el.innerHTML = '<div class="empty">Checking MAR + ADL...</div>';
   const [ag, subscribed] = await Promise.all([readBinderAgreement(), readBinderAddonActive()]);
   const signed = ag.known && !!ag.agreement;
   const home = esc(currentFacility.name || 'this home');
   let html;
   if (!ag.known) {
-    html = `<div style="font-size:14px">Title22 could not check the agreement just now, so the binder stays closed until it can.</div>`;
+    html = `<div style="font-size:14px">Title22 could not check the agreement just now, so MAR + ADL stays closed until it can.</div>`;
   } else if (subscribed && signed) {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><div style="font-weight:700;font-size:15px">&#10003; Your binder is open — ${home}</div>
-      <div style="font-size:13px;color:var(--text2)">Agreement signed by ${esc(ag.agreement.signer_name)} &middot; subscription active. Resident records live in the binder's own corner, never in Title22.</div></div>
-      <button class="btn btn-primary" style="font-size:14px" onclick="openBinderApp()">Open the binder</button></div>`;
+      <div><div style="font-weight:700;font-size:15px">&#10003; MAR + ADL is open — ${home}</div>
+      <div style="font-size:13px;color:var(--text2)">Agreement signed by ${esc(ag.agreement.signer_name)} &middot; subscription active. Resident records live in their own covered corner, never in Title22's staff records.</div></div>
+      <button class="btn btn-primary" style="font-size:14px" onclick="openMarApp()">Open MAR</button></div>`;
   } else if (signed && !subscribed) {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">Agreement on file &#10003; — one step left</div>
-      <div style="font-size:13px;color:var(--text2)">Signed by ${esc(ag.agreement.signer_name)}. The binder opens when it is added in Your checkout.</div></div>
+      <div style="font-size:13px;color:var(--text2)">Signed by ${esc(ag.agreement.signer_name)}. MAR + ADL opens when it is added in Your checkout.</div></div>
       <button class="btn btn-primary" style="font-size:14px" onclick="switchTab('billing')">Go to Your checkout</button></div>`;
   } else if (subscribed && !signed) {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">Subscribed &#10003; — the agreement comes next</div>
-      <div style="font-size:13px;color:var(--text2)">No signed agreement, no resident binder. One signature covers the whole binder.</div></div>
+      <div style="font-size:13px;color:var(--text2)">No signed agreement, no MAR + ADL. One signature covers MAR, ADL charting, and resident records.</div></div>
       <button class="btn btn-primary" style="font-size:14px" onclick="openBinderAgreement()">Read &amp; sign the agreement</button></div>`;
   } else {
     html = `<div style="font-size:14px">
-      <div style="font-weight:700;font-size:15px;margin-bottom:6px">Two steps open this binder</div>
-      <div style="color:var(--text2);margin-bottom:4px">1. Sign the Resident Binder agreement — one signature covers MAR, ADL charting, and resident records.</div>
-      <div style="color:var(--text2);margin-bottom:12px">2. Add the binder in Your checkout — it opens the moment both are done.</div>
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px">Two steps open MAR + ADL</div>
+      <div style="color:var(--text2);margin-bottom:4px">1. Sign the MAR + ADL agreement — one signature covers MAR, ADL charting, and resident records.</div>
+      <div style="color:var(--text2);margin-bottom:12px">2. Add MAR + ADL in Your checkout — it opens the moment both are done.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary" style="font-size:14px" onclick="openBinderAgreement()">1 &middot; Read &amp; sign the agreement</button>
         <button class="btn btn-outline" style="font-size:14px" onclick="switchTab('billing')">2 &middot; Go to Your checkout</button>
@@ -8099,22 +8111,14 @@ async function renderBindersDoor() {
   }
   el.innerHTML = html;
   refreshT22BinderGate();
-  t22MarPageGuard();   // mar.html dark page guard — defined at the end of this file
+  t22MarPageGuard();   // mar.html page guard — defined at the end of this file
 }
 
-async function openBinderApp() {
-  try {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session || !session.access_token) { t22Toast('Sign in again, then open the binder.'); return; }
-    const payload = {
-      access_token: session.access_token,
-      refresh_token: session.refresh_token || '',
-      expires_at: session.expires_at || 0,
-      facility: currentFacility ? currentFacility.id : ''
-    };
-    const url = T22_BINDER_URL + '?facility=' + encodeURIComponent(payload.facility) + '#t22=' + encodeURIComponent(JSON.stringify(payload));
-    window.open(url, '_blank');
-  } catch (e) { t22Toast('The binder could not be opened just now — try again.'); }
+/* On this page the MAR is already here: the door's passing state just
+   switches to the MAR tab. (The Nov 26 fragment hand-off to
+   binder.title22.app retired with the Dec 1, 2026 activation.) */
+function openMarApp() {
+  switchTab('mar');
 }
 
 // profiles.title22_staff_addon, the same shape. The column arrives
@@ -8181,9 +8185,9 @@ async function maybeShowCheckoutResult(){
     if(binder&&staff)break;
     tries++; if(tries<4) await new Promise(r=>setTimeout(r,2500));
   }
-  const on=[]; if(binder)on.push('Resident Binder'); if(staff)on.push('Tello Staff');
+  const on=[]; if(binder)on.push('MAR + ADL'); if(staff)on.push('Tello Staff');
   let btns='';
-  if(binder)btns+='<button class="btn" style="background:#fff;color:var(--teal);font-size:12px;font-weight:600;padding:6px 14px;border:none;flex-shrink:0" onclick="switchTab(\'binders\')">Open the binder</button>';
+  if(binder)btns+='<button class="btn" style="background:#fff;color:var(--teal);font-size:12px;font-weight:600;padding:6px 14px;border:none;flex-shrink:0" onclick="switchTab(\'binders\')">Open MAR + ADL</button>';
   if(staff)btns+='<button class="btn" style="background:#fff;color:var(--teal);font-size:12px;font-weight:600;padding:6px 14px;border:none;flex-shrink:0" onclick="openStaffApp()">Open Tello Staff</button>';
   bar.style.background='linear-gradient(90deg,#0F6E56,#1D9E75)';bar.style.color='#fff';bar.style.border='none';
   bar.innerHTML='<div style="font-size:14px"><strong>\u2713 Payment confirmed.</strong> '+(on.length?('Now active on your account: <strong>'+on.join(' \u00b7 ')+'</strong>. They live here in Title22, where you bought them.'):'Your purchase is switching on now \u2014 it will show in Billing within a minute.')+'</div><div style="display:flex;gap:8px;align-items:center;flex-shrink:0">'+btns+dismiss+'</div>';
@@ -8293,15 +8297,15 @@ async function renderCheckoutPanel(force) {
   }
 
   // Resident Binder.
-  h += head + 'Resident Binder</div>';
+  h += head + 'MAR + ADL</div>';
   if (r.modes.binder === 'on') {
-    h += `<div style="${rowBox}"><span style="font-weight:600">Resident Binder — MAR · ADL · resident records</span> <span class="badge badge-green">Already on</span></div>`;
+    h += `<div style="${rowBox}"><span style="font-weight:600">MAR + ADL — resident records</span> <span class="badge badge-green">Already on</span></div>`;
   } else if (r.modes.binder === 'unknown') {
-    h += `<div style="${rowBox}"><span style="font-weight:600">Resident Binder</span><div style="font-size:12px;color:var(--text2);margin-top:4px">We couldn&rsquo;t check your agreement just now, so the binder stays off until we can — try again in a moment.</div></div>`;
+    h += `<div style="${rowBox}"><span style="font-weight:600">MAR + ADL</span><div style="font-size:12px;color:var(--text2);margin-top:4px">We couldn&rsquo;t check your agreement just now, so MAR + ADL stays off until we can — try again in a moment.</div></div>`;
   } else {
     const on = t22CartSel.binder;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Resident Binder — $${r.binderUnit}/mo ${r.binderUnit === 20 ? 'per home' : 'per resident'}</div><div style="font-size:12px;color:var(--text2)">${r.binderUnit === 20 ? 'The package price — with any Title22 package. On its own it is $5 per resident.' : 'On its own — counted from your binder roster. With a Title22 package it is $20 per home.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">MAR + ADL — $${r.binderUnit}/mo ${r.binderUnit === 20 ? 'per home' : 'per resident'}</div><div style="font-size:12px;color:var(--text2)">${r.binderUnit === 20 ? 'The package price — with any Title22 package. On its own it is $5 per resident.' : 'On its own — counted from your binder roster. With a Title22 package it is $20 per home.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
       + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',-1)">−</button><strong>${t22CartSel.binderHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',1)">+</button></div>` : '')
       + (on && r.binderUnit === 5 ? `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:13px">Residents covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(-1)">−</button><strong>${Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes)}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(1)">+</button></div>` : '')
       + (ctx.agreementFiled
@@ -8317,7 +8321,7 @@ async function renderCheckoutPanel(force) {
   } else {
     const on = t22CartSel.staff;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Tello Staff — $${r.staffUnit}/mo per home</div><div style="font-size:12px;color:var(--text2)">${r.staffUnit === 5 ? 'With the Resident Binder. On its own it is $10.' : 'Schedule board · Today&rsquo;s Board · staff directory · Ask Tello copilot. With the Resident Binder it is $5.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('staff')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Tello Staff — $${r.staffUnit}/mo per home</div><div style="font-size:12px;color:var(--text2)">${r.staffUnit === 5 ? 'With MAR + ADL. On its own it is $10.' : 'Schedule board · Today&rsquo;s Board · staff directory · Ask Tello copilot. With MAR + ADL it is $5.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('staff')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
       + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('staff',-1)">−</button><strong>${t22CartSel.staffHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('staff',1)">+</button></div>` : '')
       + `</div>`;
   }
@@ -8661,7 +8665,7 @@ async function resolveTierLimits(){
 // app: loadAppInner has three exits of its own, and a gate that a new exit
 // can skip is not a gate.
 async function loadApp(){
-  t22MarPageGuard();   // mar.html dark page guard — defined at the end of this file
+  t22MarPageGuard();   // mar.html page guard — defined at the end of this file
   await loadAppInner();
   await enforcePaidGate();
   updateEmailVerifyBanner();
@@ -8988,7 +8992,7 @@ async function initFacility(){
   setTimeout(()=>loadDashboardAIBriefing(false),1000);
   t22FirstLanding();
   refreshT22BinderGate();
-  t22MarPageGuard();   // mar.html dark page guard — defined at the end of this file
+  t22MarPageGuard();   // mar.html page guard — defined at the end of this file
 }
 
 // Where a trainer and a student each want to be on their first screen, rather
@@ -9133,6 +9137,32 @@ function applyRoleUI(){
   renderRoleUI();
 }
 
+// ===== NO PHI CARD (MAR activation, Dec 1, 2026) =====
+// Eli's rule: a home that has not signed the agreement stays with the
+// No PHI card; signing + paying is the only thing that takes it down —
+// for that home only, silently. The reads are the door's own two reads
+// (readBinderAgreement + readBinderAddonActive; the second resolves
+// home-level through home_addon_access for team members, never a
+// client-claimed flag). Unknown leaves the card UP: the card is the
+// unsigned state, and no home is shown as PHI-active on an unchecked
+// read. Account-level states (package, trial, free) never move the
+// card. Classroom/sample keeps the flag's answer — the invented
+// roster's card logic was already correct there.
+async function refreshLiteBanner(){
+  try{
+    const banner=document.getElementById('lite-banner');
+    if(!banner)return;
+    if(showMAR){banner.style.display='none';return;}
+    banner.style.display='block';
+    const fac=(typeof currentFacility!=='undefined')?currentFacility:null;
+    if(!fac||fac.is_demo||typeof currentUser==='undefined'||!currentUser)return;
+    const fid=fac.id;
+    const res=await Promise.all([readBinderAgreement(),readBinderAddonActive()]);
+    if(!currentFacility||currentFacility.id!==fid)return;
+    if(res[1]&&res[0].known&&res[0].agreement)banner.style.display='none';
+  }catch(e){/* unknown stays shown — the card is the unsigned state */}
+}
+
 // Every way into the removed sections, closed. Runs at the end of applyRoleUI
 // because that pass sets the same display properties from the role lists and
 // would otherwise put the sidebar entries back.
@@ -9149,6 +9179,11 @@ function applyRoleUI(){
 function applyLiteMode(){
   const banner=document.getElementById('lite-banner');
   if(banner)banner.style.display=showMAR?'none':'block';
+  // The No PHI card follows the HOME's agreement, not only the product
+  // flag (MAR activation, Dec 1, 2026): the line above is the flag's
+  // answer for this instant; refreshLiteBanner() then reads the current
+  // home's two gates and settles the card on them.
+  refreshLiteBanner();
   // The Team Access cards describe each role in one line, and three of them
   // named residents, medications or the MAR — tabs the invited person will
   // never be shown. The markup now carries the Lite wording, so the page is
@@ -18460,39 +18495,68 @@ function renderRefNote(){
 })();
 </script>
 
-<!-- ===== MAR.HTML — DARK PAGE COVER + GUARD (this file only) =====
-     mar.html ships dark: it opens for the binder corner test account
-     (T22_BINDER_TEST_ACCOUNT_ID, eli@title-22.com) and for no one else.
-     Any other signed-in account gets the closed screen below — the page
-     behaves as not-there, the same way the Binders door stays shut and
-     names what is missing. Demo and classroom entries carry no account
-     at all, so those doors stay shut here too (this page is not the
-     public sandbox). The guard is called from loadApp() — every
-     sign-in path runs it — and from the two places
-     refreshT22BinderGate() is called. For the test account the MAR
-     itself still needs both binder gates for the home on screen,
-     exactly as the Binders door checks them; a home missing a gate
-     keeps the legacy behaviour and the door names the missing step. -->
+<!-- ===== MAR.HTML — PAGE COVER + GUARD (this file only) =====
+     mar.html is the MAR + ADL page: it opens for a home whose two gates
+     resolved open (agreement signed + MAR + ADL active, home-level —
+     the same reads the MAR + ADL door makes), for any account. A
+     signed-in account whose home on screen fails a gate gets the
+     closed screen below, naming the step that home is missing; a home
+     whose gates could not be checked gets a "couldn't check" screen,
+     never a "not signed" one. Demo and classroom entries carry no
+     account at all, so those doors stay shut here too (this page is
+     not the public sandbox). The one account that always reaches the
+     page is the binder corner test account
+     (T22_BINDER_TEST_ACCOUNT_ID, eli@title-22.com) — kept as a silent
+     break-glass bypass; for it the MAR itself still needs both gates
+     for the home on screen, exactly as the door checks them. The
+     guard is called from loadApp() — every sign-in path runs it —
+     from the two places refreshT22BinderGate() is called, and from
+     refreshT22BinderGate() itself when the gate reads land, so
+     switching homes re-evaluates. -->
 <div id="t22m-closed" style="display:none;position:fixed;inset:0;z-index:99999;background:#f7f5f0;visibility:visible;align-items:center;justify-content:center;padding:20px">
   <div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;max-width:440px;width:100%">
-    <div style="font-weight:700;font-size:17px;margin-bottom:8px">This page isn&rsquo;t open yet</div>
-    <div style="font-size:14px;color:var(--text2);margin-bottom:16px">The MAR inside Title22 is still being finished, so this page opens for one test account only. Your MAR today is the Resident Binder &mdash; in Title22, open the <strong>Binders</strong> tab for your home.</div>
+    <div style="font-weight:700;font-size:17px;margin-bottom:8px">MAR + ADL isn&rsquo;t open for this home</div>
+    <div id="t22m-closed-body" style="font-size:14px;color:var(--text2);margin-bottom:16px">MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Add MAR + ADL in Your checkout. Both live in Title22, under <strong>Billing</strong> for this home.</div>
     <a class="btn btn-primary" style="font-size:14px;text-decoration:none" href="/">Back to Title22</a>
   </div>
 </div>
 <script>
-function t22mShowClosed(){
+var T22M_CLOSED_COPY={
+  both:'MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Add MAR + ADL in Your checkout. Both live in Title22, under <strong>Billing</strong> for this home.',
+  agreement:'This home has MAR + ADL in its checkout, but the agreement isn&rsquo;t signed yet. MAR + ADL opens the moment it is &mdash; in Title22, open <strong>Billing</strong> for this home and sign the MAR + ADL agreement.',
+  checkout:'This home&rsquo;s agreement is signed, but MAR + ADL isn&rsquo;t in its checkout yet. It opens the moment both are done &mdash; in Title22, open <strong>Billing</strong> for this home.',
+  unknown:'Title22 couldn&rsquo;t check this home&rsquo;s MAR + ADL just now, so this page stays closed until it can. Try again in a moment.',
+  nohome:'MAR + ADL belongs to one of your real homes. Open Title22 and pick the home first &mdash; then this page opens here for it, once its agreement is signed and MAR + ADL is in its checkout.'
+};
+function t22mShowClosed(kind){
   var ov=document.getElementById('t22m-closed');
-  if(!ov||ov.style.display==='flex')return;
+  if(!ov)return;
+  var body=document.getElementById('t22m-closed-body');
+  if(body&&T22M_CLOSED_COPY[kind||'both'])body.innerHTML=T22M_CLOSED_COPY[kind||'both'];
+  if(ov.style.display==='flex')return;
   ov.style.display='flex';
   document.body.style.visibility='visible';
   document.body.style.overflow='hidden';
 }
+function t22mHideClosed(){
+  var ov=document.getElementById('t22m-closed');
+  if(!ov||ov.style.display!=='flex')return;
+  ov.style.display='none';
+  document.body.style.overflow='';
+}
 function t22MarPageGuard(){
   try{
     if(typeof currentUser==='undefined'||!currentUser)return;  // signed out: Title22's own front door is the screen
-    if(currentUser.id===T22_BINDER_TEST_ACCOUNT_ID)return;      // the one account this page is open for
-    t22mShowClosed();
+    if(currentUser.id===T22_BINDER_TEST_ACCOUNT_ID)return;      // break-glass: the corner test account always reaches this page
+    var fac=(typeof currentFacility!=='undefined')?currentFacility:null;
+    if(!fac||fac.is_demo){t22mShowClosed('nohome');return;}
+    var st=(typeof t22BinderGateState!=='undefined')?t22BinderGateState:null;
+    if(!st||st.fid!==fac.id)return;  // this home's gates are still being read — refreshT22BinderGate() re-runs this guard when they land
+    if(st.passed){t22mHideClosed();return;}
+    if(!st.known){t22mShowClosed('unknown');return;}
+    if(!st.agreement&&!st.addon)t22mShowClosed('both');
+    else if(!st.agreement)t22mShowClosed('agreement');
+    else t22mShowClosed('checkout');
   }catch(e){}
 }
 try{
