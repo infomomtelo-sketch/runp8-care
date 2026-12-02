@@ -1277,6 +1277,7 @@
         <strong id="sidebar-facility-name">—</strong>
         <div id="sidebar-facility-type" style="font-size:11px;color:var(--teal);font-weight:500;margin-top:3px"></div>
         <div id="sidebar-facility-demo" style="display:none;margin-top:5px"><span class="badge badge-amber">Demo account</span></div>
+        <div id="sidebar-facility-practice" style="display:none;margin-top:5px"><span class="badge badge-amber">Practice home</span></div>
         <div id="sidebar-role" style="display:none;font-size:11px;color:var(--text2);margin-top:4px"></div>
       </div>
       <div class="nav-group-label">Featured</div>
@@ -1330,6 +1331,17 @@
       <div id="practice-home-banner" style="display:none;background:#fdf3e2;border:1.5px solid #e8a23d;border-radius:var(--radius);padding:10px 16px;margin-bottom:16px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div style="font-size:13.5px;font-weight:500"><strong>Practice home</strong> — everyone here is invented, so you can look around safely. This is not your real home's data.</div>
         <button id="practice-home-goto" class="btn" style="background:#fff;color:#92580a;font-size:12px;font-weight:600;padding:6px 14px;border:1.5px solid #e8a23d;flex-shrink:0" onclick="goToMyRealHome()">Go to my home →</button>
+      </div>
+
+      <!-- Designated practice home (Dec 2, 2026). Sibling of the sample
+           banner above, different claim: the sample's data is invented;
+           a designated practice home is the owner's OWN home, marked
+           practice-only (facilities.is_practice), and the claim is
+           about standing — nothing charted here is a real record.
+           Outside every tab, so it stays on screen while the practice
+           home is open. Shown/hidden by renderPracticeBanner(). -->
+      <div id="practice-flag-banner" style="display:none;background:#fdf3e2;border:1.5px solid #e8a23d;border-radius:var(--radius);padding:10px 16px;margin-bottom:16px;align-items:center;">
+        <div style="font-size:13.5px;font-weight:500"><strong>Practice home</strong> — nothing here is a real record.</div>
       </div>
 
       <!-- DASHBOARD -->
@@ -1719,6 +1731,11 @@
           <div style="font-size:13px;color:var(--text2);margin-bottom:12px">Create a separate sample facility — invented staff, their training and certificates, a compliance checklist and incident reports — to explore Title22 without touching your real records.</div>
           <button class="btn btn-outline" style="font-size:13px" id="seed-demo-btn" data-seed-demo onclick="seedDemoData()"><svg class="ic"><use href="#i-flask"/></svg> Load demo data</button>
           <button class="btn btn-outline" style="font-size:13px" data-seed-demo onclick="seedArfDemoData()"><svg class="ic"><use href="#i-flask"/></svg> Load sample ARF</button>
+        </div>
+        <div class="card" style="margin-top:20px" id="practice-home-card">
+          <div class="card-title">Practice home</div>
+          <div class="error-msg" id="practice-home-error"></div>
+          <div id="practice-home-body"><div style="font-size:13px;color:var(--text2)">Loading…</div></div>
         </div>
         <div class="card" style="margin-top:20px" id="about-title22-card">
           <div class="card-title">About Title22</div>
@@ -2718,7 +2735,13 @@ function t22CornerAccount(){
     return !!(currentUser&&currentUser.id===T22_TEST_ACCOUNT_ID);
   }catch(e){return false;}
 }
-function t22CornerMode(){return t22CornerAccount()||t22BinderHome();}
+function t22CornerMode(){
+  // A designated practice home is never a corner home (Dec 2, 2026):
+  // no corner reads and no corner writes from it, whatever the
+  // account's own standing — practice data does not reach the corner.
+  try{if(currentFacility&&currentFacility.is_practice)return false;}catch(e){}
+  return t22CornerAccount()||t22BinderHome();
+}
 
 // ----- Binder corner transport -----
 // Same session, same shape as t22CornerFetch: the Supabase Bearer token
@@ -2793,13 +2816,13 @@ async function t22BinderFetch(path,opts){
 let t22BinderGateState={fid:null,passed:false,known:false,agreement:false,addon:false};
 function t22BinderHome(){
   try{
-    if(!currentFacility||currentFacility.is_demo)return false;
+    if(!currentFacility||currentFacility.is_demo||currentFacility.is_practice)return false;
     return t22BinderGateState.fid===currentFacility.id&&t22BinderGateState.passed===true;
   }catch(e){return false;}
 }
 async function refreshT22BinderGate(){
   const fac=(typeof currentFacility!=='undefined')?currentFacility:null;
-  if(!fac||fac.is_demo){
+  if(!fac||fac.is_demo||fac.is_practice){
     t22BinderGateState={fid:fac?fac.id:null,passed:false,known:false,agreement:false,addon:false};
     return;
   }
@@ -3286,6 +3309,15 @@ const T22_MAR_PRODUCT = false;   // the product answer, for every paying tier
 let t22SeedingSample = false;    // true only inside the sample seeder
 
 function t22MarAllowed(){
+  // PRACTICE HOME (Dec 2, 2026): a designated practice home never gets
+  // the MAR — not the corner's, not the classroom's. Placed above every
+  // admitting branch so no account-level answer (the Phase-2 test
+  // account included) can open a MAR inside the home the owner marked
+  // as practice. Its MAR + ADL door reads practice-closed instead
+  // (renderBindersDoor). try/catch for the same reason as the classroom
+  // branch below: an unresolved facility read is not evidence about
+  // the home, and the branches below fail closed on their own terms.
+  try{if(currentFacility&&currentFacility.is_practice)return false;}catch(e){}
   if(T22_MAR_PRODUCT)return true;
   // PHASE 2: the corner build admits the MAR for the test account alone,
   // served from the AWS corner (see the corner section above). Every other
@@ -5387,9 +5419,11 @@ function t22TaskApplies(t,type){
   return t22ItemApplies((checklistItems||[]).find(i=>i.id===t.checklist_item_id),type);
 }
 
-// Facilities that count against the tier cap: owned, and not the sample.
+// Facilities that count against the tier cap: owned, not the sample,
+// and not the practice home — practice is not a home the plan houses,
+// so marking one must never push an account over its cap or upsell it.
 function ownedFacilityCount(){
-  return (allFacilities||[]).filter(f=>f&&f.user_id===currentUser?.id&&!isSampleFacility(f)).length;
+  return (allFacilities||[]).filter(f=>f&&f.user_id===currentUser?.id&&!isSampleFacility(f)&&!isPracticeHome(f)).length;
 }
 
 let t22Entitled=false;                    // fail closed: locked until verified this session
@@ -5958,6 +5992,15 @@ async function renderBindersDoor() {
     el.innerHTML = '<div class="empty">Pick one of your homes first — MAR + ADL belongs to a home.</div>';
     return;
   }
+  if (currentFacility.is_practice) {
+    // Practice-closed, with the reason — and no gate reads at all: the
+    // practice home's MAR is off by designation, not by a missing
+    // signature, so there is nothing to check and nothing to sell it.
+    el.innerHTML = `<div style="font-size:14px">
+      <div style="font-weight:700;font-size:15px;margin-bottom:6px">This is your practice home — MAR + ADL stays off here</div>
+      <div style="color:var(--text2)">Practice is for rehearsing the work. Resident records and the MAR belong to a real home, under its own signed agreement — nothing in a practice home is a real record, so the MAR never opens here. If this home becomes a real one, remove the practice mark in Facility information.</div></div>`;
+    return;
+  }
   el.innerHTML = '<div class="empty">Checking MAR + ADL...</div>';
   const [ag, subscribed] = await Promise.all([readBinderAgreement(), readBinderAddonActive()]);
   const signed = ag.known && !!ag.agreement;
@@ -6109,7 +6152,12 @@ async function renderCheckoutPanel(force) {
     return;
   }
   if (!t22CartCtx || force) {
-    const owned = (allFacilities || []).filter(f => f && f.user_id === currentUser.id && !isSampleFacility(f));
+    // The practice home is not an owned home for checkout purposes
+    // (Dec 2, 2026): its beds do not pool into the training tier, and
+    // it can never be a binder or staff home — MAR + ADL and Tello
+    // Staff are real-home products, and practice is neither billed
+    // nor covered. Same exclusion as ownedFacilityCount.
+    const owned = (allFacilities || []).filter(f => f && f.user_id === currentUser.id && !isSampleFacility(f) && !isPracticeHome(f));
     const pooledBeds = owned.reduce((sum, f) => sum + (typeof f.capacity === 'number' ? f.capacity : 0), 0);
     const ent = await resolveEntitlement();
     const paidPlans = ['lite', 'multi', 'starter', 'pro', 'specialist', 'agency', 'edu'];
@@ -6768,6 +6816,7 @@ async function initFacility(){
   const typeLabels={rcfe:'RCFE',cbrc:'CBRC',arf:'ARF'};
   document.getElementById('sidebar-facility-type').textContent=typeLabels[currentFacility.facility_type]||'RCFE';
   renderSidebarDemoTag();
+  renderSidebarPracticeTag();
   const email=currentUser.email||'';
   const initial=email.charAt(0).toUpperCase();
   document.getElementById('user-avatar').textContent=initial;
@@ -6862,6 +6911,7 @@ async function initFacility(){
     const db=document.getElementById('demo-banner');if(db)db.style.display='flex';
   }
   updatePracticeBanner();
+  renderPracticeBanner();
   if(!demoMode&&t22Plan==='trial'&&!t22CoveredByFacility){
     // Not shown on an inherited plan: the countdown belongs to the facility
     // owner's account, this function has no access to it, and "0 days left"
@@ -6985,17 +7035,108 @@ function renderSidebarDemoTag(){
   el.style.display=(currentFacility&&currentFacility.is_demo)?'':'none';
 }
 
+// ===== PRACTICE HOME (Dec 2, 2026) =====
+// Eli: "1 home is for practice home" — and it "should only use as
+// practice because using is like using real ones." An owner may mark
+// ONE of their own homes as the practice home (facilities.is_practice;
+// migration 2026-12-02_title22_practice_home.sql, staged in
+// title22-port/practice-home/). The FLAG — never the name — drives
+// everything, the same discipline as is_demo above: the switcher line
+// and tags here, the every-screen banner, the tier count
+// (ownedFacilityCount), the checkout's owned set, the MAR gate (a
+// practice home never gets a real MAR — see t22MarAllowed,
+// t22BinderHome, t22CornerMode and the door), and the DSS packet's
+// PRACTICE marking. Until Eli runs the migration the column does not
+// exist: select('*') never returns it, every check below answers "not
+// practice", and the app behaves exactly as today — fail-safe in the
+// direction of no change.
+function isPracticeHome(f){return !!(f&&f.is_practice);}
+function practiceAccountBadge(f){
+  return isPracticeHome(f)?' <span class="badge badge-amber">Practice home</span>':'';
+}
+function renderSidebarPracticeTag(){
+  const el=document.getElementById('sidebar-facility-practice');if(!el)return;
+  el.style.display=isPracticeHome(currentFacility)?'':'none';
+}
+function renderPracticeBanner(){
+  const b=document.getElementById('practice-flag-banner');if(!b)return;
+  b.style.display=(!demoMode&&isPracticeHome(currentFacility))?'flex':'none';
+}
+
+// The designation card on the Facility info tab, rendered by
+// renderFacilityInfo. Owners only, real homes only: the practice mark
+// is the owner's statement about what the home IS, so a team member
+// who administers the home does not get to make or move it; and the
+// demo/sample homes already carry their own standing.
+function renderPracticeHomeCard(){
+  const card=document.getElementById('practice-home-card');if(!card)return;
+  const body=document.getElementById('practice-home-body');
+  const f=currentFacility;
+  const mine=!demoMode&&!!f&&!!currentUser&&f.user_id===currentUser.id&&!f.is_demo&&!isSampleFacility(f);
+  if(!mine){card.style.display='none';return;}
+  card.style.display='';
+  if(!body)return;
+  const marked=(allFacilities||[]).find(x=>isPracticeHome(x)&&x.user_id===currentUser.id);
+  if(isPracticeHome(f)){
+    body.innerHTML=`<div style="font-size:13px;color:var(--text2);margin-bottom:12px">This home is your practice home. Work here the way you would in a real home — charting, incidents, the packet — and none of it is a real record: it does not count toward your plan's homes, its residents never bill, its MAR stays off, and anything printed from it is marked PRACTICE.</div>
+    <button class="btn btn-outline" style="font-size:13px" onclick="setPracticeHome(null)">Remove the practice mark</button>`;
+  }else if(marked){
+    body.innerHTML=`<div style="font-size:13px;color:var(--text2);margin-bottom:12px"><strong>${esc(marked.name)}</strong> is your practice home — one home per account carries the mark. Making this home the practice home moves the mark here; the other home becomes a regular home again.</div>
+    <button class="btn btn-outline" style="font-size:13px" onclick="setPracticeHome('${f.id}')">Make this my practice home instead</button>`;
+  }else{
+    body.innerHTML=`<div style="font-size:13px;color:var(--text2);margin-bottom:12px">Mark one home as your practice home: a place to rehearse the work — charting, incidents, the packet — where nothing is a real record. It does not count toward your plan's homes, its residents never bill, its MAR stays off, and anything printed from it is marked PRACTICE.</div>
+    <button class="btn btn-primary" style="font-size:13px" onclick="setPracticeHome('${f.id}')">Make this my practice home</button>`;
+  }
+}
+
+// Make (facilityId = the open home) or remove (null) the practice
+// mark. One per account: a move clears the flag on the account's
+// other homes BEFORE setting the new one, so a failure between the
+// two writes leaves no home marked rather than two. Nothing local
+// changes on a failed write — until the one-time migration runs, the
+// column does not exist and the write errors; the card says that
+// plainly instead of pretending the mark moved.
+async function setPracticeHome(facilityId){
+  if(demoMode)return;
+  const f=currentFacility;
+  if(!f||!currentUser||f.user_id!==currentUser.id)return;
+  const err=document.getElementById('practice-home-error');
+  if(err)err.classList.remove('show');
+  if(facilityId&&t22BinderHome()&&!confirm('This home has MAR + ADL open under a signed agreement. Marking it as your practice home turns its MAR off — the agreement stays on file, and the MAR reopens if you remove the mark. Continue?'))return;
+  try{
+    if(facilityId){
+      const{error:e1}=await sb.from('facilities').update({is_practice:false}).eq('user_id',currentUser.id).eq('is_practice',true);
+      if(e1)throw e1;
+      const{error:e2}=await sb.from('facilities').update({is_practice:true}).eq('id',facilityId);
+      if(e2)throw e2;
+    }else{
+      const{error}=await sb.from('facilities').update({is_practice:false}).eq('id',f.id);
+      if(error)throw error;
+    }
+  }catch(e){
+    if(err){err.textContent='The practice home is not switched on yet — a one-time setup step is still to run. Nothing was changed.';err.classList.add('show');}
+    return;
+  }
+  (allFacilities||[]).forEach(x=>{if(x.user_id===currentUser.id)x.is_practice=facilityId?x.id===facilityId:false;});
+  renderSidebarPracticeTag();
+  renderPracticeBanner();
+  renderFacilitySwitcher();
+  renderFacilityInfo();
+  t22Toast(facilityId?'This home is now your practice home. Nothing here is a real record.':'Practice mark removed — this home is a regular home again.');
+}
+
 function renderFacilitySwitcher(){
   const el=document.getElementById('facility-switcher');if(!el)return;
   if(allFacilities.length<=1){
-    el.innerHTML=`<div style="font-size:11px;color:var(--text2)">${esc(currentFacility.name)}${demoAccountBadge(currentFacility)}</div>`;
+    el.innerHTML=`<div style="font-size:11px;color:var(--text2)">${esc(currentFacility.name)}${demoAccountBadge(currentFacility)}${practiceAccountBadge(currentFacility)}</div>`;
     return;
   }
   el.innerHTML=`
     <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600">Switch facility</div>
     <select onchange="switchFacility(this.value)" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px;outline:none;background:var(--white);color:var(--text);cursor:pointer">
-      ${allFacilities.map(f=>`<option value="${esc(f.id)}" ${f.id===currentFacility.id?'selected':''}>${esc(f.name)}${f.is_demo?' · Demo account':''}</option>`).join('')}
+      ${allFacilities.map(f=>`<option value="${esc(f.id)}" ${f.id===currentFacility.id?'selected':''}>${esc(f.name)}${f.is_demo?' · Demo account':''}${isPracticeHome(f)?' · Practice home':''}</option>`).join('')}
     </select>
+    ${allFacilities.some(f=>isPracticeHome(f))?`<div style="font-size:11px;color:var(--text2);margin-top:6px">1 home is for practice home</div>`:''}
     ${currentUserRole==='administrator'?`<button onclick="addFacilityGuard();closeUserMenu()" style="width:100%;margin-top:6px;padding:5px 8px;border:1.5px dashed var(--border);border-radius:var(--radius);font-size:11px;background:none;cursor:pointer;color:var(--teal);font-weight:500">+ Add new facility</button>`:''}
   `;
 }
@@ -7769,6 +7910,11 @@ async function exportDSSAudit(){
   }
   const residentsD=resR.data||[],staffD=stR.data||[],marD=marR.data||[],incD=incR.data||[];
   const f=currentFacility;
+  // A practice home's packet is a rehearsal artifact, never a record:
+  // it prints in full — rehearsing the hand-off is what the practice
+  // home is for — but marked on every page, so it can never be handed
+  // to an analyst as a real home's packet (Dec 2, 2026).
+  const practice=isPracticeHome(f);
   const yn=v=>v==='yes'?'✓ On file':'✗ MISSING';
   const d=v=>v?new Date(v).toLocaleDateString():'—';
   const th='padding:6px 8px;border:1px solid #ccc;background:#f0f0f0;font-size:11px;text-align:left';
@@ -7796,9 +7942,10 @@ async function exportDSSAudit(){
   const incidentSection=`${sec('Incident reports — 90 days','Reporting requirements — §87211')}
   <table><tr><th style="${th}">Date/time</th><th style="${th}">Resident</th><th style="${th}">Type</th><th style="${th}">Injury</th><th style="${th}">DSS reportable</th><th style="${th}">Description</th><th style="${th}">Corrective action</th></tr>${incRows||`<tr><td style="${td}" colspan="7">No incidents in period</td></tr>`}</table>`;
   const win=window.open('','_blank');
-  win.document.write(`<!DOCTYPE html><html><head><title>DSS Audit Packet — ${esc(f.name)}</title>
-  <style>body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18}table{width:100%;border-collapse:collapse;margin-bottom:8px}h1{font-size:20px;margin-bottom:4px}@media print{h2{page-break-after:avoid}}</style></head><body>
+  win.document.write(`<!DOCTYPE html><html><head><title>DSS Audit Packet — ${esc(f.name)}${practice?' — PRACTICE':''}</title>
+  <style>body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18}table{width:100%;border-collapse:collapse;margin-bottom:8px}h1{font-size:20px;margin-bottom:4px}@media print{h2{page-break-after:avoid}}.practice-foot{border:1.5px solid #A32D2D;color:#A32D2D;padding:8px;font-size:11px;text-align:center;font-weight:700;margin-top:20px}@media print{.practice-foot{position:fixed;bottom:0;left:0;right:0;margin:0;background:#fff}}</style></head><body>
   <h1>DSS Audit Packet — 90-Day Records</h1>
+  ${practice?`<div style="border:2px solid #A32D2D;background:#fdf0f0;color:#A32D2D;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:16px">PRACTICE — NOT A REAL RECORD. This packet was printed from this account's practice home. Nothing in it is a record of care, and it must not be handed to an inspector as one.</div>`:''}
   <div style="font-size:12px;color:#444;margin-bottom:16px">Generated ${new Date().toLocaleString()} · Period ${since.toLocaleDateString()} — ${new Date().toLocaleDateString()} · California Title 22, Div. 6, Ch. 8</div>
   <table><tr><th style="${th}">Facility</th><th style="${th}">Type</th><th style="${th}">License #</th><th style="${th}">Capacity</th><th style="${th}">Administrator</th><th style="${th}">Admin cert # / expiry</th></tr>
   <tr><td style="${td}">${esc(f.name||'')}</td><td style="${td}">${esc((f.facility_type||'').toUpperCase())}</td><td style="${td}">${esc(f.license_number||'—')}</td><td style="${td}">${esc(f.capacity||'—')}</td><td style="${td}">${esc(f.administrator_name||'—')}</td><td style="${td}">${esc(f.administrator_cert_number||'—')} / ${d(f.administrator_cert_expiry)}</td></tr></table>
@@ -7807,6 +7954,7 @@ async function exportDSSAudit(){
   ${marSection}
   ${incidentSection}
   <div style="font-size:10px;color:#888;margin-top:20px">Generated by Title22 (title22.app). Records reflect data entered in the system; verify against source documents.</div>
+  ${practice?`<div class="practice-foot">PRACTICE — not a real record · ${esc(f.name||'')}</div>`:''}
   </body></html>`);
   win.document.close();win.print();
 }
@@ -7976,7 +8124,7 @@ function printChecklist(){
     });
   });
   const win=window.open('','_blank');
-  win.document.write(`<!DOCTYPE html><html><head><title>Title22 Compliance Report</title><style>body{font-family:Arial,sans-serif;padding:20px}table{width:100%;border-collapse:collapse}</style></head><body><h1>Title22 Compliance Report</h1><h2>${esc(facilityName)} · ${today} · ${score}% (${done}/${total})</h2><table>${rows}</table></body></html>`);
+  win.document.write(`<!DOCTYPE html><html><head><title>Title22 Compliance Report</title><style>body{font-family:Arial,sans-serif;padding:20px}table{width:100%;border-collapse:collapse}</style></head><body><h1>Title22 Compliance Report</h1><h2>${esc(facilityName)} · ${today} · ${score}% (${done}/${total})</h2>${isPracticeHome(currentFacility)?`<div style="border:2px solid #A32D2D;background:#fdf0f0;color:#A32D2D;padding:8px 10px;font-size:12px;font-weight:700;margin-bottom:12px">PRACTICE — not a real record. Printed from this account's practice home.</div>`:''}<table>${rows}</table></body></html>`);
   win.document.close();win.print();
 }
 
@@ -8882,6 +9030,7 @@ function renderFacilityInfo(){
   // to offer it and fail.
   const danger=document.getElementById('facility-danger-card');
   if(danger)danger.style.display=(!demoMode&&currentUser&&f.user_id===currentUser.id)?'':'none';
+  renderPracticeHomeCard();
 }
 function openFacilityModal(){
   const f=currentFacility||{};
@@ -8907,6 +9056,7 @@ async function saveFacility(){
   currentFacility={...currentFacility,...payload};
   document.getElementById('sidebar-facility-name').textContent=currentFacility.name;
   renderSidebarDemoTag();
+  renderSidebarPracticeTag();
   renderFacilitySwitcher();
   closeFacilityModal();renderFacilityInfo();
 }
