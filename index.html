@@ -1442,7 +1442,7 @@
         </div>
         <div class="lh-note" style="background:var(--amber-light);border-color:#e6c170;color:var(--text)">
           <strong>Photograph the house, the paperwork in your own name, and your own certificates.</strong>
-          Never photograph a resident, or anybody's medical paperwork. Title22 holds no resident health information and these pictures must not be where it starts.
+          Never photograph a resident, or anybody's medical paperwork. <span id="lh-phi-claim">Title22 holds no resident health information and these pictures must not be where it starts.</span>
         </div>
         <div class="lh-lang" id="lh-lang"></div>
         <div class="lh-bar"><div class="lh-bar-fill" id="lh-bar-fill" style="width:0%"></div></div>
@@ -7093,6 +7093,16 @@ function applyLiteMode(){
   document.querySelectorAll('.role-card-desc[data-full]').forEach(el=>{
     if(showMAR)el.textContent=el.dataset.full;
   });
+  // The Start Your Home photo notice ships with the Lite claim in its
+  // markup — that page's customer is the home that has not opened yet,
+  // so the page is honest before any script runs. A home whose MAR + ADL
+  // is open gets the true sentence in its place: resident records DO
+  // live in this product for that home, in MAR + ADL — just never in
+  // these pictures. Set in both directions, like the role cards above.
+  const lhClaim=document.getElementById('lh-phi-claim');
+  if(lhClaim)lhClaim.textContent=showMAR
+    ?'Resident records belong in MAR + ADL, not in these pictures.'
+    :'Title22 holds no resident health information and these pictures must not be where it starts.';
   // Above the early return, like the role cards: a Classroom account HAS the
   // residents tab, so this is the one case where showMAR is true and these
   // buttons still must not be there. openResidentModal refuses anyway; this
@@ -10814,6 +10824,23 @@ Three things that hold whatever the question is:
    Some people do not see every item: what shows depends on their role in the home. If they cannot find something on this list, say their role may not include it and to ask the home's administrator. Only name screens and buttons from this list or from the rules above. If you are not sure where something is, say so; never guess a path.
 `;
 
+// The character above is written for Lite, and its No-PHI paragraph is a
+// claim about the product. For a home whose MAR + ADL is open (showMAR)
+// the claim is false — that home's resident records are in the facility
+// data the Ask Tello tab sends — so the two Lite claims are swapped for
+// the true ones before the prompt goes out. The chat DOCK does not use
+// this: the dock is a no-PHI surface in every mode by design (it never
+// receives resident data, whatever the home's gate says), so it keeps
+// the character exactly as written.
+function telloCharacterForHome(){
+  if(!showMAR)return TELLO_CHARACTER;
+  return TELLO_CHARACTER
+    .replace('Title22 is No-PHI by design — I do NOT store residents, MARs, medications, or medical records. Those tables are intentionally empty to keep you DSS-privacy safe — there is no resident health information here to leak, and no business associate agreement to sign.',
+      'This home has MAR + ADL: Title22 holds its resident records, medications and MAR here, under the home\u2019s signed agreement, in the covered store the agreement names. The resident and MAR data below is this home\u2019s own.')
+    .replace('If user asks about residents, MARs, meds, say: "Title22 is No-PHI and doesn\'t store residents or MARs. I can help with staff, training, certs, and DSS readiness. For resident care tracking, you\'d need Full (not available in Lite)."',
+      'If user asks about residents, MARs, meds, answer from the facility data below — this home\u2019s resident records live in Title22 (MAR + ADL).');
+}
+
 // App Tello's Cabinet on the Ask Tello screen. Slides in from the right.
 let aiCabFocus=null;
 function openAiCabinet(){
@@ -10878,7 +10905,7 @@ async function sendAIQuery(btn){
       // safe to have in a care home: no clinical judgement about a named
       // resident, and no regulation stated as fact that is not in the data.
       // Both are the same rule the document slots run on — evidence over claim.
-      system:TELLO_CHARACTER+`\n\nFACILITY DATA (everything recorded in Title22 for this facility):\n${facilityContext}`,
+      system:telloCharacterForHome()+`\n\nFACILITY DATA (everything recorded in Title22 for this facility):\n${facilityContext}`,
       messages:aiMessages.slice(-10)
     })});
     const data=await res.json();
@@ -14796,7 +14823,17 @@ async function loadStarterLesson(btn){
         .replace('{{DOC_SLOT_HOWTO}}',
           ['tb_test','cpr_card','first_aid','livescan','mandated_reporter','training_cert']
             .filter(k=>DOC_SLOT_HOWTO[k])
-            .map(k=>DOC_SLOT_HOWTO[k].label+' \u2014 '+DOC_SLOT_HOWTO[k].text).join('\n\n')),
+            .map(k=>DOC_SLOT_HOWTO[k].label+' \u2014 '+DOC_SLOT_HOWTO[k].text).join('\n\n'))
+        // The starter lesson on incident writing carries the Lite claim
+        // in its body. For a home whose MAR + ADL is open the claim is
+        // false — its incident reports DO link a resident — so the
+        // sentence is swapped at seed time, the same moment the marOnly
+        // filter above reads showMAR. Lessons already seeded keep the
+        // body they were seeded with; this governs new seedings.
+        .replace('Incidents describe what happened, not who it happened to. This system holds no resident health information, so a description names a room or a shift.',
+          showMAR
+            ?'Incidents describe what happened. The report links the resident it belongs to; the description itself names a room or a shift.'
+            :'Incidents describe what happened, not who it happened to. This system holds no resident health information, so a description names a room or a shift.'),
       sort_order:LESSON_STARTERS.indexOf(l),active:true
     };
     const ins=r=>sb.from('title22_lessons').insert(r).select().single();
