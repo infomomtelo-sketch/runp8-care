@@ -1276,6 +1276,7 @@
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;color:var(--text2)">Facility</div>
         <strong id="sidebar-facility-name">—</strong>
         <div id="sidebar-facility-type" style="font-size:11px;color:var(--teal);font-weight:500;margin-top:3px"></div>
+        <div id="sidebar-facility-demo" style="display:none;margin-top:5px"><span class="badge badge-amber">Demo account</span></div>
         <div id="sidebar-role" style="display:none;font-size:11px;color:var(--text2);margin-top:4px"></div>
       </div>
       <div class="nav-group-label">Featured</div>
@@ -6766,6 +6767,7 @@ async function initFacility(){
   document.getElementById('sidebar-facility-name').textContent=currentFacility.name;
   const typeLabels={rcfe:'RCFE',cbrc:'CBRC',arf:'ARF'};
   document.getElementById('sidebar-facility-type').textContent=typeLabels[currentFacility.facility_type]||'RCFE';
+  renderSidebarDemoTag();
   const email=currentUser.email||'';
   const initial=email.charAt(0).toUpperCase();
   document.getElementById('user-avatar').textContent=initial;
@@ -6970,16 +6972,29 @@ async function t22LandOnLessonsIfAny(){
   }catch(e){/* stay on the dashboard */}
 }
 
+// The demo home names itself wherever a facility name shows. Keyed on
+// the is_demo flag only: facility names duplicate across accounts (two
+// "Diko Carehome"s; Sunrise copies vs the sandbox), the flag doesn't.
+// Real facilities render exactly as before — the helpers return '' /
+// stay hidden when is_demo is false or absent.
+function demoAccountBadge(f){
+  return (f&&f.is_demo)?' <span class="badge badge-amber">Demo account</span>':'';
+}
+function renderSidebarDemoTag(){
+  const el=document.getElementById('sidebar-facility-demo');if(!el)return;
+  el.style.display=(currentFacility&&currentFacility.is_demo)?'':'none';
+}
+
 function renderFacilitySwitcher(){
   const el=document.getElementById('facility-switcher');if(!el)return;
   if(allFacilities.length<=1){
-    el.innerHTML=`<div style="font-size:11px;color:var(--text2)">${esc(currentFacility.name)}</div>`;
+    el.innerHTML=`<div style="font-size:11px;color:var(--text2)">${esc(currentFacility.name)}${demoAccountBadge(currentFacility)}</div>`;
     return;
   }
   el.innerHTML=`
     <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600">Switch facility</div>
     <select onchange="switchFacility(this.value)" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px;outline:none;background:var(--white);color:var(--text);cursor:pointer">
-      ${allFacilities.map(f=>`<option value="${esc(f.id)}" ${f.id===currentFacility.id?'selected':''}>${esc(f.name)}</option>`).join('')}
+      ${allFacilities.map(f=>`<option value="${esc(f.id)}" ${f.id===currentFacility.id?'selected':''}>${esc(f.name)}${f.is_demo?' · Demo account':''}</option>`).join('')}
     </select>
     ${currentUserRole==='administrator'?`<button onclick="addFacilityGuard();closeUserMenu()" style="width:100%;margin-top:6px;padding:5px 8px;border:1.5px dashed var(--border);border-radius:var(--radius);font-size:11px;background:none;cursor:pointer;color:var(--teal);font-weight:500">+ Add new facility</button>`:''}
   `;
@@ -8881,6 +8896,7 @@ async function saveFacility(){
   if(error){err.textContent=error.message;err.classList.add('show');return;}
   currentFacility={...currentFacility,...payload};
   document.getElementById('sidebar-facility-name').textContent=currentFacility.name;
+  renderSidebarDemoTag();
   renderFacilitySwitcher();
   closeFacilityModal();renderFacilityInfo();
 }
