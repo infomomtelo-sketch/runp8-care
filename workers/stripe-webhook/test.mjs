@@ -1223,6 +1223,46 @@ const perResSub = (id, quantity, status = 'active', extraItems = []) => ({
     && up.form.get('items[1][quantity]') === '5' && !up.form.get('items[0][quantity]'),
     'roster-sync: mixed cart — only the per-resident item is written');
 }
+{ // Practice homes never count (SYNC-SPEC guard, Dec 2, 2026): a home
+  // signed FIRST and marked practice AFTER still holds a filed
+  // agreement — the billing layer drops it before counting anyway.
+  // fg1 carries no is_practice key at all (flag absent = counted as
+  // before, today's behavior); fg-prac is flagged and signed.
+  db.facilities[U.G] = [
+    { id: 'fg1', capacity: 6, is_demo: false },
+    { id: 'fg-prac', capacity: 6, is_demo: false, is_practice: true },
+  ];
+  db.agreements.add('fg1'); db.agreements.add('fg-prac');
+  rosterData.corner['fg1'] = 2; rosterData.corner['fg-prac'] = 7;
+  db.subs['sub_g1'] = { user_id: U.G, stripe_subscription_id: 'sub_g1' };
+  rosterData.subsById['sub_g1'] = perResSub('sub_g1', 1);
+  const callsBefore = rosterData.cornerCalls.length;
+  const res = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg1' } }), env);
+  const body = await res.json().catch(() => ({}));
+  const called = rosterData.cornerCalls.slice(callsBefore).map(c => c.facility);
+  ok(res.status === 200 && body.quantity === 2 && body.homes === 1 && body.active_residents === 2,
+    'roster-sync: signed practice home excluded — quantity is the real home roster only (2)');
+  ok(!called.includes('fg-prac'),
+    'roster-sync: the practice home roster is never even read');
+  // The practice home as the account's ONLY signed home: no binder
+  // homes at all, so nothing syncs and nothing is written — its 7
+  // rehearsal residents move the quantity in neither direction.
+  db.agreements.delete('fg1');
+  const ups = rosterData.updates.length;
+  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg-prac' } }), env);
+  const body2 = await res2.json().catch(() => ({}));
+  ok(res2.status === 200 && body2.synced === false && body2.reason === 'no-binder-homes'
+    && rosterData.updates.length === ups,
+    'roster-sync: practice home alone — no binder homes, nothing written');
+  db.agreements.add('fg1');
+  // An explicit is_practice: false counts exactly as before.
+  db.facilities[U.G][0] = { id: 'fg1', capacity: 6, is_demo: false, is_practice: false };
+  rosterData.corner['fg1'] = 3;
+  const res3 = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg1' } }), env);
+  const body3 = await res3.json().catch(() => ({}));
+  ok(res3.status === 200 && body3.quantity === 3 && body3.homes === 1,
+    'roster-sync: is_practice false — counted as before');
+}
 globalThis.fetch = rosterOrigFetch;
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');

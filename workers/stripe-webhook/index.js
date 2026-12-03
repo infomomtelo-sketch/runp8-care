@@ -936,7 +936,7 @@ function splitAmounts({ portion, firstPaidMonth, invoiceAmount }) {
 // home's invented beds would inflate the portion CTC is owed on.
 async function accountFacilities(env, userId) {
   const res = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/facilities?user_id=eq.${encodeURIComponent(userId)}&select=id,capacity,is_demo`,
+    `${env.SUPABASE_URL}/rest/v1/facilities?user_id=eq.${encodeURIComponent(userId)}&select=id,capacity,is_demo,is_practice`,
     { headers: sbHeaders(env) }
   );
   if (!res.ok) throw new Error('facilities read failed: HTTP ' + res.status);
@@ -1579,6 +1579,9 @@ async function handleCheckout(request, env) {
 // migrations/2026-12-01_title22_binder_roster_sync.sql) — best-effort,
 // exactly like recordCheckoutSession: the audit is traceability, not
 // entitlement, and a not-yet-run migration must not block a sync.
+// Practice homes never count: accountBinderFacilities drops a home
+// flagged is_practice before the agreement intersection, so a home
+// signed first and marked practice after bills none of its roster.
 const BINDER_CORNER_URL = 'https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com';
 
 // Active binders at one home, read from the corner with the owner's
@@ -1601,7 +1604,15 @@ async function cornerActiveResidents(token, facilityId) {
 // sync needs the per-home set, because the count and the floor both
 // run per home.
 async function accountBinderFacilities(env, userId, facilities) {
-  const ids = (facilities || []).map(f => f && f.id).filter(Boolean);
+  // Practice homes never count (SYNC-SPEC guard, Dec 2, 2026): a home
+  // flagged is_practice is dropped BEFORE the agreement intersection,
+  // so its residents never enter the per-resident count even when a
+  // filed binder_agreements row names it — the signed-first,
+  // marked-practice-after case. A facility whose read carries no flag
+  // is not practice: today's behavior for every existing account.
+  const ids = (facilities || [])
+    .filter(f => !(f && f.is_practice === true))
+    .map(f => f && f.id).filter(Boolean);
   if (!ids.length) return [];
   const res = await fetch(
     `${env.SUPABASE_URL}/rest/v1/binder_agreements?facility_id=in.(${encodeURIComponent(ids.join(','))})&select=facility_id`,
