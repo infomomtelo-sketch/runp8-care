@@ -1413,7 +1413,7 @@
           <div class="card-title">Tello Staff</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Schedule board &amp; Today's Board for your homes.</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Free during your 30-day proof — then $10/mo per home, only if you choose it.</div>
-          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px">Opens the separate Tello Staff app — it has its own sign-in.</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px">Opens Tello Staff, signed in with your Title22 account. The time clock still uses each person's own PIN.</div>
           <a class="btn btn-primary" style="font-size:13px" href="https://staff.tello.live" target="_blank" rel="noopener" onclick="openStaffApp();return false;">Open Tello Staff</a>
         </div>
         <div style="margin-top:20px" class="card">
@@ -6135,7 +6135,7 @@ async function openStaffApp() {
         access_token: sess.access_token, refresh_token: sess.refresh_token,
         expires_at: sess.expires_at, facility: currentFacility.id
       }));
-      window.open(base + '/#t22=' + payload, '_blank', 'noopener');
+      window.open(base + '#t22=' + payload, '_blank', 'noopener');
       return;
     }
   } catch (e) { /* fall through to the plain open */ }
