@@ -1182,6 +1182,122 @@ async function handleStaffSyncCompletions(request, env) {
 // is closed, because the sync creates no learner on the portal. Anyone
 // else still needs the gate open or partner-admin.
 
+// ---- Training entitlement: may this home's paid courses open? ------------
+// The creation doors (staff links, enroll-all, the SSO door) have always
+// refused accounts without training. The consumption side — My courses —
+// never checked, so enrollments outlived the entitlement that created
+// them: a trial ended or a package was refunded, and the paid courses
+// already on the portal for that staff email still listed and launched
+// (audit-step0/FREE-FLOW-CHECK.md §2). This resolver is the consumption
+// gate, read live on every My courses / My launch call — nothing is
+// cached, so the moment entitlement returns (resubscribe, refund
+// reversal, a new trial) the same enrollments open again, untouched.
+//
+// WHOSE entitlement: the account that owns the home (facilities.user_id).
+// A staff member signs in as themselves, but the subscription was never
+// theirs — the app says the same thing in resolveMemberEntitlement's
+// note: someone invited onto a team is covered by that facility's plan.
+//
+// THE RESOLUTION mirrors the app's, piece for piece (index.html
+// readSubscription + readEntitlement + readTrainingIncluded, and the
+// Training tab's flag-keyed state), because the flag alone does not
+// carry the whole truth:
+//   - profiles.title22_training_included === true -> entitled. The
+//     stripe-webhook stamps it on a package purchase (package prices
+//     carry training in the price) and on a training add-on purchase —
+//     the add-on is how a free account buys training (Tina's carve-out:
+//     plan 'free', flag true).
+//   - plan 'edu' -> entitled (the permanent classroom tier).
+//   - plan 'trial', unexpired -> entitled (the 90-day trainer trials
+//     practice in Title22; the flag is never stamped for a trial).
+//   - a paid plan (lite/multi/legacy tiers) -> entitled UNLESS the flag
+//     was explicitly written false. Legacy paid accounts predate the
+//     flag (it was never stamped for them — null, not false) and their
+//     doors have always opened on the plan alone. An explicit false is
+//     written by exactly three paths in the webhook, all of them
+//     "training is off": a package refund, an add-on refund, and the
+//     $9 records-only continuation of a refunded subscription — and in
+//     all three the tracking plan deliberately stays on the profile, so
+//     the plan alone would read these accounts as entitled forever.
+//   - a cancellation never un-stamps the flag (the webhook's documented
+//     stance), so a cancelled-but-in-period account stays entitled
+//     until its plan derivation lapses, exactly as the app reads it.
+// Read failure anywhere -> NOT entitled for paid courses (the app's
+// readTrainingIncluded fails false the same way). Samples and completed
+// courses are never behind this gate, so a failed read cannot hide a
+// certificate or the free promise — only pause an unfinished paid
+// course until the next read succeeds.
+const T22_PAID_PLANS = ['lite', 'multi', 'starter', 'pro', 'specialist', 'agency'];
+const T22_PLAN_ALIASES = { 'multi-home': 'multi', 'multi_home': 'multi', 'multihome': 'multi', 'multi home': 'multi', 'multi-facility': 'specialist' };
+function normalisePlanKey(plan) {
+  if (!plan) return plan;
+  const k = String(plan).trim().toLowerCase();
+  return T22_PLAN_ALIASES[k] || k;
+}
+
+// The app's readSubscription, mirrored: active rows only, a dated row
+// whose period end is still ahead wins; an undated row naming a real
+// paid plan is reported separately (dated:false), never simply believed.
+async function readAccountSubscription(env, ownerId) {
+  const r = await REST(env, `subscriptions?user_id=eq.${encodeURIComponent(ownerId)}&status=eq.active&select=plan,current_period_end&order=current_period_end.desc.nullslast&limit=10`);
+  if (!r.ok) return null;
+  const data = await r.json().catch(() => null);
+  if (!Array.isArray(data) || !data.length) return null;
+  const live = data.filter(row => {
+    if (!row.current_period_end) return false;
+    const ends = new Date(row.current_period_end).getTime();
+    return Number.isFinite(ends) && Date.now() < ends;
+  });
+  if (live.length && live[0].plan) return { plan: normalisePlanKey(live[0].plan), dated: true };
+  const undated = data.filter(row => !row.current_period_end && T22_PAID_PLANS.includes(normalisePlanKey(row.plan)));
+  if (undated.length) return { plan: normalisePlanKey(undated[0].plan), dated: false };
+  return null;
+}
+
+// The app's readEntitlement plan derivation, mirrored branch for branch
+// (dated subscription first; then edu / free / paid-with-expiry off the
+// profile; an undated paid subscription speaks only in place of a
+// trial; a trial with no end stamp or a past end derives to 'free').
+export function deriveAccountPlan(profile, sub) {
+  if (sub && sub.dated) return sub.plan;
+  const paidUndated = (sub && !sub.dated) ? sub.plan : null;
+  if (!profile) return paidUndated;
+  const plan = normalisePlanKey(profile.title22_plan) || 'trial';
+  if (plan === 'edu') return 'edu';
+  if (plan === 'free') return 'free';
+  if (T22_PAID_PLANS.includes(plan)) {
+    const exp = profile.title22_plan_expires_at ? new Date(profile.title22_plan_expires_at).getTime() : null;
+    if (exp !== null && (!Number.isFinite(exp) || Date.now() >= exp)) return 'free';
+    return plan;
+  }
+  if (paidUndated) return paidUndated;
+  const ends = profile.title22_trial_ends_at ? new Date(profile.title22_trial_ends_at).getTime() : NaN;
+  if (!Number.isFinite(ends)) return 'free';
+  if (Date.now() >= ends) return 'free';
+  return 'trial';
+}
+
+export async function accountTrainingEntitled(env, facilityId) {
+  try {
+    const f = await REST(env, `facilities?id=eq.${encodeURIComponent(String(facilityId))}&select=user_id`);
+    if (!f.ok) return false;
+    const frow = (await f.json())[0];
+    if (!frow || !frow.user_id) return false;
+    const ownerId = frow.user_id;
+    const [sub, profRes] = await Promise.all([
+      readAccountSubscription(env, ownerId),
+      REST(env, `profiles?id=eq.${encodeURIComponent(ownerId)}&select=title22_plan,title22_trial_ends_at,title22_plan_expires_at,title22_training_included&limit=1`),
+    ]);
+    const profile = profRes.ok ? ((await profRes.json())[0] || null) : null;
+    const flag = profile ? profile.title22_training_included : undefined;
+    if (flag === true) return true;
+    const plan = deriveAccountPlan(profile, sub);
+    if (plan === 'edu' || plan === 'trial') return true;
+    if (plan && T22_PAID_PLANS.includes(plan)) return flag !== false;
+    return false;
+  } catch { return false; }
+}
+
 // ---- My courses: the signed-in person's own training -----------------------
 // POST /api/learnupon/my-courses and /api/learnupon/my-launch — the
 // one-sign-in flow (training-flow/SPEC.md, 2026-12-01): a staff member
@@ -1201,6 +1317,16 @@ async function handleStaffSyncCompletions(request, env) {
 // links and learners FOR other people. These routes only ever read or
 // launch the caller's OWN enrollments, matched to the caller's own staff
 // record — there is nothing here for the gate to protect.
+//
+// They DO sit behind the account's training entitlement (above) — for
+// paid courses only. The four designated SAMPLE courses (Exhibit B of
+// the training agreement; no certificate) are the free promise and are
+// never gated, and a course already completed is a record, not a
+// subscription perk: it stays listed and openable in both states, so an
+// earned certificate can never be hidden by a lapsed plan. An unpaid,
+// unfinished paid course stays VISIBLE while entitlement is off —
+// listed as paused, never deleted, never hidden — and opens again the
+// moment the entitlement returns.
 
 // The portal's enrollment statuses, in the three words the app shows.
 export function enrollmentState(status) {
@@ -1297,14 +1423,21 @@ async function handleMyCourses(request, env) {
   const listed = await listEnrollmentsByEmail(env, email);
   if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
   const order = { in_progress: 0, not_started: 1, done: 2 };
+  const sampleIds = staffCourseIds(env);
+  const entitled = await accountTrainingEntitled(env, own.staff.facility_id);
   const courses = listed.enrollments.map(e => {
     const st = enrollmentState(e.status);
+    const sample = sampleIds.includes(e.course_id);
+    // Paused = a paid course, unfinished, on an account whose training
+    // is off. Samples never pause; a finished course never pauses.
+    const locked = !sample && st.state !== 'done' && !entitled;
     return {
       enrollment_id: e.id, course_id: e.course_id, course_name: e.course_name || 'A course',
       status: e.status, state: st.state, label: st.label, date_completed: e.date_completed,
+      sample, locked,
     };
   }).sort((a, b) => (order[a.state] - order[b.state]) || String(a.course_name).localeCompare(String(b.course_name)));
-  return json({ ...base, state: 'ok', learner_email: email, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  return json({ ...base, state: 'ok', learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 async function handleMyLaunch(request, env) {
@@ -1335,6 +1468,15 @@ async function handleMyLaunch(request, env) {
   if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
   const enrollment = listed.enrollments.find(e => (enrollmentId != null ? e.id === enrollmentId : e.course_id === courseId));
   if (!enrollment) return json({ error: 'course_not_found' }, 404, cors);
+  // The consumption gate, enforced here — the server side is the real
+  // one; the app only renders what my-courses already told it. A sample
+  // course, and any course already completed, launch in both states.
+  // Anything else needs the home's training entitlement, read live.
+  const launchState = enrollmentState(enrollment.status);
+  if (!staffCourseIds(env).includes(enrollment.course_id) && launchState.state !== 'done'
+    && !(await accountTrainingEntitled(env, own.staff.facility_id))) {
+    return json({ error: 'training_not_on' }, 403, cors);
+  }
   // Find-or-create by that same email, so the sign-on lands on the one
   // learner who holds the enrollment — never a second person. A failure
   // here does not block the launch: the enrollment list above already
@@ -1347,6 +1489,54 @@ async function handleMyLaunch(request, env) {
   const url = sqssoUrl(env.LEARNUPON_PORTAL_URL, email, ts, env.LEARNUPON_SQSSO_SECRET)
     + '&redirect_uri=' + encodeURIComponent('/enrollments/' + enrollment.id);
   return json({ url, email }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+// ---- My samples: the free courses, self-served -----------------------------
+// POST /api/learnupon/my-samples — the homepage and the signup page
+// promise the four designated sample courses by name ("open a free
+// account, take the course there"), but until now the only doors that
+// create those enrollments were the partner-gated ones (STAFF_LINKS_OPEN
+// / partner-admin), which exist to stop anyone making learners FOR other
+// people. A plain free account could not reach the promise. This route
+// is the self-serve door: the caller enrolls THEMSELVES — their own
+// staff record, resolved exactly as My courses resolves it — and the
+// enroll machinery it calls (joinStaffGroup) only ever enrolls in
+// LEARNUPON_STAFF_COURSE_IDS, the agreement's designated samples. It
+// cannot widen to a paid course: there is no course input, and the list
+// is the Worker's own configuration. The learner link is made the same
+// way the gated doors make it, so a sample completion files onto the
+// staff record like any other — samples carry no certificate, and the
+// app labels them so.
+async function handleMySamples(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.LEARNUPON_API_USERNAME || !env.LEARNUPON_API_PASSWORD || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    return json({ error: 'not_configured' }, 503, cors);
+  }
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const own = await resolveOwnStaff(user, env, body && body.facility_id);
+  if (own.error === 'facility_not_found') return json({ error: 'facility_not_found' }, 404, cors);
+  if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
+  if (!own.staff) return json({ state: 'no_staff_record' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id };
+  const email = String(own.staff.email || '').trim().toLowerCase();
+  if (!email) return json({ ...base, state: 'no_email' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  if (!staffCourseIds(env).length) return json({ ...base, state: 'not_configured' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const name = splitName(own.staff.full_name || '');
+  const made = await makeStaffInvite(own.staff.id, own.staff.facility_id, user.id, name, email, env);
+  if (made.error) return json({ error: 'samples_failed' }, 502, cors);
+  const g = await joinStaffGroup(env, made.inv);
+  if (g.status === 'off') return json({ ...base, state: 'not_configured' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  if (g.status === 'failed') {
+    console.warn('title22-learnupon: my-samples join failed:', g.note);
+    return json({ error: 'samples_failed' }, 502, cors);
+  }
+  await logStaffJoin(env, made.inv, g, 'title22_my_samples');
+  return json({ ...base, state: 'ok', learner: g.status === 'joined' ? 'enrolled' : 'already_set_up' }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 async function insertRows(env, rows) {
@@ -1410,6 +1600,7 @@ export default {
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname === '/api/learnupon/my-courses') return handleMyCourses(request, env);
     if (url.pathname === '/api/learnupon/my-launch') return handleMyLaunch(request, env);
+    if (url.pathname === '/api/learnupon/my-samples') return handleMySamples(request, env);
     if (url.pathname.startsWith('/t/')) {
       const token = url.pathname.slice(3);
       if (request.method === 'GET') return handleStaffWelcome(token, env);

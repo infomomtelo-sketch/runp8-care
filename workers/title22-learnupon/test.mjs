@@ -3,7 +3,7 @@
 // Payloads are LearnUpon's documented examples, with invented learners.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import worker, { signV1, signV2, toRow, sqssoUrl, courseToEntries, pacificDate, staffLearnerEmail, splitName, joinStaffGroup, staffGroupReady, fileCompletion, listEnrollmentsByEmail } from './index.js';
+import worker, { signV1, signV2, toRow, sqssoUrl, courseToEntries, pacificDate, staffLearnerEmail, splitName, joinStaffGroup, staffGroupReady, fileCompletion, listEnrollmentsByEmail, deriveAccountPlan } from './index.js';
 const T22T = createRequire(import.meta.url)('../../training-rules.js');
 
 let fails = 0;
@@ -30,6 +30,11 @@ const db = {
   // One login already made, for a staff member in another home: its username
   // is taken everywhere, and its auth user is a real row to delete.
   logins: [{ id: 'login-1', staff_id: OTHER_STAFF, facility_id: 'fac-2', username: 'takenname', code_hash: 'seed-hash', login_email: 'staff-99999999-2222-3333-4444-555555555555@staff.title22.app', auth_user_id: 'u-auth-other', attempts: 0 }],
+  // Profile rows by user id, for the entitlement reads (the partner-admin
+  // flag still comes from the stub branch below). fac-1's owner carries a
+  // package: plan lite, training stamped on.
+  profiles: { 'u-owner': { title22_plan: 'lite', title22_training_included: true } },
+  subscriptions: [],
 };
 // Sign-on stubs: token 'owner' is the partner admin, 'member' is not.
 const USERS = { owner: { id: 'u-owner', email: 'Owner@Title22.example' }, member: { id: 'u-member', email: 'member@title22.example' }, stranger: { id: 'u-stranger', email: 'stranger@title22.example' } };
@@ -65,7 +70,9 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify({ users: authUsers }), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/profiles')) {
-    return new Response(JSON.stringify([{ title22_is_partner_admin: url.includes('u-owner') }]), { status: 200 });
+    const pid = (new URL(url).searchParams.get('id') || '').replace('eq.', '');
+    const fixture = (db.profiles && db.profiles[pid]) || {};
+    return new Response(JSON.stringify([{ title22_is_partner_admin: pid === 'u-owner', ...fixture }]), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/learnupon_events')) {
     if (!init.method || init.method === 'GET') {
@@ -169,6 +176,12 @@ globalThis.fetch = async (url, init = {}) => {
       if (!db.trainings.some(t => t.source_ref === r.source_ref && t.topic_area === r.topic_area)) db.trainings.push(r);
     }
     return new Response('', { status: 201 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/subscriptions')) {
+    const uid = (q.get('user_id') || '').replace('eq.', '');
+    const rows = (db.subscriptions || []).filter(s => s.user_id === uid && s.status === 'active')
+      .slice().sort((a, b) => String(b.current_period_end || '').localeCompare(String(a.current_period_end || '')));
+    return new Response(JSON.stringify(rows), { status: 200 });
   }
   // The partner portal's API, for the staff group step.
   if (/^https:\/\/portal2?\.example\/api\/v1\//.test(url)) {
@@ -1094,6 +1107,114 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(r.status === 409 && r.data.error === 'no_email_on_file', 'my-launch: no email on file -> plain refusal, nothing minted');
   ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-launch: still no made-up learner');
 }
+
+// My courses gate + my samples: paid courses pause when the home's
+// training entitlement ends and return when it comes back; samples and
+// finished courses never pause. The entitlement belongs to the home's
+// OWNER (facilities.user_id), resolved live on every call.
+{
+const KEYS = { ...env, LEARNUPON_SQSSO_SECRET: 'sqsso-secret',
+    LEARNUPON_PORTAL_URL: 'https://portal.example', LEARNUPON_API_USERNAME: 'api-user', LEARNUPON_API_PASSWORD: 'api-pass',
+    STAFF_LINKS_OPEN: 'false', LEARNUPON_STAFF_COURSE_IDS: '5321842,5321840,5321836,5321832' };
+  const DAY = 86400e3;
+  const future = new Date(Date.now() + 30 * DAY).toISOString();
+  const past = new Date(Date.now() - 30 * DAY).toISOString();
+  Object.assign(db.facilities, { 'fac-3': 'u-o-lapsed', 'fac-4': 'u-o-refund', 'fac-5': 'u-o-tina', 'fac-6': 'u-o-trial', 'fac-7': 'u-o-free' });
+  Object.assign(db.profiles, {
+    // Trial ran out: plan derives to free, flag off.
+    'u-o-lapsed': { title22_plan: 'trial', title22_trial_ends_at: past, title22_plan_expires_at: null, title22_training_included: false },
+    // Package refunded: the tracking plan stays 'lite' and the $9
+    // records-only row is dated and active — only the explicit false
+    // on the flag says training is off.
+    'u-o-refund': { title22_plan: 'lite', title22_trial_ends_at: null, title22_plan_expires_at: null, title22_training_included: false, title22_package: null },
+    // Tina's shape: free plan, the $20 add-on stamped the flag on.
+    'u-o-tina': { title22_plan: 'free', title22_trial_ends_at: null, title22_plan_expires_at: null, title22_training_included: true },
+    // A live 90-day trial: the flag is never stamped for a trial.
+    'u-o-trial': { title22_plan: 'trial', title22_trial_ends_at: future, title22_plan_expires_at: null, title22_training_included: false },
+    'u-o-free': { title22_plan: 'free', title22_trial_ends_at: null, title22_plan_expires_at: null, title22_training_included: false },
+  });
+  db.subscriptions.push({ user_id: 'u-o-refund', plan: 'lite', status: 'active', current_period_end: future });
+  const G = [
+    ['lapsed', 'fac-3', 'aaaaaaa1-1111-2222-3333-444444444444'],
+    ['refund', 'fac-4', 'aaaaaaa2-1111-2222-3333-444444444444'],
+    ['tina', 'fac-5', 'aaaaaaa3-1111-2222-3333-444444444444'],
+    ['trial', 'fac-6', 'aaaaaaa4-1111-2222-3333-444444444444'],
+    ['free', 'fac-7', 'aaaaaaa5-1111-2222-3333-444444444444'],
+  ];
+  for (const [tag, fac, sid] of G) {
+    const email = tag + '@gate.example';
+    USERS['g-' + tag] = { id: 'u-g-' + tag, email };
+    db.staff[sid] = fac; db.names[sid] = 'Gate ' + tag; db.active[sid] = true; db.staffEmail[sid] = email;
+    db.members.push({ facility_id: fac, user_id: 'u-g-' + tag, role: 'caregiver' });
+    portal.users.push({ id: 810 + portal.users.length, email, first_name: 'Gate', last_name: tag });
+  }
+  const uidOf = (email) => portal.users.find(u => u.email === email).id;
+  portal.enrollmentRows.push(
+    { id: 9501, user_id: uidOf('lapsed@gate.example'), course_id: 777001, course_name: 'Paid Course A', email: 'lapsed@gate.example', status: 'in_progress', date_completed: null },
+    { id: 9502, user_id: uidOf('lapsed@gate.example'), course_id: 777002, course_name: 'Paid Course B', email: 'lapsed@gate.example', status: 'completed', date_completed: '2026-11-01T10:00:00Z' },
+    { id: 9503, user_id: uidOf('lapsed@gate.example'), course_id: 5321840, course_name: 'Infection Control', email: 'lapsed@gate.example', status: 'not_started', date_completed: null },
+    { id: 9504, user_id: uidOf('refund@gate.example'), course_id: 777001, course_name: 'Paid Course A', email: 'refund@gate.example', status: 'in_progress', date_completed: null },
+    { id: 9505, user_id: uidOf('tina@gate.example'), course_id: 777001, course_name: 'Paid Course A', email: 'tina@gate.example', status: 'in_progress', date_completed: null },
+    { id: 9506, user_id: uidOf('trial@gate.example'), course_id: 777001, course_name: 'Paid Course A', email: 'trial@gate.example', status: 'in_progress', date_completed: null },
+  );
+  const hdr = (tag) => ({ Origin: 'https://title22.app', Authorization: 'Bearer g-' + tag });
+  const mine = (h, body) => call('/api/learnupon/my-courses', { headers: h, e: KEYS, body: JSON.stringify(body || {}) });
+  const launch = (h, body) => call('/api/learnupon/my-launch', { headers: h, e: KEYS, body: JSON.stringify(body || {}) });
+  const samples = (h, body) => call('/api/learnupon/my-samples', { headers: h, e: KEYS, body: JSON.stringify(body || {}) });
+
+  ok(deriveAccountPlan({ title22_plan: 'multi-home' }, null) === 'multi', 'gate: plan aliases fold like the app');
+  ok(deriveAccountPlan({ title22_plan: 'lite', title22_plan_expires_at: past }, null) === 'free', 'gate: a paid plan past its expiry derives to free');
+
+  let r = await mine(hdr('lapsed'), { facility_id: 'fac-3' });
+  ok(r.status === 200 && r.data.training_on === false, 'gate: lapsed trial -> training_on false');
+  const lc = Object.fromEntries(r.data.courses.map(c => [c.course_id, c]));
+  ok(lc[777001].locked === true && lc[777001].sample === false, 'gate: unfinished paid course listed but locked — paused, not hidden, not deleted');
+  ok(lc[777002].locked === false && lc[777002].state === 'done', 'gate: completed paid course stays open — a certificate is a record');
+  ok(lc[5321840].sample === true && lc[5321840].locked === false, 'gate: a sample course never locks');
+  r = await launch(hdr('lapsed'), { facility_id: 'fac-3', enrollment_id: 9501 });
+  ok(r.status === 403 && r.data.error === 'training_not_on', 'gate: launch of a paused paid course refused, with the reason');
+  r = await launch(hdr('lapsed'), { facility_id: 'fac-3', enrollment_id: 9502 });
+  ok(r.status === 200 && !!r.data.url, 'gate: launch of the completed course opens while unentitled');
+  r = await launch(hdr('lapsed'), { facility_id: 'fac-3', enrollment_id: 9503 });
+  ok(r.status === 200 && !!r.data.url, 'gate: launch of a sample opens while unentitled');
+
+  r = await mine(hdr('refund'), { facility_id: 'fac-4' });
+  ok(r.data.training_on === false && r.data.courses[0].locked === true, 'gate: refunded package (flag written false, plan still lite) -> paused');
+  r = await launch(hdr('refund'), { facility_id: 'fac-4', enrollment_id: 9504 });
+  ok(r.status === 403 && r.data.error === 'training_not_on', 'gate: refunded launch refused');
+
+  r = await launch(hdr('tina'), { facility_id: 'fac-5', enrollment_id: 9505 });
+  ok(r.status === 200, 'gate: free plan + add-on flag -> paid course opens (the add-on carve-out)');
+  r = await launch(hdr('trial'), { facility_id: 'fac-6', enrollment_id: 9506 });
+  ok(r.status === 200, 'gate: live trial, flag never stamped -> paid course opens');
+
+  // Restore is a live read, not a cached denial: stamp the flag and the
+  // very same enrollment opens, with no re-enrollment anywhere.
+  db.profiles['u-o-lapsed'].title22_training_included = true;
+  r = await launch(hdr('lapsed'), { facility_id: 'fac-3', enrollment_id: 9501 });
+  ok(r.status === 200 && !!r.data.url, 'gate: entitlement back on -> the same enrollment launches again');
+  db.profiles['u-o-lapsed'].title22_training_included = false;
+
+  // Samples, self-served: a plain free account reaches the promise.
+  r = await samples(hdr('free'), { facility_id: 'fac-7' });
+  ok(r.status === 200 && r.data.state === 'ok', 'my-samples: free account self-enrolls');
+  const freeUid = uidOf('free@gate.example');
+  const joined = portal.enrollments.filter(e => e.user_id === freeUid).map(e => e.course_id).sort((a, b) => a - b);
+  ok(JSON.stringify(joined) === JSON.stringify([5321832, 5321836, 5321840, 5321842]), 'my-samples: exactly the four designated samples — the door cannot widen');
+  ok(db.links.some(l => l.learner_email === 'free@gate.example' && l.facility_id === 'fac-7'), 'my-samples: learner link made, so a sample completion files to the staff record');
+  // The portal now reports them (its own rows); they list as samples.
+  [5321842, 5321840, 5321836, 5321832].forEach((cid, i) => portal.enrollmentRows.push(
+    { id: 9701 + i, user_id: freeUid, course_id: cid, course_name: 'Sample ' + cid, email: 'free@gate.example', status: 'not_started', date_completed: null }));
+  r = await mine(hdr('free'), { facility_id: 'fac-7' });
+  ok(r.data.courses.length === 4 && r.data.courses.every(c => c.sample && !c.locked), 'my-samples: samples list as samples, unlocked, on a free account');
+  r = await samples(hdr('free'), { facility_id: 'fac-7' });
+  ok(r.status === 200 && r.data.state === 'ok', 'my-samples: tapping again is a no-op success (already enrolled)');
+  r = await call('/api/learnupon/my-samples', { headers: { Origin: 'https://title22.app' }, e: KEYS, body: '{}' });
+  ok(r.status === 401, 'my-samples: no sign-in -> 401');
+  r = await samples(hdr('free'), { facility_id: 'fac-1' });
+  ok(r.status === 404 && r.data.error === 'facility_not_found', 'my-samples: a home that is not theirs -> 404');
+}
+
 
 insertStatus = 201;
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
