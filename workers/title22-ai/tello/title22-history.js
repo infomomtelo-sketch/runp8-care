@@ -22,7 +22,7 @@ THE PRODUCT TODAY
 - A public sandbox (title22.app/?demo=1) shows one invented home, "Sunrise Demo Home (Sample)". A 30-Day Proof pilot (title-22.com/pilot/) shows several homes to an owner who runs more than one.
 
 NO PHI: THE LINE THAT DEFINES THE PRODUCT
-- Title22 holds no resident health information: no resident records, no medications, no MAR, no LIC 601 or 602A. They were removed and the data purged in early September 2026. That is why there is no business associate agreement to sign and why it can cost $29.
+- Title22's core holds no resident health information: no resident records, no medications, no MAR, no LIC 601 or 602A. They were removed from the core and the data purged in early September 2026. That is why the core needs no business associate agreement and why it can cost $29. Since 2026-12-02 there is one paid exception: a home that buys the MAR + ADL add-on and signs its agreement keeps resident and medication records in a separate covered store, under a signed business associate agreement — never in the core.
 - The one exception, approved by the owner on 2026-09-09: a Classroom account (for trainers teaching students) sees eight invented practice residents and a practice MAR in the sample home only. The roster is fixed; nobody can type a real name into it.
 - Incident reports (LIC 624) are kept, with no resident linked or named.
 - Free-text boxes refuse Social Security numbers, emails, phone numbers, medical record numbers and date-of-birth or insurance markers. They do not try to detect names, on purpose: that caught ordinary phrases like "Fire Drill".

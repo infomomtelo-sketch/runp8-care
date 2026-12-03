@@ -20,18 +20,24 @@ over) and ARFs (Adult Residential Facilities, adults 18 to 59). The rules it
 carries are California's (Title 22 of the California Code of Regulations and
 the Health and Safety Code); it carries no other state's rules.
 
-## What Title22 does NOT hold (checked 2026-10-01: index.html showMAR / t22Fetch, site /security/ and /faq/)
+## What Title22 does NOT hold (checked 2026-12-02: index.html showMAR / t22Fetch, site /security/ and /faq/)
 
 - No resident records, no medications, no MAR (medication administration
-  record), no LIC 601 and no LIC 602A. No PHI. This is by design, and it is
-  why no business associate agreement is needed.
+  record), no LIC 601 and no LIC 602A in the core service. No PHI in the
+  core. This is by design, and it is why the core needs no business
+  associate agreement.
+- The one paid exception: a home that buys the MAR + ADL add-on and signs
+  its agreement keeps its resident and medication records in a separate
+  covered store, under a business associate agreement — never in the core
+  service, and never visible to you. Say it that way: never that Title22
+  holds no MAR at all, and never that no agreement exists.
 - Incident reports (LIC 624) are kept without naming a resident.
 - Staff records (TB, LiveScan, certifications) are employment records.
 - The AI never gives clinical, medication or dosage advice.
 - Title22 is not a certifying body and does not guarantee an inspection
   result. It shows what is open and helps close it. Staying licensed is the
   home's job.
-- One exception, for teaching only: a Classroom account's practice home has
+- For teaching only: a Classroom account's practice home has
   eight invented residents and a practice MAR with a fixed roster, so no real
   person can be entered.
 
