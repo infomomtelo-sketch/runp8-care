@@ -1838,8 +1838,8 @@
             <div class="modal-header"><h3 id="staff-login-modal-title">Make a staff login</h3><button class="modal-close" onclick="closeStaffLoginModal()">×</button></div>
             <p style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
             <div class="form-group"><label>Staff member</label><select id="staff-login-staff"></select></div>
-            <div class="form-group"><label>Username</label><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off"/></div>
-            <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1"><input type="text" id="staff-login-code-input" placeholder="At least 6 characters" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" onclick="generateStaffLoginCode()">Generate</button></div></div>
+            <div class="form-group"><label>Username</label><div style="display:flex;gap:8px"><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off" style="flex:1;min-width:0"/><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-username-input',this)">Copy</button></div></div>
+            <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1;min-width:0"><input type="text" id="staff-login-code-input" placeholder="At least 6 characters" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" onclick="generateStaffLoginCode()">Generate</button><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-code-input',this)">Copy</button></div></div>
             <div class="error-msg" id="staff-login-modal-error"></div>
             <div class="modal-footer"><button class="btn btn-outline" onclick="closeStaffLoginModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffLogin()">Save login</button></div>
           </div>
@@ -13482,6 +13482,26 @@ async function showStaffLoginModal(staffId){
 function closeStaffLoginModal(){document.getElementById('staff-login-modal').classList.remove('open');}
 function generateStaffLoginCode(){
   document.getElementById('staff-login-code-input').value=t22StaffLoginRandomCode();
+}
+// Copy a maker field's CURRENT value (read at tap time — after Generate,
+// after typing) so the owner never hand-transcribes the pair they are
+// about to hand over. Maker modal only: nothing here can reveal or copy
+// a code after it is saved. Follows copyPartnerMessage's shape, with a
+// select-and-say-so last resort for webviews with no working clipboard.
+function copyStaffLoginField(inputId,btn){
+  const el=document.getElementById(inputId);
+  if(!el)return;
+  const val=el.value;
+  if(!val){t22Toast('Nothing to copy yet — the field is empty.');return;}
+  const done=()=>{if(btn){const orig=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>{btn.textContent=orig;},2000);}};
+  const fallback=()=>{
+    try{el.focus();el.select();if(document.execCommand('copy')){done();return;}}catch(e){}
+    try{el.focus();el.select();}catch(e){}
+    t22Toast('Copy didn\u2019t work here — the text is selected, long-press to copy it.');
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(val).then(done,fallback);
+  }else fallback();
 }
 async function saveStaffLogin(){
   const err=document.getElementById('staff-login-modal-error');
