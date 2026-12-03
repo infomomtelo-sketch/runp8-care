@@ -8652,6 +8652,7 @@ function openStaffModal(staffId){
   document.getElementById('staff-role-search').value=ROLE_LABELS[roleVal]||roleVal;
   document.getElementById('staff-hire-date').value=s?.hire_date||'';
   document.getElementById('staff-phone').value=s?.phone||'';
+  document.getElementById('staff-email').value=s?.email||'';
   document.getElementById('staff-active').value=s===null?'true':(s.active===true?'true':'false');
   document.getElementById('staff-tb-date').value=s?.tb_test_date||'';
   document.getElementById('staff-tb-due').value=s?.tb_test_due||s?.tb_test_expiry||'';
@@ -8700,6 +8701,7 @@ async function saveStaff(andAddAnother){
     role:document.getElementById('staff-role').value,
     hire_date:document.getElementById('staff-hire-date').value||null,
     phone:document.getElementById('staff-phone').value.trim()||null,
+    email:document.getElementById('staff-email').value.trim().toLowerCase()||null,
     active:isActive,
     tb_test_date:document.getElementById('staff-tb-date').value||null,
     tb_test_due:document.getElementById('staff-tb-due').value||null,
@@ -16972,6 +16974,7 @@ function renderRefNote(){
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:-4px 0 12px;cursor:pointer"><input type="checkbox" id="staff-assists-med" style="width:16px;height:16px;accent-color:var(--teal)"/> Assists residents with their medication (adds the medication training check)</label>
       <div class="form-group"><label>Hire date</label><input type="date" id="staff-hire-date"/></div>
       <div class="form-group"><label>Phone</label><input type="text" id="staff-phone" placeholder="(559) 555-0100"/></div>
+      <div class="form-group"><label>Email</label><input type="email" id="staff-email" placeholder="name@example.com"/><div class="field-hint">Training completions file to this record by email. No email — completions can't land here.</div></div>
       <div class="form-group"><label>Status</label><select id="staff-active"><option value="true">Active</option><option value="false">Inactive / Terminated</option></select></div>
     </div>
     <div style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--border)">TB Test</div>
