@@ -135,6 +135,15 @@
   .t22b .scalepicks{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
   .t22b button.scalepick{font:inherit;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:8px 10px;font-size:13px;text-align:left;max-width:250px}
   .t22b button.scalepick.on{background:#1c1c1c;color:#fff;font-weight:600}
+  .t22b .skinfigs{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px}
+  .t22b .skinfig{flex:1 1 140px;max-width:220px}
+  .t22b .skinfig .side-label{font-weight:700;font-size:13px;margin-bottom:4px;text-align:center}
+  .t22b .skinfig svg{width:100%;height:auto;display:block;background:#fff;border:2px solid #1c1c1c;border-radius:8px;cursor:crosshair}
+  .t22b .skinfigs.ro .skinfig svg{cursor:default}
+  .t22b .skinfig circle.skindot{cursor:pointer}
+  .t22b .skinstatus{display:inline-block;background:#1c1c1c;color:#fff;border-radius:22px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+  .t22b .skinview{background:#fff;border:2px solid #1c1c1c;border-radius:8px;padding:12px 14px;margin:0 0 14px}
+  .t22b .skinview p{margin:4px 0}
   .t22b button.t22b-btn:active{background:#e8e2d2}
   .t22b-picker{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
   .t22b-picker button.t22b-pick{border-radius:22px;white-space:nowrap}
@@ -5027,40 +5036,119 @@ function t22bAddSeizure(res){
   });
 }
 
-// --- Skin Check: the skin looked at, area by area — what was
-// found and what was done. Entries ride the corner's skinLog
-// list (append field "skinLog"). ---
+// --- Skin Check: the real form, photographed at Victoria's
+// Care Home (Dec 4, 2026) — a body figure to mark, a record to
+// write. Body Part: front + back figures; tap to place a red
+// dot, tap a dot (or double-click) to take it off, Reset dots
+// clears. Record: Date/Time · Condition (a plain text field —
+// the real screen's dropdown list was never photographed, so
+// no list is invented) · Detail (required) · the Skin
+// Assessment chip groups in the screen's own words. One save
+// writes ONE skinLog append entry carrying the picks and the
+// dots ({side, x, y} — x/y are percentages of the figure).
+// Photo attach is a named gap: no wiring in this pass, and no
+// dead photo button is rendered. ---
+const T22B_SKIN_STATUS=['New','Improved','The same','Worsen'];
+const T22B_SKIN_MOISTURE=['Normal','Dry Flaking','Oily','Clammy'];
+const T22B_SKIN_TEMP=['Normal','Cool','Warm'];
+const T22B_SKIN_COLOR=['Normal','Pink','Pale','Flushed'];
+const T22B_SKIN_PATH='M54,32 C46,34 38,38 34,45 C28,59 22,87 18,113 C17,119 22,122 25,118 C30,105 35,89 40,75 C43,85 42,101 43,117 C44,133 45,151 46,169 C47,191 47,215 48,233 C48,239 54,240 55,235 C57,215 58,191 59,169 C59.5,161 60,154 60,147 C60,154 60.5,161 61,169 C62,191 63,215 65,235 C66,240 72,239 72,233 C73,215 73,191 74,169 C75,151 76,133 77,117 C78,101 77,85 80,75 C85,89 90,105 95,118 C98,122 103,119 102,113 C98,87 92,59 86,45 C82,38 74,34 66,32 Z';
+let t22bSkinSel={status:'',moisture:'',temperature:'',color:''};
+let t22bSkinDots=[];
+let t22bSkinViewIdx=-1;
+let t22bSkinFormResId=null;
+function t22bSkinFigureHTML(side,dots){
+  const circles=(dots||[]).map(function(d,i){
+    if(!d||d.side!==side)return '';
+    return '<circle class="skindot" data-t22b-skindot="'+i+'" cx="'+(d.x*1.2).toFixed(1)+'" cy="'+(d.y*2.6).toFixed(1)+'" r="4.5" fill="#d42a1e" stroke="#fff" stroke-width="1.2"/>';
+  }).join('');
+  return '<svg viewBox="0 0 120 260" data-t22b-skinfig="'+side+'" role="img" aria-label="Body, '+side+'">'
+    +'<circle cx="60" cy="18" r="13" fill="#f6e8da" stroke="#1c1c1c" stroke-width="2"/>'
+    +'<path d="'+T22B_SKIN_PATH+'" fill="#f6e8da" stroke="#1c1c1c" stroke-width="2" stroke-linejoin="round"/>'
+    +(side==='back'?'<line x1="60" y1="36" x2="60" y2="140" stroke="#b9a58f" stroke-width="1.5" stroke-dasharray="4 4"/>':'')
+    +circles+'</svg>';
+}
+function t22bSkinFigsHTML(dots){
+  return ['front','back'].map(function(side){
+    return '<div class="skinfig"><div class="side-label">'+(side==='front'?'Front':'Back')+'</div>'
+      +t22bSkinFigureHTML(side,dots)+'</div>';
+  }).join('');
+}
+function t22bSkinPicksHTML(kind,items){
+  return '<div class="scalepicks">'+items.map(function(v){
+    return '<button type="button" class="scalepick'+(t22bSkinSel[kind]===v?' on':'')+'" data-t22b-skinpick="'+kind+'" data-val="'+esc(v)+'">'+esc(v)+'</button>';
+  }).join('')+'</div>';
+}
 function t22bSkinBody(res){
+  if(t22bSkinFormResId!==res.id){
+    t22bSkinFormResId=res.id;
+    t22bSkinSel={status:'',moisture:'',temperature:'',color:''};
+    t22bSkinDots=[];t22bSkinViewIdx=-1;
+  }
   const monthName=T22B_MONTH_NAMES[t22bMarM];
-  const entries=(Array.isArray(res.skinLog)?res.skinLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
-    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
-  let h='<p class="form-note">Skin check — the area looked at, what was found, and what was done. · '+monthName+' '+t22bMarY+'</p>'
+  const all=(Array.isArray(res.skinLog)?res.skinLog:[]);
+  const entries=all.map(function(e,i){return{e:e,i:i};}).filter(function(x){return t22bTrkInMonth(x.e.date);})
+    .sort(function(a,b){return String(a.e.date||'')<String(b.e.date||'')?1:-1;});
+  let h='<p class="form-note">Skin check — mark the body, name the condition, write what you found. · '+monthName+' '+t22bMarY+'</p>'
     +t22bMonthToolsHTML('skin');
   if(entries.length){
-    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Area</th><th>Finding</th><th>Action</th><th>Initials</th></tr>'
-      +entries.map(function(e){
-        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.area||'')+'</td><td>'+esc(e.finding||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Status</th><th>Condition</th><th>Detail</th><th>Marks</th><th>Initials</th><th></th></tr>'
+      +entries.map(function(x){
+        const e=x.e;
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td>'
+          +'<td>'+(e.status?'<span class="skinstatus">'+esc(e.status)+'</span>':'')+'</td>'
+          +'<td>'+esc(e.condition||e.area||'')+'</td><td>'+esc(e.detail||e.finding||'')+'</td>'
+          +'<td>'+((e.dots&&e.dots.length)?e.dots.length+' mark'+(e.dots.length===1?'':'s'):'')+'</td>'
+          +'<td>'+esc(e.initials||'')+'</td>'
+          +'<td><button type="button" class="t22b-btn" data-t22b-skinview="'+x.i+'">View</button></td></tr>';
       }).join('')+'</table></div>';
   }else{
     h+='<p class="empty-note">No skin checks written for '+monthName+'.</p>';
   }
+  if(t22bSkinViewIdx>=0&&all[t22bSkinViewIdx]){
+    const v=all[t22bSkinViewIdx];
+    h+='<div class="skinview"><h4>Skin check — '+esc(t22bPrettyDate(v.date))+(v.time?' · '+esc(v.time):'')+'</h4>'
+      +'<div class="skinfigs ro">'+t22bSkinFigsHTML(v.dots||[])+'</div>'
+      +(v.condition||v.area?'<p><strong>Condition:</strong> '+esc(v.condition||v.area)+'</p>':'')
+      +(v.status?'<p><strong>Status:</strong> '+esc(v.status)+'</p>':'')
+      +(v.moisture?'<p><strong>Moisture:</strong> '+esc(v.moisture)+'</p>':'')
+      +(v.temperature?'<p><strong>Temperature:</strong> '+esc(v.temperature)+'</p>':'')
+      +(v.color?'<p><strong>Color:</strong> '+esc(v.color)+'</p>':'')
+      +(v.detail||v.finding?'<p><strong>Detail:</strong> '+esc(v.detail||v.finding)+'</p>':'')
+      +(v.action?'<p><strong>Action:</strong> '+esc(v.action)+'</p>':'')
+      +(v.initials?'<p><strong>Initials:</strong> '+esc(v.initials)+'</p>':'')
+      +'<p><button type="button" class="t22b-btn" data-t22b-skinclose="1">Close</button></p></div>';
+  }
   h+='<form class="addbox" id="t22b-form-skin"><h4>Write a skin check</h4>'
+    +'<div class="field"><label>Body Part — tap to mark areas to record, tap a dot to take it off</label>'
+    +'<div class="skinfigs" id="t22b-skin-figs">'+t22bSkinFigsHTML(t22bSkinDots)+'</div>'
+    +'<button type="button" class="t22b-btn" id="t22b-skin-reset">Reset dots</button></div>'
     +t22bFieldHTML('t22b-skin-date','Date','date')
-    +t22bFieldHTML('t22b-skin-area','Area','text','e.g. Heels, Sacrum')
-    +t22bFieldHTML('t22b-skin-finding','Finding','text')
-    +t22bFieldHTML('t22b-skin-action','Action','text')
-    +t22bFieldHTML('t22b-skin-initials','Initials','text')
+    +t22bFieldHTML('t22b-skin-time','Time','text','e.g. 9:15 AM')
+    +t22bFieldHTML('t22b-skin-condition','Condition','text')
+    +'<div class="field"><label for="t22b-skin-detail">Detail</label><textarea id="t22b-skin-detail" rows="3" placeholder="Describe the finding: location, size, appearance, pain or drainage..."></textarea></div>'
+    +'<div class="field"><label>Skin Assessment — Status</label>'+t22bSkinPicksHTML('status',T22B_SKIN_STATUS)+'</div>'
+    +'<div class="field"><label>Skin Assessment — Moisture</label>'+t22bSkinPicksHTML('moisture',T22B_SKIN_MOISTURE)+'</div>'
+    +'<div class="field"><label>Skin Assessment — Temperature</label>'+t22bSkinPicksHTML('temperature',T22B_SKIN_TEMP)+'</div>'
+    +'<div class="field"><label>Skin Assessment — Color</label>'+t22bSkinPicksHTML('color',T22B_SKIN_COLOR)+'</div>'
     +'<button type="submit" class="t22b-btn primary">Add the check</button>'
     +'</form>';
   return h;
 }
 function t22bAddSkin(res){
-  const area=t22bFormVal('t22b-skin-area');
-  if(!area){t22bLogMsg='Write the area checked first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const detail=t22bFormVal('t22b-skin-detail');
+  if(!detail){t22bLogMsg='Write the detail first — what the finding looks like.';t22bLogMsgErr=true;t22bRenderBinder();return;}
   const fid=t22bState?t22bState.facilityId:null;
-  const entry={date:t22bFormVal('t22b-skin-date')||t22bTodayParts().iso,area:area,finding:t22bFormVal('t22b-skin-finding'),action:t22bFormVal('t22b-skin-action'),initials:t22bFormVal('t22b-skin-initials')||t22bSigningAs()};
+  const entry={date:t22bFormVal('t22b-skin-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-skin-time'),condition:t22bFormVal('t22b-skin-condition'),detail:detail,initials:t22bSigningAs()};
+  if(t22bSkinSel.status)entry.status=t22bSkinSel.status;
+  if(t22bSkinSel.moisture)entry.moisture=t22bSkinSel.moisture;
+  if(t22bSkinSel.temperature)entry.temperature=t22bSkinSel.temperature;
+  if(t22bSkinSel.color)entry.color=t22bSkinSel.color;
+  entry.dots=t22bSkinDots.map(function(d){return{side:d.side,x:d.x,y:d.y};});
   if(!Array.isArray(res.skinLog))res.skinLog=[];
   res.skinLog.push(entry);
+  t22bSkinSel={status:'',moisture:'',temperature:'',color:''};
+  t22bSkinDots=[];
   t22bLogMsg='';t22bLogMsgErr=false;
   t22bRenderBinder();
   t22bQueueWrite(async function(){
@@ -5194,6 +5282,53 @@ function t22bWireTrackerWrites(el,res){
         x.classList.toggle('on',String(x.getAttribute('data-val'))===String(t22bToiSel[kind]));
       });
     });
+  });
+  el.querySelectorAll('[data-t22b-skinpick]').forEach(function(b){
+    b.addEventListener('click',function(){
+      const kind=b.getAttribute('data-t22b-skinpick');
+      const val=b.getAttribute('data-val');
+      t22bSkinSel[kind]=(t22bSkinSel[kind]===val?'':val);
+      el.querySelectorAll('[data-t22b-skinpick="'+kind+'"]').forEach(function(x){
+        x.classList.toggle('on',x.getAttribute('data-val')===t22bSkinSel[kind]);
+      });
+    });
+  });
+  const skinFigs=el.querySelector('#t22b-skin-figs');
+  if(skinFigs){
+    let lastTap=null;
+    skinFigs.addEventListener('click',function(ev){
+      const t=ev.target;
+      if(t&&t.getAttribute&&t.getAttribute('data-t22b-skindot')!=null){
+        t22bSkinDots.splice(+t.getAttribute('data-t22b-skindot'),1);
+        lastTap=null;
+        skinFigs.innerHTML=t22bSkinFigsHTML(t22bSkinDots);
+        return;
+      }
+      let svg=t;
+      while(svg&&!(svg.getAttribute&&svg.getAttribute('data-t22b-skinfig')))svg=svg.parentNode;
+      if(!svg)return;
+      const r=svg.getBoundingClientRect();
+      if(!r||!r.width||!r.height)return;
+      const side=svg.getAttribute('data-t22b-skinfig');
+      const x=Math.round(((ev.clientX-r.left)/r.width)*1000)/10;
+      const y=Math.round(((ev.clientY-r.top)/r.height)*1000)/10;
+      const now=(new Date()).getTime();
+      if(lastTap&&lastTap.side===side&&now-lastTap.t<400&&Math.abs(lastTap.x-x)<3&&Math.abs(lastTap.y-y)<3){lastTap=null;return;}
+      lastTap={side:side,x:x,y:y,t:now};
+      t22bSkinDots.push({side:side,x:x,y:y});
+      skinFigs.innerHTML=t22bSkinFigsHTML(t22bSkinDots);
+    });
+    const resetBtn=el.querySelector('#t22b-skin-reset');
+    if(resetBtn)resetBtn.addEventListener('click',function(){
+      t22bSkinDots=[];
+      skinFigs.innerHTML=t22bSkinFigsHTML(t22bSkinDots);
+    });
+  }
+  el.querySelectorAll('[data-t22b-skinview]').forEach(function(b){
+    b.addEventListener('click',function(){t22bSkinViewIdx=+b.getAttribute('data-t22b-skinview');t22bRenderBinder();});
+  });
+  el.querySelectorAll('[data-t22b-skinclose]').forEach(function(b){
+    b.addEventListener('click',function(){t22bSkinViewIdx=-1;t22bRenderBinder();});
   });
 }
 function t22bWireDrills(el){
@@ -5651,10 +5786,10 @@ function t22bPrintPage(page){
     const wrows=(Array.isArray(res.skinLog)?res.skinLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
       .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
     html=t22bSheetHeadHTML('SKIN CHECK',res,monthLabel)
-      +'<table class="sheet-table"><tr><th>Date</th><th>Area</th><th>Finding</th><th>Action</th><th>Initials</th></tr>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Status</th><th>Moisture</th><th>Temperature</th><th>Color</th><th>Condition</th><th>Detail</th><th>Initials</th></tr>'
       +(wrows.length?wrows.map(function(e){
-        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.area||'')+'</td><td>'+esc(e.finding||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
-      }).join(''):'<tr><td colspan="5">No skin checks this month.</td></tr>')
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.moisture||'')+'</td><td>'+esc(e.temperature||'')+'</td><td>'+esc(e.color||'')+'</td><td>'+esc(e.condition||e.area||'')+'</td><td>'+esc(e.detail||e.finding||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="9">No skin checks this month.</td></tr>')
       +'</table></div>';
   }else if(page==='sleep'){
     const zrows=(Array.isArray(res.sleepLog)?res.sleepLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
