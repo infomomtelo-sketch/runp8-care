@@ -3362,6 +3362,17 @@ function t22bWirePicker(el,fn){
 
 // --- Roster: the binder's rosterHTML — the house register in the
 // shape of the LIC 9020 roster, built from each resident's own pages ---
+// The page also carries the shelf's one create (Dec 4, 2026, on Eli's
+// word): + Add resident — the contract's POST /binder/residents
+// (§4.3), name + optional room, the §5.1 create-time fields and
+// nothing else. The cover-sheet info is written separately (§4.11)
+// and is never stuffed into the create. Unlike the log writes, a
+// create is NOT optimistic: the resident exists only when the corner
+// answers 201 with its server id, and a refusal is shown on the page
+// in the notice style — never a silent no-op.
+let t22bRosterMsg='';
+let t22bRosterMsgErr=false;
+let t22bResidentSaving=false;
 function t22bRosterHTML(){
   const rows=t22bActiveResidents().map(function(r){
     const info=r.info||{};
@@ -3371,7 +3382,47 @@ function t22bRosterHTML(){
   return '<div class="page-title">Roster</div>'
     +'<p class="form-note">The house register, in the shape of the LIC 9020 roster.</p>'
     +'<div class="table-wrap"><table class="form"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'
-    +(rows||'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')+'</table></div>';
+    +(rows||'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')+'</table></div>'
+    +(t22bRosterMsg?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
+    +'<div class="addbox"><h3>Add a resident</h3><form id="t22b-form-resident"><div class="cols">'
+    +t22bFieldHTML('t22b-res-name','Name','text','',true)
+    +t22bFieldHTML('t22b-res-room','Room','text','Optional')
+    +'</div><p><button class="t22b-btn primary" type="submit">+ Add resident</button></p></form></div>';
+}
+async function t22bAddResident(){
+  const fid=t22bStateFid;
+  const name=t22bFormVal('t22b-res-name');
+  const room=t22bFormVal('t22b-res-room');
+  if(!name){
+    t22bRosterMsg='Write the resident\u2019s name \u2014 the resident was not added.';
+    t22bRosterMsgErr=true;t22bRenderBinder();return;
+  }
+  if(t22bResidentSaving)return;  // a create is not a log row: one tap, one resident
+  t22bResidentSaving=true;
+  let created=null;
+  try{
+    const resp=await t22BinderFetch('/binder/residents',{method:'POST',body:{resident:{name:name,room:room}},facility:fid});
+    created=resp&&resp.resident?resp.resident:null;
+  }catch(e){
+    t22bResidentSaving=false;
+    t22bRosterMsg='That resident could not be added \u2014 '+(e&&e.message?e.message:'connection problem')+'. Nothing was added.';
+    t22bRosterMsgErr=true;t22bRenderBinder();return;
+  }
+  t22bResidentSaving=false;
+  /* The corner holds the resident now, under its server id: drop the
+     cached state the way a home switch does and re-read, so the
+     Roster and every page's picker render the corner's truth — and
+     the new resident is the selected one. */
+  t22bState=null;t22bStateFid=null;
+  t22bRosterMsg=name+' is on the shelf.';
+  t22bRosterMsgErr=false;
+  try{await t22bEnsureState();}catch(e){/* the next open re-reads */}
+  if(created&&created.id){t22bSelResId=created.id;t22bMarResId=created.id;t22bMedsResId=created.id;}
+  if(t22bStillHere(fid))t22bRenderBinder();
+}
+function t22bWireRoster(el){
+  const f=document.getElementById('t22b-form-resident');
+  if(f)f.addEventListener('submit',function(ev){ev.preventDefault();t22bAddResident();});
 }
 
 // --- Today by pass: today's doses in AM · Noon · PM · Bedtime
@@ -4923,6 +4974,7 @@ function t22bRenderBinder(){
     b.addEventListener('click',function(){
       t22bPage=b.getAttribute('data-t22b-page');
       t22bLogMsg='';t22bLogMsgErr=false;
+      t22bRosterMsg='';t22bRosterMsgErr=false;
       t22bRenderBinder();
     });
   });
@@ -4957,6 +5009,7 @@ function t22bRenderBinder(){
   }
   t22bWireBreaks(el);
   t22bWireDrills(el);
+  t22bWireRoster(el);
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
