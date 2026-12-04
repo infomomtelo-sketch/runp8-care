@@ -132,6 +132,9 @@
   .t22b table.form th,.t22b table.form td{border:1px solid #1c1c1c;padding:9px 8px;text-align:left;vertical-align:top}
   .t22b table.form th{background:#e9e4d4;font-size:14px}
   .t22b button.t22b-btn{font:inherit;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:10px 16px;min-height:48px;font-weight:600}
+  .t22b .scalepicks{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+  .t22b button.scalepick{font:inherit;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;padding:8px 10px;font-size:13px;text-align:left;max-width:250px}
+  .t22b button.scalepick.on{background:#1c1c1c;color:#fff;font-weight:600}
   .t22b button.t22b-btn:active{background:#e8e2d2}
   .t22b-picker{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
   .t22b-picker button.t22b-pick{border-radius:22px;white-space:nowrap}
@@ -3699,8 +3702,15 @@ const T22B_PAGES=[
   ['vitals','Vitals Monitoring','Vitals Monitoring',true],
   ['shower','Shower Log','Shower Log',true],
   ['visits','Physician and Nurse Visit','Physician and Nurse Visit',true],
+  ['adl','ADL Tracker','Activities of Daily Living Tracker',true],
+  ['toileting','Toileting','Toileting',true],
+  ['food','Food','Food',true],
+  ['hygiene','Hygiene','Hygiene',true],
+  ['fall','Fall','Fall',true],
+  ['notes','Notes','Notes',true],
   ['delivered','Delivered Meds','Delivered Meds',false],
   ['breaks','Caregiver Break Log','Caregiver 10-Minute Break Log',false],
+  ['drills','Emergency Drill','Emergency Drill',false],
   ['history','History','History',true]
 ];
 function t22bPageMeta(k){
@@ -4122,6 +4132,554 @@ function t22bPrnMonBody(res){
     +'<button type="button" class="t22b-btn" data-t22b-printpage="prnmon">Print this sheet</button></p>';
 }
 
+// --- TRACKER PAGES (Dec 3, 2026): the home's trackers, one page each ---
+//
+// Eli's word (Dec 3, 2026, 20:09 PT): build the trackers the video
+// inventory (binder-pages-dec03/PAGE-SPEC.md §7) mapped to stores
+// that already exist — the verdict-B eight. Each tracker is its own
+// page in the tracker's own shape: the ADL Tracker (adlLog entries,
+// the care plan's planned levels, the day sign-offs), Toileting (one
+// ADL entry carrying the Bristol / urine / method scales), Food (the
+// eating entries and their % eaten), Hygiene (grooming / oral /
+// bathing entries), Fall (the resident's incident record), Notes
+// (the daily log), and the Emergency Drill (the house's drill log in
+// the facility record). Two named gaps, no page faked: DIRECT CARE —
+// §7.3 maps it to the same dailyLog store and the same paper form
+// ("Daily log pages — narrative") as Notes, and its own structure
+// was never opened, so it would duplicate Notes or invent a form;
+// and the ADL tracker's OBJECTIVE GOALS section — no goals store
+// exists anywhere on the resident, so the page shows the plan's
+// planned levels (which the store does carry) and no goals section.
+const T22B_ADL_CATS=[['bathing','Bathing'],['dressing','Dressing'],['grooming','Grooming'],['oral','Oral care'],['toileting','Toileting'],['continence','Continence care'],['bm','Bowel movements'],['transfer','Transferring'],['mobility','Mobility'],['eating','Eating']];
+const T22B_ADL_OUTCOMES=[['planned','Done as planned'],['more','Needed more help'],['less','Needed less help'],['refused','Refused'],['notoccur','Did not occur']];
+const T22B_ADL_KEYS=[['I','Incomplete'],['C','Completed'],['A','Accomplished With The Assistance Of The Staff'],['B','Accomplished By The Resident Without Assistance'],['N','Not In The Facility'],['T','Not Accomplished Even With Assistance'],['NA','Not Applicable'],['X','X']];
+const T22B_ADL_PCTS=['All','Most','Half','Little','None'];
+const T22B_BRISTOL={1:'Separate hard lumps, like nuts (hard to pass)',2:'Sausage-shaped but lumpy',3:'Like a sausage but with cracks on its surface',4:'Like a sausage or snake, smooth and soft',5:'Soft blobs with clear-cut edges (passed easily)',6:'Fluffy pieces with ragged edges, mushy',7:'Entirely liquid'};
+const T22B_URINE=[['clear','Clear'],['light yellow','Light yellow'],['yellow','Yellow'],['dark yellow','Dark yellow'],['amber','Amber'],['brown','Brown'],['red','Red']];
+const T22B_METHODS=[['toilet','Toilet'],['commode','Commode'],['brief','Brief'],['urinal','Urinal'],['catheter bag','Catheter bag'],['ostomy bag','Ostomy bag']];
+function t22bAdlCatName(cat){for(let i=0;i<T22B_ADL_CATS.length;i++)if(T22B_ADL_CATS[i][0]===cat)return T22B_ADL_CATS[i][1];return cat||'';}
+function t22bAdlOutcomeName(v){for(let i=0;i<T22B_ADL_OUTCOMES.length;i++)if(T22B_ADL_OUTCOMES[i][0]===v)return T22B_ADL_OUTCOMES[i][1];return v||'';}
+function t22bAdlKeyName(k){for(let i=0;i<T22B_ADL_KEYS.length;i++)if(T22B_ADL_KEYS[i][0]===k)return T22B_ADL_KEYS[i][1];return k||'';}
+function t22bAdlBand(slot){
+  if(slot==='AM'||slot==='Breakfast')return 'AM';
+  if(slot==='Noon'||slot==='PM'||slot==='Lunch'||slot==='Dinner')return 'PM';
+  if(slot==='Bedtime'||slot==='NOC'||slot==='Snack')return 'NOC';
+  return '';
+}
+function t22bTrkInMonth(iso){
+  if(!iso)return false;
+  const p=String(iso).split('-');
+  return Number(p[0])===t22bMarY&&(Number(p[1])-1)===t22bMarM;
+}
+function t22bAdlEntries(res,cats){
+  const out=[];
+  (Array.isArray(res.adlLog)?res.adlLog:[]).forEach(function(e){
+    if(cats&&cats.indexOf(e.cat)<0)return;
+    out.push(e);
+  });
+  out.sort(function(a,b){
+    if(String(a.date||'')!==String(b.date||''))return String(a.date||'')<String(b.date||'')?-1:1;
+    return String(a.time||'')<String(b.time||'')?-1:1;
+  });
+  return out;
+}
+/* One ADL write path for every ADL-shaped page (the tracker itself,
+   Toileting, Food, Hygiene): the entry lands on the resident's
+   adlLog through POST /adl/entries, and an entry written onto a day
+   that was already signed flags that day's stamp stale — the same
+   rule the MAR carries — with the updated stamps saved through
+   PUT /adl/meta. */
+function t22bAdlWrite(res,entry){
+  const fid=t22bState?t22bState.facilityId:null;
+  if(!Array.isArray(res.adlLog))res.adlLog=[];
+  res.adlLog.push(entry);
+  let stalePut=null;
+  if(res.adlSignoffs&&res.adlSignoffs[entry.date]&&!res.adlSignoffs[entry.date].stale){
+    res.adlSignoffs[entry.date].stale=true;
+    stalePut=JSON.parse(JSON.stringify(res.adlSignoffs));
+  }
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/adl/entries',{method:'POST',body:{entry:entry},facility:fid});
+      if(stalePut)await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/adl/meta',{method:'PUT',body:{signoffs:stalePut},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bAdlExtraHTML(cat){
+  let h='';
+  if(cat==='bm'||cat==='toileting'){
+    h+='<div class="field"><label>Bristol type'+(cat==='bm'?' (bowel movements are charted by type)':'')+'</label><select id="t22b-adl-bristol"><option value="">Choose</option>';
+    for(let b=1;b<=7;b++)h+='<option value="'+b+'">Type '+b+' \u2014 '+esc(T22B_BRISTOL[b])+'</option>';
+    h+='</select></div>';
+  }
+  if(cat==='toileting'){
+    h+='<div class="field"><label>Urine</label><select id="t22b-adl-urine"><option value="">Choose</option>';
+    T22B_URINE.forEach(function(u){h+='<option value="'+u[0]+'">'+u[1]+'</option>';});
+    h+='</select></div>';
+    h+='<div class="field"><label>Method</label><select id="t22b-adl-method"><option value="">Choose</option>';
+    T22B_METHODS.forEach(function(m){h+='<option value="'+m[0]+'">'+m[1]+'</option>';});
+    h+='</select></div>';
+  }else if(cat==='eating'){
+    h+='<div class="field"><label>How much was eaten</label><select id="t22b-adl-pct"><option value="">Choose</option>';
+    T22B_ADL_PCTS.forEach(function(p){h+='<option value="'+p+'">'+p+'</option>';});
+    h+='</select></div>';
+  }else if(cat==='bathing'){
+    h+='<div class="field"><label>How</label><select id="t22b-adl-detail"><option value="">Choose</option><option>Shower</option><option>Sponge bath</option><option>Bed bath</option></select></div>';
+  }else if(cat==='transfer'){
+    h+='<div class="field"><label>How</label><select id="t22b-adl-detail"><option value="">Choose</option><option>Help of one</option><option>Help of two</option></select></div>';
+  }
+  return h;
+}
+function t22bAdlDetailText(e){
+  const parts=[];
+  if(e.pct)parts.push('% eaten: '+e.pct);
+  if(e.bristol)parts.push('Bristol type '+e.bristol);
+  if(e.urine)parts.push('Urine: '+e.urine);
+  if(e.method)parts.push('Method: '+e.method);
+  if(e.output)parts.push('Output: '+e.output);
+  if(e.smell)parts.push('Smell: '+e.smell);
+  if(e.detail)parts.push(e.detail);
+  return parts.join(' \u00b7 ');
+}
+function t22bAdlBody(res){
+  const info=res.info||{};
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const plan=(res.adlPlan&&typeof res.adlPlan==='object')?res.adlPlan:{};
+  let h='<p class="form-note">'+esc(info.dob||'')+(info.ambulatory?' \u00b7 '+esc(info.ambulatory):'')+' \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('adl');
+  h+='<div class="addbox"><h4>Documentation Keys</h4>'
+    +'<p class="form-note">Use the following keys to track progress in each ADL objective:</p>'
+    +'<div class="table-wrap"><table class="form"><tr><th>Key</th><th>Meaning</th></tr>';
+  T22B_ADL_KEYS.forEach(function(k){h+='<tr><td>'+k[0]+'</td><td>'+esc(k[1])+'</td></tr>';});
+  h+='</table></div></div>';
+  const planCats=Object.keys(plan).filter(function(c){const p=plan[c];return p&&(typeof p==='string'||p.level);});
+  if(planCats.length){
+    h+='<div class="addbox"><h4>Planned assistance</h4>';
+    planCats.forEach(function(c){
+      const p=plan[c];
+      const lvl=typeof p==='string'?p:(p.level||'');
+      let extra='';
+      if(p&&typeof p==='object'&&p.passes&&p.passes.length)extra=' \u00b7 '+p.passes.join(', ');
+      h+='<p class="form-note">'+esc(t22bAdlCatName(c))+' \u2014 '+esc(lvl)+extra+'</p>';
+    });
+    h+='</div>';
+  }
+  const entries=t22bAdlEntries(res,null).filter(function(e){return t22bTrkInMonth(e.date);});
+  const byDate=t22bEntriesByDate(entries);
+  const dates=Object.keys(byDate).sort().reverse();
+  if(!dates.length)h+='<p class="empty-note">No ADL entries for '+monthName+' yet.</p>';
+  const rowHTML=function(e){
+    return '<tr><td>'+esc(e.time||'')+'</td><td>'+esc(t22bAdlCatName(e.cat))+'</td><td>'+esc(e.slot||'')+'</td><td>'+(e.key?esc(e.key)+' \u2014 '+esc(t22bAdlKeyName(e.key)):'')+'</td><td>'+esc(t22bAdlOutcomeName(e.outcome))+'</td><td>'+esc(t22bAdlDetailText(e))+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+  };
+  dates.forEach(function(d){
+    const so=(res.adlSignoffs||{})[d];
+    h+='<h4 style="margin:14px 0 4px">'+esc(t22bPrettyDate(d))+'</h4>';
+    if(so)h+='<p class="form-note">Signed by '+esc(so.initials||'')+(so.time?' at '+esc(so.time):'')+(so.stale?' \u00b7 STALE \u2014 sign again after the later entry':'')+((so.missing&&so.missing.length)?' \u00b7 Still missing at signing: '+esc(so.missing.join(', ')):'')+'</p>';
+    ['AM','PM','NOC'].forEach(function(band){
+      const rows=byDate[d].filter(function(e){return t22bAdlBand(e.slot)===band;});
+      if(!rows.length)return;
+      h+='<p class="form-note" style="margin:8px 0 2px"><strong>'+band+'</strong></p>'
+        +'<div class="table-wrap"><table class="form"><tr><th>Time</th><th>Category</th><th>When</th><th>Key</th><th>Outcome</th><th>Detail</th><th>Note</th><th>Initials</th></tr>'
+        +rows.map(rowHTML).join('')+'</table></div>';
+    });
+    const other=byDate[d].filter(function(e){return !t22bAdlBand(e.slot);});
+    if(other.length){
+      h+='<div class="table-wrap"><table class="form"><tr><th>Time</th><th>Category</th><th>When</th><th>Key</th><th>Outcome</th><th>Detail</th><th>Note</th><th>Initials</th></tr>'
+        +other.map(rowHTML).join('')+'</table></div>';
+    }
+  });
+  h+=t22bSigningAsHTML()
+    +'<form class="addbox" id="t22b-form-adl"><h4>Add an entry</h4>'
+    +t22bFieldHTML('t22b-adl-date','Date','date')
+    +t22bFieldHTML('t22b-adl-time','Time','text','e.g. 7:30 AM')
+    +'<div class="field"><label>Category</label><select id="t22b-adl-cat">'
+    +T22B_ADL_CATS.map(function(c){return '<option value="'+c[0]+'">'+c[1]+'</option>';}).join('')
+    +'</select></div>'
+    +'<div class="field"><label>When</label><select id="t22b-adl-slot"><option>AM</option><option>Noon</option><option>PM</option><option>Bedtime</option><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div>'
+    +'<div class="field"><label>Outcome</label><select id="t22b-adl-outcome">'
+    +T22B_ADL_OUTCOMES.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('')
+    +'</select></div>'
+    +'<div class="field"><label>Documentation key</label><select id="t22b-adl-key"><option value="">\u2014</option>'
+    +T22B_ADL_KEYS.map(function(k){return '<option value="'+k[0]+'">'+k[0]+' \u2014 '+esc(k[1])+'</option>';}).join('')
+    +'</select></div>'
+    +'<div id="t22b-adl-extra">'+t22bAdlExtraHTML('bathing')+'</div>'
+    +t22bFieldHTML('t22b-adl-note','Note','text','Required when refused or did not occur')
+    +'<button type="submit" class="t22b-btn primary">Add to the ADL Tracker</button>'
+    +'</form>'
+    +'<form class="addbox" id="t22b-form-adlsign"><h4>Sign off a day</h4>'
+    +t22bFieldHTML('t22b-adlsign-date','Date','date')
+    +t22bFieldHTML('t22b-adlsign-note','Note for the day (optional)','text')
+    +'<button type="submit" class="t22b-btn">Sign the day</button></form>';
+  return h;
+}
+function t22bAddAdl(res){
+  const initials=t22bSigningAs();
+  if(!initials){t22bLogMsg='Enter your initials first (Signing as).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const outcome=t22bFormVal('t22b-adl-outcome');
+  const note=t22bFormVal('t22b-adl-note');
+  if((outcome==='refused'||outcome==='notoccur')&&!note){
+    t22bLogMsg='A note is required when the outcome is Refused or Did not occur.';t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-adl-date')||t22bTodayParts().iso,cat:t22bFormVal('t22b-adl-cat'),slot:t22bFormVal('t22b-adl-slot'),time:t22bFormVal('t22b-adl-time'),outcome:outcome,note:note,initial:initials};
+  const key=t22bFormVal('t22b-adl-key');if(key)entry.key=key;
+  const br=document.getElementById('t22b-adl-bristol');if(br&&br.value)entry.bristol=Number(br.value);
+  const pc=document.getElementById('t22b-adl-pct');if(pc&&pc.value)entry.pct=pc.value;
+  const ur=document.getElementById('t22b-adl-urine');if(ur&&ur.value)entry.urine=ur.value;
+  const me=document.getElementById('t22b-adl-method');if(me&&me.value)entry.method=me.value;
+  const dt=document.getElementById('t22b-adl-detail');if(dt&&dt.value)entry.detail=dt.value;
+  t22bAdlWrite(res,entry);
+}
+/* The day's due list, from the plan: scheduled passes per category
+   (bathing by its days), the prototype's rule — per-event categories
+   (toileting, continence, bowel movements, eating) are charted as
+   they happen and never count as missing. A shower charted on the
+   Shower Log counts as bathing done (the tracker's own fold-in). */
+function t22bAdlMissing(res,date){
+  const plan=(res.adlPlan&&typeof res.adlPlan==='object')?res.adlPlan:{};
+  const log=Array.isArray(res.adlLog)?res.adlLog:[];
+  const missing=[];
+  const wd=new Date(date+'T12:00:00').getDay();
+  Object.keys(plan).forEach(function(cat){
+    const p=plan[cat];
+    if(!p||typeof p!=='object')return;
+    if(cat==='toileting'||cat==='continence'||cat==='bm'||cat==='eating')return;
+    if(p.passes&&p.passes.length){
+      p.passes.forEach(function(slot){
+        const has=log.some(function(e){return e.date===date&&e.cat===cat&&e.slot===slot;});
+        if(!has)missing.push(t22bAdlCatName(cat)+' '+slot);
+      });
+    }else if(p.days&&p.days.length){
+      if(p.days.indexOf(wd)<0)return;
+      let has=log.some(function(e){return e.date===date&&e.cat===cat;});
+      if(!has&&cat==='bathing')has=(Array.isArray(res.showerLog)?res.showerLog:[]).some(function(s){return s.date===date;});
+      if(!has)missing.push(t22bAdlCatName(cat));
+    }
+  });
+  return missing;
+}
+function t22bSignAdlDay(res){
+  const initials=t22bSigningAs();
+  if(!initials){t22bLogMsg='Enter your initials first (Signing as).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const date=t22bFormVal('t22b-adlsign-date')||t22bTodayParts().iso;
+  const note=t22bFormVal('t22b-adlsign-note');
+  if(!res.adlSignoffs||typeof res.adlSignoffs!=='object')res.adlSignoffs={};
+  res.adlSignoffs[date]={initials:initials,time:t22bTimeNow(),missing:t22bAdlMissing(res,date),stale:false};
+  const body={signoffs:JSON.parse(JSON.stringify(res.adlSignoffs))};
+  if(note){
+    if(!res.adlNotes||typeof res.adlNotes!=='object'||Array.isArray(res.adlNotes))res.adlNotes={};
+    res.adlNotes[date]=note;
+    body.notes=JSON.parse(JSON.stringify(res.adlNotes));
+  }
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/adl/meta',{method:'PUT',body:body,facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Toileting: the video's scales, one ADL entry per event ---
+let t22bToiSel={bristol:'',urine:'',method:''};
+function t22bToiPicksHTML(kind,items){
+  return '<div class="scalepicks">'+items.map(function(it){
+    return '<button type="button" class="scalepick'+(String(t22bToiSel[kind])===String(it[0])?' on':'')+'" data-t22b-toi="'+kind+'" data-val="'+esc(it[0])+'">'+esc(it[1])+'</button>';
+  }).join('')+'</div>';
+}
+function t22bToiletingBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=t22bAdlEntries(res,['toileting','bm']).filter(function(e){return t22bTrkInMonth(e.date);}).reverse();
+  let h='<p class="form-note">'+esc(res.name)+' \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('toileting');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Bowel type</th><th>Urine</th><th>Output</th><th>Smell</th><th>Method</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+(e.bristol?'Type '+e.bristol+' \u2014 '+esc(T22B_BRISTOL[e.bristol]||''):'')+'</td><td>'+esc(e.urine||'')+'</td><td>'+esc(e.output||'')+'</td><td>'+esc(e.smell||'')+'</td><td>'+esc(e.method||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No toileting entries for '+monthName+' yet.</p>';
+  }
+  const bristolItems=[];for(let b=1;b<=7;b++)bristolItems.push([b,'Type '+b+' \u2014 '+T22B_BRISTOL[b]]);
+  h+=t22bSigningAsHTML()
+    +'<form class="addbox" id="t22b-form-toileting"><h4>Record toileting</h4>'
+    +t22bFieldHTML('t22b-toi-date','Date','date')
+    +t22bFieldHTML('t22b-toi-time','Time','text','e.g. 9:15 AM')
+    +'<div class="field"><label>Bowel Movement Type</label>'+t22bToiPicksHTML('bristol',bristolItems)+'</div>'
+    +'<div class="field"><label>Urine Type</label>'+t22bToiPicksHTML('urine',T22B_URINE.map(function(u){return [u[0],u[1]];}))+'</div>'
+    +'<div class="field"><label>Method</label>'+t22bToiPicksHTML('method',T22B_METHODS.map(function(m){return [m[0],m[1]];}))+'</div>'
+    +'<div class="field"><label>Output</label><select id="t22b-toi-output"><option value="">\u2014</option><option>Small</option><option>Medium</option><option>Large</option></select></div>'
+    +'<div class="field"><label>Smell</label><select id="t22b-toi-smell"><option value="">\u2014</option><option>Normal</option><option>None</option><option>Other</option></select></div>'
+    +t22bFieldHTML('t22b-toi-note','Note','text')
+    +'<button type="submit" class="t22b-btn primary">Add to Toileting</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddToileting(res){
+  const initials=t22bSigningAs();
+  if(!initials){t22bLogMsg='Enter your initials first (Signing as).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  if(!t22bToiSel.bristol&&!t22bToiSel.urine&&!t22bToiSel.method){
+    t22bLogMsg='Pick at least one: a bowel type, a urine color, or a method.';t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-toi-date')||t22bTodayParts().iso,cat:'toileting',slot:'',time:t22bFormVal('t22b-toi-time'),outcome:'planned',note:t22bFormVal('t22b-toi-note'),initial:initials};
+  if(t22bToiSel.bristol)entry.bristol=Number(t22bToiSel.bristol);
+  if(t22bToiSel.urine)entry.urine=t22bToiSel.urine;
+  if(t22bToiSel.method)entry.method=t22bToiSel.method;
+  const out=t22bFormVal('t22b-toi-output');if(out)entry.output=out;
+  const sm=t22bFormVal('t22b-toi-smell');if(sm)entry.smell=sm;
+  t22bToiSel={bristol:'',urine:'',method:''};
+  t22bAdlWrite(res,entry);
+}
+
+// --- Food: the eating entries, charted per meal with % eaten ---
+function t22bFoodBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=t22bAdlEntries(res,['eating']).filter(function(e){return t22bTrkInMonth(e.date);}).reverse();
+  let h='<p class="form-note">'+esc(res.name)+' \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('food');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Meal</th><th>Time</th><th>% eaten</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.slot||'')+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.pct||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No food entries for '+monthName+' yet.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-food"><h4>Chart a meal</h4>'
+    +t22bFieldHTML('t22b-food-date','Date','date')
+    +'<div class="field"><label>Meal</label><select id="t22b-food-meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div>'
+    +t22bFieldHTML('t22b-food-time','Time','text','e.g. 12:30 PM')
+    +'<div class="field"><label>How much was eaten</label><select id="t22b-food-pct"><option value="">Choose</option>'
+    +T22B_ADL_PCTS.map(function(p){return '<option value="'+p+'">'+p+'</option>';}).join('')
+    +'</select></div>'
+    +t22bFieldHTML('t22b-food-note','Note','text')
+    +t22bFieldHTML('t22b-food-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add to Food</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddFood(res){
+  const initials=t22bFormVal('t22b-food-initials')||t22bSigningAs();
+  if(!initials){t22bLogMsg='Enter your initials first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const entry={date:t22bFormVal('t22b-food-date')||t22bTodayParts().iso,cat:'eating',slot:t22bFormVal('t22b-food-meal'),time:t22bFormVal('t22b-food-time'),outcome:'planned',note:t22bFormVal('t22b-food-note'),initial:initials};
+  const pct=t22bFormVal('t22b-food-pct');if(pct)entry.pct=pct;
+  t22bAdlWrite(res,entry);
+}
+
+// --- Hygiene: grooming, oral care and bathing, one entry each ---
+function t22bHygieneBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=t22bAdlEntries(res,['grooming','oral','bathing']).filter(function(e){return t22bTrkInMonth(e.date);}).reverse();
+  let h='<p class="form-note">'+esc(res.name)+' \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('hygiene');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Activity</th><th>When</th><th>How</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(t22bAdlCatName(e.cat))+'</td><td>'+esc(e.slot||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No hygiene entries for '+monthName+' yet.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-hygiene"><h4>Chart hygiene</h4>'
+    +t22bFieldHTML('t22b-hyg-date','Date','date')
+    +'<div class="field"><label>Activity</label><select id="t22b-hyg-cat"><option value="grooming">Grooming</option><option value="oral">Oral care</option><option value="bathing">Bathing</option></select></div>'
+    +'<div class="field"><label>When</label><select id="t22b-hyg-slot"><option>AM</option><option>Noon</option><option>PM</option><option>Bedtime</option></select></div>'
+    +t22bFieldHTML('t22b-hyg-time','Time','text','e.g. 8:00 AM')
+    +'<div class="field"><label>How (bathing)</label><select id="t22b-hyg-detail"><option value="">\u2014</option><option>Shower</option><option>Sponge bath</option><option>Bed bath</option></select></div>'
+    +t22bFieldHTML('t22b-hyg-note','Note','text')
+    +t22bFieldHTML('t22b-hyg-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add to Hygiene</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddHygiene(res){
+  const initials=t22bFormVal('t22b-hyg-initials')||t22bSigningAs();
+  if(!initials){t22bLogMsg='Enter your initials first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const cat=t22bFormVal('t22b-hyg-cat');
+  const entry={date:t22bFormVal('t22b-hyg-date')||t22bTodayParts().iso,cat:cat,slot:t22bFormVal('t22b-hyg-slot'),time:t22bFormVal('t22b-hyg-time'),outcome:'planned',note:t22bFormVal('t22b-hyg-note'),initial:initials};
+  const det=t22bFormVal('t22b-hyg-detail');if(det&&cat==='bathing')entry.detail=det;
+  t22bAdlWrite(res,entry);
+}
+
+// --- Fall: written on the resident's incident record (LIC 624) ---
+function t22bFallBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.incidents)?res.incidents:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Falls are written on the resident\u2019s incident record (LIC 624) \u2014 what happened, who was told, and who wrote it. \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('fall');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>What happened</th><th>Who was told</th><th>Staff initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.what||'')+'</td><td>'+esc(e.told||'')+'</td><td>'+esc(e.by||e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No falls recorded for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-fall"><h4>Record a fall</h4>'
+    +t22bFieldHTML('t22b-fall-date','Date','date')
+    +'<div class="field"><label>What happened</label><textarea id="t22b-fall-what" rows="3"></textarea></div>'
+    +t22bFieldHTML('t22b-fall-told','Who was told','text')
+    +t22bFieldHTML('t22b-fall-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add to the incident record</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddFall(res){
+  const what=t22bFormVal('t22b-fall-what');
+  if(!what){t22bLogMsg='Write what happened first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-fall-date')||t22bTodayParts().iso,what:what,told:t22bFormVal('t22b-fall-told'),by:t22bFormVal('t22b-fall-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.incidents))res.incidents=[];
+  res.incidents.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'incidents',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Notes: the daily log, read whole, written as narrative ---
+function t22bNoteTypeName(t){
+  return {narrative:'Note',vitals:'Vitals',food:'Food',bowel:'Bowel',hygiene:'Hygiene'}[t]||t||'Note';
+}
+function t22bNoteSummary(e){
+  const d=e.data||{};
+  if(e.entry_type==='vitals'){
+    const parts=[];
+    if(d.bp)parts.push('BP '+d.bp);
+    if(d.pulse)parts.push('Pulse '+d.pulse);
+    if(d.temp)parts.push('Temp '+d.temp);
+    if(d.weight)parts.push('Weight '+d.weight);
+    return parts.join(' \u00b7 ');
+  }
+  if(e.entry_type==='food')return ((d.meal||'Meal')+(d.intake?' \u2014 '+d.intake:''));
+  if(e.entry_type==='bowel')return d.result||'';
+  if(e.entry_type==='hygiene')return ((d.activity||'')+(d.status?' \u2014 '+d.status:''));
+  return '';
+}
+function t22bNotesBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.dailyLog)?res.dailyLog:[]).filter(function(e){return t22bTrkInMonth(e.log_date);})
+    .sort(function(a,b){return String(a.log_date||'')<String(b.log_date||'')?1:-1;});
+  let h='<p class="form-note">'+esc(res.name)+' \u00b7 '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('notes');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Type</th><th>Entry</th></tr>'
+      +entries.map(function(e){
+        const sum=t22bNoteSummary(e);
+        return '<tr><td>'+esc(t22bPrettyDate(e.log_date))+'</td><td>'+esc(t22bNoteTypeName(e.entry_type))+'</td><td>'+esc(e.note||'')+(sum?(e.note?' \u00b7 ':'')+esc(sum):'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No notes for '+monthName+' yet.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-notes"><h4>Add a note</h4>'
+    +t22bFieldHTML('t22b-note-date','Date','date')
+    +'<div class="field"><label>Note</label><textarea id="t22b-note-text" rows="3"></textarea></div>'
+    +'<button type="submit" class="t22b-btn primary">Add to Notes</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddDailyNote(res){
+  const note=t22bFormVal('t22b-note-text');
+  if(!note){t22bLogMsg='Write the note first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={log_date:t22bFormVal('t22b-note-date')||t22bTodayParts().iso,entry_type:'narrative',note:note,data:{}};
+  if(!Array.isArray(res.dailyLog))res.dailyLog=[];
+  res.dailyLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'dailyLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Emergency Drill: the house's drill log (facility lic record) ---
+function t22bDrillsHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const lic=(fac.lic&&typeof fac.lic==='object')?fac.lic:{};
+  const rows=(Array.isArray(lic.drills)?lic.drills:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">A drill every quarter, on each shift (HSC \u00a71569.695(c)).</p>'
+    +'<div class="actions"><button type="button" class="t22b-btn" data-t22b-printpage="drills">Print</button></div>';
+  if(rows.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Emergency</th><th>Shift</th><th>Staff</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.type||e.emergency||'')+'</td><td>'+esc(e.shift||'')+'</td><td>'+esc(e.staff||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No drills recorded yet.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-drills"><h4>Record a drill</h4>'
+    +t22bFieldHTML('t22b-drill-date','Date','date')
+    +t22bFieldHTML('t22b-drill-type','Emergency','text','e.g. Fire')
+    +t22bFieldHTML('t22b-drill-shift','Shift','text','e.g. Day')
+    +t22bFieldHTML('t22b-drill-staff','Staff','text','Who took part')
+    +'<button type="submit" class="t22b-btn primary">Add the drill</button></form>';
+  return h;
+}
+function t22bAddDrill(){
+  const type=t22bFormVal('t22b-drill-type');
+  if(!type){t22bMedsNotice='Name the emergency first (e.g. Fire).';t22bMedsNoticeErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  if(!t22bState.facility.lic||typeof t22bState.facility.lic!=='object')t22bState.facility.lic={};
+  if(!Array.isArray(t22bState.facility.lic.drills))t22bState.facility.lic.drills=[];
+  t22bState.facility.lic.drills.push({date:t22bFormVal('t22b-drill-date')||t22bTodayParts().iso,type:type,shift:t22bFormVal('t22b-drill-shift'),staff:t22bFormVal('t22b-drill-staff')});
+  const list=JSON.parse(JSON.stringify(t22bState.facility.lic.drills));
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/lic',{method:'PUT',body:{lic:{drills:list}},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+/* Wiring for the tracker pages: date + initials defaults, the ADL
+   category extras swap, the toileting scale picks, and the submit
+   handlers — the same shape t22bWireLogWrites gives the log pages. */
+function t22bWireTrackerWrites(el,res){
+  if(!el||!res)return;
+  const setDef=function(id){const n=el.querySelector('#'+id);if(n&&!n.value)n.value=t22bTodayParts().iso;};
+  ['t22b-adl-date','t22b-adlsign-date','t22b-toi-date','t22b-food-date','t22b-hyg-date','t22b-fall-date','t22b-note-date'].forEach(setDef);
+  const initDef=function(id){const n=el.querySelector('#'+id);if(n&&!n.value)n.value=t22bSignerOrDefault();};
+  ['t22b-food-initials','t22b-hyg-initials','t22b-fall-initials'].forEach(initDef);
+  const catSel=el.querySelector('#t22b-adl-cat');
+  if(catSel)catSel.addEventListener('change',function(){
+    const ex=document.getElementById('t22b-adl-extra');
+    if(ex)ex.innerHTML=t22bAdlExtraHTML(catSel.value);
+  });
+  const bind=function(id,fn){const f=el.querySelector('#'+id);if(f)f.addEventListener('submit',function(ev){ev.preventDefault();fn();});};
+  bind('t22b-form-adl',function(){t22bAddAdl(res);});
+  bind('t22b-form-adlsign',function(){t22bSignAdlDay(res);});
+  bind('t22b-form-toileting',function(){t22bAddToileting(res);});
+  bind('t22b-form-food',function(){t22bAddFood(res);});
+  bind('t22b-form-hygiene',function(){t22bAddHygiene(res);});
+  bind('t22b-form-fall',function(){t22bAddFall(res);});
+  bind('t22b-form-notes',function(){t22bAddDailyNote(res);});
+  el.querySelectorAll('[data-t22b-toi]').forEach(function(b){
+    b.addEventListener('click',function(){
+      const kind=b.getAttribute('data-t22b-toi');
+      const val=b.getAttribute('data-val');
+      t22bToiSel[kind]=(String(t22bToiSel[kind])===String(val)?'':val);
+      el.querySelectorAll('[data-t22b-toi="'+kind+'"]').forEach(function(x){
+        x.classList.toggle('on',String(x.getAttribute('data-val'))===String(t22bToiSel[kind]));
+      });
+    });
+  });
+}
+function t22bWireDrills(el){
+  if(!el)return;
+  const d=el.querySelector('#t22b-drill-date');if(d&&!d.value)d.value=t22bTodayParts().iso;
+  const f=el.querySelector('#t22b-form-drills');
+  if(f)f.addEventListener('submit',function(ev){ev.preventDefault();t22bAddDrill();});
+}
+
 // --- print sheets for the new pages: print mirrors the paper page
 // (the same print-sheet pattern as the MAR sheet) ---
 function t22bPrintHTML(html){
@@ -4149,6 +4707,20 @@ function t22bPrintPage(page){
       }).join(''):'<tr><td colspan="6">No breaks written yet.</td></tr>')
       +'</table>'
       +'<div class="sheet-foot">Common breakdown: 3.5 to 6 hours = 1 paid 10-minute break · Over 6 to 10 hours = 2 paid 10-minute breaks · Over 10 to 14 hours = 3 paid 10-minute breaks</div></div>');
+    return;
+  }
+  if(page==='drills'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const lic=(fac.lic&&typeof fac.lic==='object')?fac.lic:{};
+    const drows=(Array.isArray(lic.drills)?lic.drills:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">EMERGENCY DRILL</div></div>'
+      +'<div class="sheet-foot">A drill every quarter, on each shift (HSC \u00a71569.695(c)).</div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Emergency</th><th>Shift</th><th>Staff</th></tr>'
+      +(drows.length?drows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.type||e.emergency||'')+'</td><td>'+esc(e.shift||'')+'</td><td>'+esc(e.staff||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="4">No drills written yet.</td></tr>')
+      +'</table></div>');
     return;
   }
   const res=t22bSelRes();if(!res)return;
@@ -4231,6 +4803,58 @@ function t22bPrintPage(page){
           +'<p>Signed: <b>'+esc(e.signed||'')+'</b> &nbsp; DATE: <b>'+esc(e.date)+'</b></p>';
       }).join(''):'<p>No visits written yet.</p>')
       +'</div>';
+  }else if(page==='adl'){
+    const arows=t22bAdlEntries(res,null).filter(function(e){return t22bTrkInMonth(e.date);});
+    html=t22bSheetHeadHTML('ACTIVITIES OF DAILY LIVING TRACKER',res,monthLabel)
+      +'<div class="sheet-foot">Documentation Keys: '+T22B_ADL_KEYS.map(function(k){return k[0]+' = '+k[1];}).join(' \u00b7 ')+'</div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Category</th><th>When</th><th>Key</th><th>Outcome</th><th>Detail</th><th>Note</th><th>Initials</th></tr>'
+      +(arows.length?arows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(t22bAdlCatName(e.cat))+'</td><td>'+esc(e.slot||'')+'</td><td>'+esc(e.key||'')+'</td><td>'+esc(t22bAdlOutcomeName(e.outcome))+'</td><td>'+esc(t22bAdlDetailText(e))+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="9">Nothing charted this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='toileting'){
+    const trows=t22bAdlEntries(res,['toileting','bm']).filter(function(e){return t22bTrkInMonth(e.date);});
+    html=t22bSheetHeadHTML('TOILETING',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Bowel type</th><th>Urine</th><th>Output</th><th>Smell</th><th>Method</th><th>Note</th><th>Initials</th></tr>'
+      +(trows.length?trows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+(e.bristol?'Type '+e.bristol:'')+'</td><td>'+esc(e.urine||'')+'</td><td>'+esc(e.output||'')+'</td><td>'+esc(e.smell||'')+'</td><td>'+esc(e.method||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="9">Nothing charted this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='food'){
+    const frows=t22bAdlEntries(res,['eating']).filter(function(e){return t22bTrkInMonth(e.date);});
+    html=t22bSheetHeadHTML('FOOD',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Meal</th><th>Time</th><th>% eaten</th><th>Note</th><th>Initials</th></tr>'
+      +(frows.length?frows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.slot||'')+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.pct||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">Nothing charted this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='hygiene'){
+    const hrows=t22bAdlEntries(res,['grooming','oral','bathing']).filter(function(e){return t22bTrkInMonth(e.date);});
+    html=t22bSheetHeadHTML('HYGIENE',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Activity</th><th>When</th><th>How</th><th>Note</th><th>Initials</th></tr>'
+      +(hrows.length?hrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(t22bAdlCatName(e.cat))+'</td><td>'+esc(e.slot||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="7">Nothing charted this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='fall'){
+    const irows=(Array.isArray(res.incidents)?res.incidents:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('INCIDENT RECORD (LIC 624)',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>What happened</th><th>Who was told</th><th>Staff initials</th></tr>'
+      +(irows.length?irows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.what||'')+'</td><td>'+esc(e.told||'')+'</td><td>'+esc(e.by||e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="4">No incidents this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='notes'){
+    const nrows=(Array.isArray(res.dailyLog)?res.dailyLog:[]).filter(function(e){return t22bTrkInMonth(e.log_date);})
+      .slice().sort(function(a,b){return String(a.log_date||'')<String(b.log_date||'')?-1:1;});
+    html=t22bSheetHeadHTML('NOTES',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Type</th><th>Entry</th></tr>'
+      +(nrows.length?nrows.map(function(e){
+        const sum=t22bNoteSummary(e);
+        return '<tr><td>'+esc(e.log_date)+'</td><td>'+esc(t22bNoteTypeName(e.entry_type))+'</td><td>'+esc(e.note||'')+(sum?(e.note?' \u00b7 ':'')+esc(sum):'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="3">No notes this month.</td></tr>')
+      +'</table></div>';
   }else if(page==='meds622'){
     const fac=(t22bState&&t22bState.facility)||{};
     const lic=(fac.lic&&fac.lic.number)||'';
@@ -4268,6 +4892,9 @@ function t22bRenderBinder(){
   }else if(t22bPage==='breaks'){
     h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
       +t22bBreaksHTML();
+  }else if(t22bPage==='drills'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bDrillsHTML();
   }else if(!res){
     h+='<div class="empty-note">No residents on the shelf yet.</div>';
   }else{
@@ -4280,6 +4907,12 @@ function t22bRenderBinder(){
     else if(t22bPage==='shower')h+=t22bLogMsgHTML()+t22bShowerBody(res);
     else if(t22bPage==='received')h+=t22bLogMsgHTML()+t22bReceivedBody(res);
     else if(t22bPage==='visits')h+=t22bLogMsgHTML()+t22bVisitsBody(res);
+    else if(t22bPage==='adl')h+=t22bLogMsgHTML()+t22bAdlBody(res);
+    else if(t22bPage==='toileting')h+=t22bLogMsgHTML()+t22bToiletingBody(res);
+    else if(t22bPage==='food')h+=t22bLogMsgHTML()+t22bFoodBody(res);
+    else if(t22bPage==='hygiene')h+=t22bLogMsgHTML()+t22bHygieneBody(res);
+    else if(t22bPage==='fall')h+=t22bLogMsgHTML()+t22bFallBody(res);
+    else if(t22bPage==='notes')h+=t22bLogMsgHTML()+t22bNotesBody(res);
     else if(t22bPage==='history')h+=t22bHistoryHTML(res);
   }
   h+='</div>';
@@ -4318,10 +4951,12 @@ function t22bRenderBinder(){
     t22bWireMarWrites5b(el,res);
     t22bWireMedsWrites(el,res);
     t22bWireLogWrites(el,res);
+    t22bWireTrackerWrites(el,res);
   }else{
     t22bWireMedsWrites(el,null);
   }
   t22bWireBreaks(el);
+  t22bWireDrills(el);
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
