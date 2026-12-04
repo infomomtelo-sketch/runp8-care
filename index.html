@@ -1794,7 +1794,6 @@
               <option value="missed">Missed</option>
             </select></div>
             <div id="mar-prn-reason-group" style="display:none" class="form-group"><label>PRN reason <span style="color:var(--red)">*</span></label><input type="text" id="mar-prn-reason" autocomplete="off" placeholder="Required: reason PRN was given"/></div>
-            <div id="mar-prn-response-group" style="display:none" class="form-group"><label>Response <span style="color:var(--red)">*</span></label><input type="text" id="mar-prn-response" autocomplete="off" placeholder="Required: how the resident responded"/></div>
             <div class="form-group"><label>Notes (optional)</label><input type="text" id="mar-notes" placeholder="Optional"/></div>
             <div class="modal-footer"><button class="btn btn-outline" onclick="closeMARModal()">Cancel</button><button class="btn btn-primary" onclick="saveMAR()">Save MAR Entry</button></div>
           </div>
@@ -2752,27 +2751,13 @@ function fillPartnerStaffPick(){
 }
 
 
-// ===== THE MAR CORNERS (AWS) =====
+// ===== PHASE 2: THE MAR CORNER (AWS) =====
 //
-// The MAR screens read and write through t22CornerFetch, and behind that
-// one seam there are two corners:
-//
-//   1. PHASE 2 (below, unchanged): the original MAR corner at
-//      T22_CORNER_URL, /mar/* routes, for ONE account — the test account
-//      named below. Its door enforces the same rule on its side, so
-//      neither side alone can open it.
-//
-//   2. THE MAR SWITCH (Dec 2, 2026): the BAA binder corner at
-//      T22_BINDER_API_URL, /binder/* routes. A home whose two gates
-//      resolved open — MAR + ADL subscription active AND the agreement
-//      signed, the MAR + ADL door's own two reads — gets THIS module,
-//      the original one, with its data on that corner. t22CornerFetch
-//      translates the module's /mar/* calls onto /binder/* operations
-//      (the adapter further down); no gated home ever touches the
-//      Phase-2 API, and no resident data lands anywhere but the corner.
-//      The corner's own door re-checks membership server-side on every
-//      call and fails closed, so the app-side gate is never the only
-//      lock.
+// Phase 2 wires the MAR screens to the corner: the small BAA-covered house
+// in Eli's AWS account (Aurora + one Lambda door), instead of Supabase.
+// T22_MAR_PRODUCT stays false. Corner mode exists for ONE account — the
+// test account named below — and the door enforces the same rule again on
+// its side, so neither side alone can open it.
 //
 // T22_TEST_ACCOUNT_ID is Eli's Supabase user id (Supabase dashboard ->
 // Authentication -> Users). It ships EMPTY here on purpose: empty means
@@ -2781,9 +2766,6 @@ function fillPartnerStaffPick(){
 // title22-outreach/corner-phase2/DEPLOY-GUIDE.md. Invented residents only.
 const T22_CORNER_URL = 'https://g6pup48grh.execute-api.us-east-2.amazonaws.com';
 const T22_TEST_ACCOUNT_ID = 'b65c3827-e5eb-4f19-b3c7-95cb386fa30a';   // Eli's test account (Phase 2 walk build only)
-const T22_BINDER_API_URL = 'https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com';
-const T22_BINDER_FIRST_TIMEOUT_MS = 40000;   // the corner database sleeps; the first call wakes it
-const T22_BINDER_TIMEOUT_MS = 30000;
 
 function t22CornerAccount(){
   // try/catch for the same reason as t22MarAllowed: currentUser and the
@@ -2800,79 +2782,21 @@ function t22CornerMode(){
   // no corner reads and no corner writes from it, whatever the
   // account's own standing — practice data does not reach the corner.
   try{if(currentFacility&&currentFacility.is_practice)return false;}catch(e){}
-  return t22CornerAccount()||t22BinderHome();
+  return t22CornerAccount();
 }
 
-// ----- Binder corner transport -----
-// Same session, same shape as t22CornerFetch: the Supabase Bearer token
-// on every call, the facility named on every call (?facility= on GETs,
-// facility_id in the body on writes). The first call of a session gets
-// the long timeout plus one retry — the corner's database scales to
-// zero and a cold wake can take most of a minute.
-function T22BinderError(status,body){
-  this.name='T22BinderError';
-  this.status=status;
-  this.body=body||{};
-  this.message=(body&&body.error)||('Binder corner answered '+status);
-}
-let t22BinderFirstCallDone=false;
-async function t22BinderCall(method,path,body){
-  const{data:{session}}=await sb.auth.getSession();
-  if(!session||!session.access_token)throw new Error('Your session expired. Sign in again and retry.');
-  const timeoutMs=t22BinderFirstCallDone?T22_BINDER_TIMEOUT_MS:T22_BINDER_FIRST_TIMEOUT_MS;
-  let attempt=0;
-  while(true){
-    attempt++;
-    const ctl=('AbortController' in window)?new AbortController():null;
-    const timer=ctl?setTimeout(function(){ctl.abort();},timeoutMs):null;
-    try{
-      const res=await fetch(T22_BINDER_API_URL+path,{
-        method:method,
-        headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},
-        body:body?JSON.stringify(body):undefined,
-        signal:ctl?ctl.signal:undefined
-      });
-      if(timer)clearTimeout(timer);
-      t22BinderFirstCallDone=true;
-      const text=await res.text();
-      let json={};
-      try{json=text?JSON.parse(text):{};}catch(e){json={raw:text};}
-      if(!res.ok)throw new T22BinderError(res.status,json);
-      return json;
-    }catch(err){
-      if(timer)clearTimeout(timer);
-      if(attempt===1&&!t22BinderFirstCallDone&&err&&err.name==='AbortError')continue;
-      throw err;
-    }
-  }
-}
-async function t22BinderFetch(path,opts){
-  opts=opts||{};
-  const method=opts.method||'GET';
-  let p=path,body=opts.body||null;
-  let fid=opts.facility;
-  if(fid===undefined){
-    try{fid=(typeof currentFacility!=='undefined'&&currentFacility)?currentFacility.id:undefined;}catch(e){}
-  }
-  if(fid){
-    if(method==='GET'){
-      p+=(p.indexOf('?')>=0?'&':'?')+'facility='+encodeURIComponent(fid);
-    }else{
-      body=Object.assign({facility_id:fid},body||{});
-    }
-  }
-  return t22BinderCall(method,p,body);
-}
-
-// ----- The binder gate (MAR switch) -----
-// The door's two reads are async and t22MarAllowed() is synchronous, so
-// the reads resolve into t22BinderGateState — per facility, fail closed
-// — and the getter reads the cache, the same shape t22CornerAccount()
-// uses with t22EntitlementVerified. refreshT22BinderGate() runs at
-// facility init and again from openMarApp(), so the answer is never
-// staler than the door the user just read. A failed read is recorded
-// as "couldn't check" (known:false), never as "not signed": the two
-// are different facts and the gate copy names them differently.
+// ----- The binder gate -----
+// The door's two reads are async and the practice-home designation
+// check (t22BinderHome, in the Facility info save) is synchronous,
+// so the reads resolve into t22BinderGateState — per facility, fail
+// closed — refreshed at facility init. A failed read is recorded as
+// "couldn't check" (known:false), never as "not signed": the two
+// are different facts. The MAR + ADL door itself reads the same two
+// gates directly at render (renderBindersDoor); this memo is what
+// lets the designation warning name a home whose MAR is open before
+// the owner marks it practice. Kept by the Dec 3, 2026 binder-flow
+// rollback: the practice flow adopted this gate after the MAR
+// switch, and the warning is its remaining reader.
 let t22BinderGateState={fid:null,passed:false,known:false,agreement:false,addon:false};
 function t22BinderHome(){
   try{
@@ -2905,10 +2829,6 @@ async function refreshT22BinderGate(){
 
 async function t22CornerFetch(path,opts){
   opts=opts||{};
-  // MAR SWITCH: in binder mode every /mar/* call is translated onto the
-  // BAA binder corner by the adapter below. The Phase-2 path under it is
-  // byte-for-byte the call this function has always made.
-  if(t22BinderHome())return t22BinderDispatch(path,opts);
   const{data:{session}}=await sb.auth.getSession();
   if(!session||!session.access_token)throw new Error('Your session expired. Sign in again and retry.');
   const res=await fetch(T22_CORNER_URL+path,{
@@ -2919,407 +2839,6 @@ async function t22CornerFetch(path,opts){
   let j=null;try{j=await res.json();}catch(e){}
   if(!res.ok)throw new Error((j&&j.error)||('Corner error '+res.status));
   return j||{};
-}
-
-// ----- THE BINDER-CORNER ADAPTER (MAR switch, Dec 2, 2026) -----
-//
-// The corner stores ONE document per resident: the binder's sections
-// (info, meds, mar, marNotes, prnLog, dailyLog, docs, …) in a single
-// record. The module speaks in rows — residents, medications, entries,
-// daily logs — so the adapter synthesizes rows from the documents on
-// reads and folds rows back into the documents on writes.
-//
-// Two rules keep that honest:
-//
-//   1. The corner's PUT replaces the WHOLE resident document. Every
-//      write is therefore read-modify-write against the state snapshot:
-//      merge into the document as the corner holds it, never a partial
-//      body — a {meds}-only PUT would erase the resident's name, ADL
-//      plan and sign-offs. (Probe-verified against the door.)
-//
-//   2. Fields the corner owns but the module has no column for ride in
-//      the document verbatim: module extras on a medication live under
-//      t22_* keys on the med, and the resident's typed document claims
-//      live under t22_* keys in info. A document actually filed in the
-//      corner outranks the typed claim, the same rule the slots use.
-//
-// The snapshot is per facility, refreshed on a short TTL and updated in
-// place by every write, so a screen's second call never starts from a
-// document its first call already changed.
-let t22BinderState=null;        // {fid, residents:[corner docs], facility}
-let t22BinderStateAt=0;
-let t22BinderStatePromise=null;
-const T22_BINDER_STATE_TTL_MS=15000;
-
-async function t22BinderLoadState(force){
-  const fid=currentFacility.id;
-  if(!force&&t22BinderState&&t22BinderState.fid===fid&&(Date.now()-t22BinderStateAt)<T22_BINDER_STATE_TTL_MS)return t22BinderState;
-  if(t22BinderStatePromise)return t22BinderStatePromise;
-  t22BinderStatePromise=(async()=>{
-    try{
-      const j=await t22BinderFetch('/binder/state?active=1');
-      if(currentFacility&&currentFacility.id===fid){
-        t22BinderState={fid:fid,residents:j.residents||[],facility:j.facility||null};
-        t22BinderStateAt=Date.now();
-      }
-      return t22BinderState;
-    }finally{t22BinderStatePromise=null;}
-  })();
-  return t22BinderStatePromise;
-}
-function t22BinderDoc(state,rid){return (state.residents||[]).find(r=>r.id===rid)||null;}
-function t22BinderCacheDoc(doc){
-  if(!t22BinderState||!doc||!doc.id)return;
-  const i=t22BinderState.residents.findIndex(r=>r.id===doc.id);
-  if(doc.closed){if(i>-1)t22BinderState.residents.splice(i,1);return;}
-  if(i>-1)t22BinderState.residents[i]=doc;else t22BinderState.residents.push(doc);
-  t22BinderStateAt=Date.now();
-}
-function t22BinderCacheDrop(rid){
-  if(!t22BinderState)return;
-  t22BinderState.residents=t22BinderState.residents.filter(r=>r.id!==rid);
-  t22BinderStateAt=Date.now();
-}
-function t22BinderPad2(n){return String(n).padStart(2,'0');}
-function t22BinderToday(){const n=new Date();return n.getFullYear()+'-'+t22BinderPad2(n.getMonth()+1)+'-'+t22BinderPad2(n.getDate());}
-function t22BinderTimeNow(){const n=new Date();let h=n.getHours();const ap=h>=12?'PM':'AM';h=h%12;if(h===0)h=12;return h+':'+t22BinderPad2(n.getMinutes())+' '+ap;}
-function t22BinderInitials(name){
-  const parts=String(name||'').trim().split(/\s+/).filter(Boolean);
-  if(!parts.length)return '';
-  return (parts[0][0]+(parts.length>1?parts[parts.length-1][0]:'')).toUpperCase();
-}
-// A corner time label ('8:05 AM', '2:10 PM') on a given day, as the
-// local ISO string the module's lists sort and group by.
-function t22BinderStampISO(ymd,label){
-  const m=/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(label||'').trim());
-  if(!m)return ymd+'T12:00:00';
-  let h=parseInt(m[1],10)%12;if(/pm/i.test(m[3]))h+=12;
-  return ymd+'T'+t22BinderPad2(h)+':'+m[2]+':00';
-}
-
-function t22BinderSynthResident(doc){
-  const info=doc.info||{};
-  const docs=doc.docs||{};
-  const claim=k=>(docs[k]&&docs[k].img)?'yes':(info['t22_'+k]||'no');
-  return {
-    id:doc.id,facility_id:currentFacility.id,
-    name:doc.name||'',full_name:doc.name||'',
-    preferred_name:info.t22_preferred_name||null,
-    room:doc.room||null,room_number:doc.room||null,
-    dob:info.dob||null,date_of_birth:info.dob||null,
-    admission_date:info.t22_admission_date||null,
-    diagnosis:info.diagnoses||null,
-    allergies:info.allergies||null,
-    lic601:claim('lic601'),lic602a:claim('lic602a'),isp:claim('isp'),
-    isp_review_date:info.t22_isp_review_date||null,
-    status:doc.closed?'closed':'active'
-  };
-}
-function t22BinderMergeResident(doc,p){
-  const out=JSON.parse(JSON.stringify(doc||{}));
-  out.name=p.name||out.name||'';
-  out.room=(p.room!==undefined&&p.room!==null)?p.room:(out.room||null);
-  out.info=out.info||{};
-  out.info.dob=p.dob||null;
-  out.info.diagnoses=p.diagnosis||null;
-  out.info.allergies=p.allergies||null;
-  out.info.t22_preferred_name=p.preferred_name||null;
-  out.info.t22_admission_date=p.admission_date||null;
-  out.info.t22_isp_review_date=p.isp_review_date||null;
-  out.info.t22_lic601=p.lic601||'no';
-  out.info.t22_lic602a=p.lic602a||'no';
-  out.info.t22_isp=p.isp||'no';
-  return out;
-}
-function t22BinderSynthMed(doc,m){
-  return {
-    id:m.id,resident_id:doc.id,facility_id:currentFacility.id,
-    medication_name:m.name||'',dosage:m.strength||'',
-    directions:m.instructions||'',prescriber:m.physician||'',
-    rx_number:m.rx||'',pharmacy:m.pharmacy||'',
-    start_date:m.started||null,end_date:m.t22_end_date||null,
-    refill_date:m.t22_refill_date||null,
-    status:m.t22_status||'active',
-    prn:!!m.prn,waitHours:(m.waitHours!=null?m.waitHours:null),
-    times:Array.isArray(m.times)?m.times:[]
-  };
-}
-function t22BinderMergeMed(m,p){
-  const out=Object.assign({},m||{});
-  out.name=p.medication_name||out.name||'';
-  out.strength=p.dosage||'';
-  out.instructions=p.directions||'';
-  out.physician=p.prescriber||'';
-  out.rx=p.rx_number||'';
-  out.pharmacy=p.pharmacy||'';
-  out.started=p.start_date||null;
-  out.t22_end_date=p.end_date||null;
-  out.t22_refill_date=p.refill_date||null;
-  out.t22_status=p.status||'active';
-  if(p.prn!==undefined&&p.prn!==null)out.prn=!!p.prn;
-  if(p.waitHours!==undefined&&p.waitHours!==null&&p.waitHours!=='')out.waitHours=Number(p.waitHours);
-  return out;
-}
-const T22_MARK_TO_STATUS={'✓':'given','R':'refused','H':'held','M':'missed'};
-const T22_STATUS_TO_MARK={given:'✓',refused:'R',held:'H',missed:'M'};
-
-function t22BinderSynthEntries(state,q){
-  const out=[];
-  (state.residents||[]).forEach(doc=>{
-    const resName=doc.name||'';
-    const medById={};(doc.meds||[]).forEach(m=>{medById[m.id]=m;});
-    const mar=doc.mar||{};
-    Object.keys(mar).forEach(key=>{
-      const mark=mar[key];if(!mark||!mark.m)return;
-      const parts=key.split('|');if(parts.length<4)return;
-      const medId=parts[0],ym=parts[1],day=parts[2],timeLabel=parts.slice(3).join('|');
-      const ymd=ym+'-'+t22BinderPad2(parseInt(day,10)||1);
-      const med=medById[medId];
-      out.push({
-        id:'mark|'+doc.id+'|'+key,
-        facility_id:currentFacility.id,resident_id:doc.id,medication_id:medId,staff_id:null,
-        administered_at:t22BinderStampISO(ymd,mark.at||timeLabel),
-        scheduled_time:timeLabel,
-        status:T22_MARK_TO_STATUS[mark.m]||'given',
-        notes:mark.note||null,
-        voided_at:mark.voidedAt||null,void_reason:mark.voidReason||null,
-        residents:{name:resName,full_name:resName},
-        medications:med?{medication_name:med.name||'',dosage:med.strength||'',directions:med.instructions||''}:{medication_name:'',dosage:'',directions:''}
-      });
-    });
-    (doc.prnLog||[]).forEach((e,i)=>{
-      out.push({
-        id:'prn|'+doc.id+'|'+i,
-        facility_id:currentFacility.id,resident_id:doc.id,medication_id:null,staff_id:null,
-        administered_at:t22BinderStampISO(e.date||t22BinderToday(),e.time),
-        scheduled_time:'PRN',status:'given',
-        notes:'PRN reason: '+(e.reason||'')+(e.response?' — Response: '+e.response:''),
-        voided_at:e.voidedAt||null,void_reason:e.voidReason||null,
-        residents:{name:resName,full_name:resName},
-        medications:{medication_name:e.med||'',dosage:e.dosage||'',directions:''}
-      });
-    });
-  });
-  let list=out;
-  if(q.resident)list=list.filter(e=>e.resident_id===q.resident);
-  if(q.from)list=list.filter(e=>e.administered_at>=q.from);
-  if(q.to)list=list.filter(e=>e.administered_at<=q.to);
-  list.sort((a,b)=>a.administered_at<b.administered_at?1:(a.administered_at>b.administered_at?-1:0));
-  const limit=parseInt(q.limit||'0',10);
-  if(limit>0)list=list.slice(0,limit);
-  return list;
-}
-
-function t22BinderSynthDailyLogs(state,rid,date){
-  const out=[];
-  const pushDoc=doc=>{
-    const resName=doc.name||'';
-    (doc.dailyLog||[]).forEach(e=>{
-      if(e.log_date!==date)return;
-      out.push({
-        id:'daily|'+doc.id+'|'+(e.created_at||'')+'|'+(e.entry_type||''),
-        facility_id:currentFacility.id,resident_id:doc.id,
-        log_date:e.log_date,entry_type:e.entry_type||'narrative',
-        note:e.note||null,data:e.data||{},created_at:e.created_at||(date+'T12:00:00'),
-        residents:{name:resName,full_name:resName}
-      });
-    });
-    // Vitals written in the binder's own shape are the same day's record
-    // in another list; they read here as the vitals entries they are, so
-    // nothing charted is hidden from the Daily log.
-    (doc.vitals||[]).forEach(v=>{
-      if(v.date!==date)return;
-      out.push({
-        id:'vitals|'+doc.id+'|'+(v.date||'')+'|'+(v.time||''),
-        facility_id:currentFacility.id,resident_id:doc.id,
-        log_date:date,entry_type:'vitals',
-        note:v.signs||null,
-        data:{bp:v.bloodPressure||null,pulse:v.pulse||null,temp:v.temperature||null,weight:v.weight||null},
-        created_at:date+'T12:00:00',
-        residents:{name:resName,full_name:resName}
-      });
-    });
-  };
-  (state.residents||[]).forEach(doc=>{if(!rid||doc.id===rid)pushDoc(doc);});
-  out.sort((a,b)=>String(a.created_at)<String(b.created_at)?1:(String(a.created_at)>String(b.created_at)?-1:0));
-  return out;
-}
-
-// The dispatcher: one branch per /mar/* call shape the module makes.
-// Anything unmapped throws — a screen that says so beats a screen that
-// quietly reads or writes the wrong store.
-async function t22BinderDispatch(path,opts){
-  opts=opts||{};
-  const method=opts.method||'GET';
-  const body=opts.body||{};
-  const qi=path.indexOf('?');
-  const route=qi>=0?path.slice(0,qi):path;
-  const q={};
-  if(qi>=0)new URLSearchParams(path.slice(qi+1)).forEach((v,k)=>{q[k]=v;});
-  const seg=route.split('/').filter(Boolean);   // ['mar', <resource>, <id?>, <action?>]
-  const state=await t22BinderLoadState();
-
-  if(seg[1]==='residents'&&!seg[2]&&method==='GET'){
-    return {residents:state.residents.map(t22BinderSynthResident)};
-  }
-  if(seg[1]==='residents'&&!seg[2]&&method==='POST'){
-    const j=await t22BinderFetch('/binder/residents',{method:'POST',body:{resident:t22BinderMergeResident({},body)}});
-    if(j.resident)t22BinderCacheDoc(j.resident);
-    return {resident:j.resident?t22BinderSynthResident(j.resident):null};
-  }
-  if(seg[1]==='residents'&&seg[2]&&method==='PUT'){
-    const doc=t22BinderDoc(state,seg[2]);
-    if(!doc)throw new Error('That resident is no longer on this home\'s record. Reload and try again.');
-    const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(seg[2]),{method:'PUT',body:{resident:t22BinderMergeResident(doc,body)}});
-    if(j.resident)t22BinderCacheDoc(j.resident);
-    return {resident:j.resident?t22BinderSynthResident(j.resident):null};
-  }
-  if(seg[1]==='residents'&&seg[2]&&method==='DELETE'){
-    // GAP-D: the corner keeps every record (§87506) — there is no
-    // delete. A delete here is a close, and a close carries a reason.
-    const reason=String(body.close_reason||'').trim();
-    if(!reason)throw new Error('A reason is required to close a record.');
-    await t22BinderFetch('/binder/residents/'+encodeURIComponent(seg[2])+'/close',{method:'POST',body:{date:t22BinderToday(),reason:reason}});
-    t22BinderCacheDrop(seg[2]);
-    return {};
-  }
-
-  if(seg[1]==='medications'&&!seg[2]&&method==='GET'){
-    let list=[];
-    state.residents.forEach(doc=>{
-      if(q.resident&&doc.id!==q.resident)return;
-      (doc.meds||[]).forEach(m=>list.push(t22BinderSynthMed(doc,m)));
-    });
-    if(q.status)list=list.filter(m=>m.status===q.status);
-    return {medications:list};
-  }
-  if(seg[1]==='medications'&&!seg[2]&&method==='POST'){
-    const doc=t22BinderDoc(state,body.resident_id);
-    if(!doc)throw new Error('That resident is no longer on this home\'s record. Reload and try again.');
-    const med=t22BinderMergeMed({},body);
-    med.id='med-'+Math.random().toString(16).slice(2,14);
-    const next=JSON.parse(JSON.stringify(doc));
-    next.meds=(next.meds||[]).concat([med]);
-    const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(doc.id),{method:'PUT',body:{resident:next}});
-    if(j.resident)t22BinderCacheDoc(j.resident);
-    return {medication:t22BinderSynthMed(doc,med)};
-  }
-  if(seg[1]==='medications'&&seg[2]&&(method==='PUT'||method==='DELETE')){
-    let owner=null,med=null;
-    state.residents.forEach(doc=>{(doc.meds||[]).forEach(m=>{if(m.id===seg[2]){owner=doc;med=m;}});});
-    if(!owner||!med)throw new Error('That medication is no longer on file. Reload and try again.');
-    const next=JSON.parse(JSON.stringify(owner));
-    if(method==='PUT'){
-      next.meds=next.meds.map(m=>m.id===seg[2]?t22BinderMergeMed(m,body):m);
-    }else{
-      next.meds=next.meds.filter(m=>m.id!==seg[2]);
-    }
-    const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(owner.id),{method:'PUT',body:{resident:next}});
-    if(j.resident)t22BinderCacheDoc(j.resident);
-    return {};
-  }
-
-  if(seg[1]==='entries'&&!seg[2]&&method==='GET'){
-    return {entries:t22BinderSynthEntries(state,q)};
-  }
-  if(seg[1]==='entries'&&!seg[2]&&method==='POST'){
-    const doc=t22BinderDoc(state,body.resident_id);
-    if(!doc)throw new Error('That resident is no longer on this home\'s record. Reload and try again.');
-    const med=(doc.meds||[]).find(m=>m.id===body.medication_id);
-    if(!med)throw new Error('That medication is no longer on file. Reload and try again.');
-    const staff=(typeof staffList!=='undefined'?staffList:[]).find(s=>s.id===body.staff_id);
-    const by=staff?t22BinderInitials(staff.full_name||staff.name):'';
-    if(body.scheduled_time==='PRN'&&body.status==='given'){
-      // GAP-C: a PRN administration is the corner's PRN record, and the
-      // corner requires the resident's response (§87465(c)(3)) and a
-      // medication flagged PRN. saveMAR collects the response; a med
-      // that is not flagged is refused by the door, in the open.
-      const label=((med.name||'')+' '+(med.strength||'')).trim();
-      const entry={date:t22BinderToday(),time:t22BinderTimeNow(),staff:by,
-        med:label,dosage:med.strength||'',reason:body.prn_reason||'',
-        response:body.prn_response||'',mdContact:''};
-      const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(doc.id)+'/prn',{method:'POST',body:{entry:entry}});
-      const cached=t22BinderDoc(t22BinderState,doc.id);
-      if(cached){cached.prnLog=(cached.prnLog||[]).concat([j.entry||entry]);t22BinderStateAt=Date.now();}
-      return {entry:j.entry||entry};
-    }
-    // A scheduled dose — and a PRN dose not given, which has no
-    // administration to record — is a mark in the resident's month.
-    const now=new Date();
-    const key=med.id+'|'+now.getFullYear()+'-'+t22BinderPad2(now.getMonth()+1)+'|'+now.getDate()+'|'+body.scheduled_time;
-    const mark={m:T22_STATUS_TO_MARK[body.status]||'✓',by:by,at:t22BinderTimeNow()};
-    if(body.notes)mark.note=body.notes;
-    await t22BinderFetch('/binder/residents/'+encodeURIComponent(doc.id)+'/mar/marks',{method:'POST',body:{key:key,mark:mark}});
-    const cached=t22BinderDoc(t22BinderState,doc.id);
-    if(cached){cached.mar=cached.mar||{};cached.mar[key]=mark;t22BinderStateAt=Date.now();}
-    return {};
-  }
-  if(seg[1]==='entries'&&seg[2]&&seg[3]==='void'&&method==='POST'){
-    // The module URL-encodes the entry id; its parts are |-separated.
-    const parts=decodeURIComponent(seg[2]).split('|');
-    const kind=parts[0],rid=parts[1];
-    const doc=t22BinderDoc(state,rid);
-    if(!doc)throw new Error('That resident is no longer on this home\'s record. Reload and try again.');
-    const reason=String(body.void_reason||'').trim();
-    if(kind==='mark'){
-      const key=parts.slice(2).join('|');
-      const mark=(doc.mar||{})[key];
-      if(!mark)throw new Error('That entry is no longer on the record. Reload and try again.');
-      const struck=Object.assign({},mark,{voidedAt:new Date().toISOString(),voidReason:reason});
-      await t22BinderFetch('/binder/residents/'+encodeURIComponent(rid)+'/mar/marks',{method:'POST',body:{key:key,mark:struck}});
-      const cached=t22BinderDoc(t22BinderState,rid);
-      if(cached&&cached.mar)cached.mar[key]=struck;
-      return {};
-    }
-    if(kind==='prn'){
-      const idx=parseInt(parts[2],10);
-      const entry=(doc.prnLog||[])[idx];
-      if(!entry)throw new Error('That entry is no longer on the record. Reload and try again.');
-      const next=JSON.parse(JSON.stringify(doc));
-      next.prnLog[idx]=Object.assign({},next.prnLog[idx],{voidedAt:new Date().toISOString(),voidReason:reason});
-      const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(rid),{method:'PUT',body:{resident:next}});
-      if(j.resident)t22BinderCacheDoc(j.resident);
-      return {};
-    }
-    throw new Error('That entry cannot be voided here.');
-  }
-
-  if(seg[1]==='daily-logs'&&!seg[2]&&method==='GET'){
-    return {logs:t22BinderSynthDailyLogs(state,q.resident||null,q.date||t22BinderToday())};
-  }
-  if(seg[1]==='daily-logs'&&!seg[2]&&method==='POST'){
-    // GAP-E: the module's five entry types ride the corner's generic
-    // append under 'dailyLog', in the module's own entry shape. Until
-    // the corner's dailyLog deploy lands, the door answers 400 and the
-    // Daily log shows its own save error — never a fake save.
-    const entry={log_date:body.log_date||t22BinderToday(),entry_type:body.entry_type||'narrative',
-      note:body.note||null,data:body.data||{},created_at:new Date().toISOString(),
-      created_by:body.created_by||null};
-    const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(body.resident_id)+'/append',{method:'POST',body:{field:'dailyLog',entry:entry}});
-    const cached=t22BinderDoc(t22BinderState,body.resident_id);
-    if(cached){cached.dailyLog=(cached.dailyLog||[]).concat([j.entry||entry]);t22BinderStateAt=Date.now();}
-    return {entry:j.entry||entry};
-  }
-  if(seg[1]==='daily-logs'&&seg[2]&&method==='DELETE'){
-    // The corner is append-only: a daily-log entry is part of the
-    // record and stays. Refuse in the open rather than pretend.
-    throw new Error('Daily log entries are kept on the record and cannot be deleted here.');
-  }
-
-  throw new Error('That part of the MAR is not available for this home yet.');
-}
-
-// A filed document's bytes, for View / Download on a resident slot. The
-// content route answers raw bytes, not JSON, so it cannot ride
-// t22BinderFetch; it carries the same session token.
-async function t22BinderDocBlob(rid,key){
-  const{data:{session}}=await sb.auth.getSession();
-  if(!session||!session.access_token)throw new Error('Your session expired. Sign in again and retry.');
-  const res=await fetch(T22_BINDER_API_URL+'/binder/residents/'+encodeURIComponent(rid)+'/docs/'+encodeURIComponent(key)+'/content?facility='+encodeURIComponent(currentFacility.id),{
-    headers:{'Authorization':'Bearer '+session.access_token}
-  });
-  if(!res.ok)throw new Error('Corner error '+res.status);
-  return res.blob();
 }
 function t22CornerQS(o){
   const p=new URLSearchParams();
@@ -3383,13 +2902,6 @@ function t22MarAllowed(){
   // served from the AWS corner (see the corner section above). Every other
   // account falls through to the classroom rule below, unchanged.
   if(t22CornerAccount())return true;
-  // MAR SWITCH (Dec 2, 2026): a home whose two gates resolved open —
-  // paid MAR + ADL line and signed agreement — admits the MAR for the
-  // people of that home, served from the BAA binder corner through the
-  // adapter above. The gate is the home's, not the account's; an
-  // unsigned or unpaid home falls through to the classroom rule and
-  // gets no MAR, exactly as before.
-  if(t22BinderHome())return true;
   // try/catch because everything below is declared ~1200 lines further down.
   // Reading a `let` before its declaration runs is a ReferenceError, not
   // undefined, and this getter is reachable from t22Fetch the moment the
@@ -3416,11 +2928,9 @@ Object.defineProperty(window,'showMAR',{get:t22MarAllowed,configurable:true});
 // become a real one. Viewing a resident and their documents still works;
 // that is the lesson.
 //
-// True whenever the MAR is on WITHOUT the product being on and without a
-// corner behind it — which is exactly the classroom case. A real showMAR
-// build admits residents normally, and so does a binder-gated home: its
-// roster lives on the corner and is the home's own to keep.
-function t22RosterFixed(){return !T22_MAR_PRODUCT&&!t22CornerAccount()&&!t22BinderHome();}
+// True whenever the MAR is on WITHOUT the product being on, which is exactly
+// the classroom case. A real showMAR build admits residents normally.
+function t22RosterFixed(){return !T22_MAR_PRODUCT&&!t22CornerAccount();}
 const T22_ROSTER_FIXED_MSG='The practice roster is fixed — these eight residents are the lesson. Nobody real goes in here.';
 
 // PostgREST tables holding resident health information, blocked in the
@@ -6040,11 +5550,9 @@ async function readBinderAddonActive() {
    the same two facts the MAR gate reads (the profiles flag the
    webhook stamps, and the binder_agreements row), names whichever
    gate is missing, and routes to it. Since the Dec 1, 2026
-   activation the passing state opens the MAR inside Title22 itself;
-   since the Dec 2, 2026 switch it opens THIS module — the original
-   in-app MAR — with the home's records on the BAA binder corner.
-   Nothing routes to the standalone binder app, or to any second
-   MAR surface, any more. */
+   activation the passing state opens the MAR inside Title22 itself
+   (title22.app/mar.html — same origin, native session); nothing
+   routes to the standalone binder app any more. */
 async function renderBindersDoor() {
   const el = document.getElementById('binders-door');
   if (!el) return;
@@ -6096,17 +5604,12 @@ async function renderBindersDoor() {
   el.innerHTML = html;
 }
 
-/* The MAR lives inside Title22: this module, the original one, in the
-   app the user is already signed into. (The Nov 26 fragment hand-off
-   to binder.title22.app retired with the Dec 1, 2026 activation, and
-   the Dec 2, 2026 switch retired the /mar.html copy the Dec 1 door
-   opened: one MAR, the original, its data on the BAA binder corner.
-   The standalone binder stays parked in sample-only mode.) */
-async function openMarApp() {
-  // Settle the gate from the door's own two reads first, so the tab
-  // switch below reads the same answer the door just showed.
-  await refreshT22BinderGate();
-  switchTab('mar');
+/* The MAR lives inside Title22 now: same origin, the user's own
+   session, no hand-off. (The Nov 26 fragment hand-off to
+   binder.title22.app retired with the Dec 1, 2026 activation; the
+   standalone binder is parked in sample-only mode.) */
+function openMarApp() {
+  window.location.href = '/mar.html';
 }
 
 // profiles.title22_staff_addon, the same shape. The column arrives
@@ -6980,9 +6483,9 @@ async function initFacility(){
     if(banner){const d=document.getElementById('trial-days-left');if(d)d.textContent=t22TrialDaysLeft;banner.style.display='flex';}
   }
   refreshDashboard();
-  // The binder gate resolves alongside the first loads; when it opens,
-  // refreshT22BinderGate repaints the nav itself, so the MAR tabs land
-  // the moment the home's two reads answer.
+  // The binder gate resolves alongside the first loads, keeping
+  // t22BinderHome()'s answer current for the practice-home
+  // designation check; the MAR + ADL door reads its gates directly.
   refreshT22BinderGate();
   await Promise.all([loadResidents(),loadStaff(),loadIncidents(),loadComplianceDocs()]);
   t22DashLoaded=true;
@@ -8390,27 +7893,17 @@ async function saveResident(){
     status:'active'
   };
   if(t22CornerMode()){
-    // Corner: the record lives in Aurora now. In Phase 2 the corner save
-    // finished here and document-slot filing stayed a Supabase feature;
-    // in binder mode the slots file onto the corner too (uploadSlotDoc
-    // branches), so a document attached before the record existed is
-    // filed against it the same way the Supabase path files it below.
-    let savedId=currentResidentId;
+    // Corner: the record lives in Aurora now. Document-slot filing stays a
+    // Supabase feature in Phase 2, so the corner save finishes here.
     try{
       if(currentResidentId){
         const j=await t22CornerFetch('/mar/residents/'+encodeURIComponent(currentResidentId),{method:'PUT',body:payload});
         const idx=residents.findIndex(r=>r.id===currentResidentId);if(idx>-1)residents[idx]=j.resident||{...residents[idx],...payload};
       }else{
         const j=await t22CornerFetch('/mar/residents',{method:'POST',body:payload});
-        if(j.resident){residents.push(j.resident);savedId=j.resident.id;track('record_created',{record_type:'resident',record_id:j.resident.id});}
+        if(j.resident){residents.push(j.resident);track('record_created',{record_type:'resident',record_id:j.resident.id});}
       }
     }catch(e){err.textContent=e.message;err.classList.add('show');return;}
-    if(t22BinderHome()&&savedId){
-      const failures=await fileSlotDocuments('resident',savedId);
-      closeResidentModal();renderResidents();
-      if(failures.length)alert('The resident was saved, but some documents could not be filed:\n\n'+failures.join('\n')+'\n\nYou can still upload them from the resident\'s record.');
-      return;
-    }
     closeResidentModal();renderResidents();return;
   }
   let error;
@@ -8463,23 +7956,11 @@ async function deleteCurrentResident(){
   if(!currentResidentId)return;
   const r=residents.find(x=>x.id===currentResidentId);
   if(t22RosterFixed()){t22Toast(T22_ROSTER_FIXED_MSG);return;}
-  if(t22BinderHome()){
-    // GAP-D: the corner keeps every record (§87506) — nothing here is
-    // ever deleted. "Delete" for a binder home is a close: the record
-    // leaves the active list with a reason on it, in the module's own
-    // void idiom — one prompt, and cancelling it changes nothing.
-    if(!confirm(`Close "${r?.name||'this resident'}"'s record?\n\nThe record is kept — nothing is deleted. It leaves the active list, with the reason written on it.`))return;
-    const reason=prompt('Why is this record closing?\n\n(Moved out / Passed away / Moved to another home / Created in error — or write the reason in your own words.)');
-    if(reason===null)return;
-    if(!reason.trim()){alert('A reason is required to close a record.');return;}
-    try{await t22CornerFetch('/mar/residents/'+encodeURIComponent(currentResidentId),{method:'DELETE',body:{close_reason:reason.trim()}});}
-    catch(e){alert('Could not close this resident\'s record: '+e.message);return;}
-  }else if(t22CornerMode()){
-    if(!confirm(`Delete "${r?.name||'this resident'}"?`))return;
+  if(!confirm(`Delete "${r?.name||'this resident'}"?`))return;
+  if(t22CornerMode()){
     try{await t22CornerFetch('/mar/residents/'+encodeURIComponent(currentResidentId),{method:'DELETE'});}
     catch(e){alert('Could not delete this resident: '+e.message);return;}
   }else{
-    if(!confirm(`Delete "${r?.name||'this resident'}"?`))return;
     await sb.from('residents').delete().eq('id',currentResidentId);
   }
   residents=residents.filter(x=>x.id!==currentResidentId);
@@ -8863,13 +8344,6 @@ function openMedModal(residentId,medId){
   document.getElementById('med-end').value=m?.end_date||'';
   document.getElementById('med-refill').value=m?.refill_date||'';
   document.getElementById('med-status').value=m?.status||'active';
-  // The PRN flag lives on the corner's medication record, so the choice
-  // is offered only where the record does (binder mode). A PRN dose can
-  // only be logged against a medication flagged here.
-  const prnGroup=document.getElementById('med-prn-group');
-  if(prnGroup)prnGroup.style.display=t22BinderHome()?'block':'none';
-  const prnSel=document.getElementById('med-prn');if(prnSel)prnSel.value=m?.prn?'prn':'';
-  const waitInp=document.getElementById('med-wait');if(waitInp)waitInp.value=(m&&m.waitHours!=null)?m.waitHours:'';
   document.getElementById('med-modal-error').classList.remove('show');
   document.getElementById('med-delete-btn').style.display=currentMedId?'inline-block':'none';
   document.getElementById('med-modal').classList.add('open');
@@ -8891,11 +8365,6 @@ async function saveMedication(){
     refill_date:document.getElementById('med-refill').value||null,
     status:document.getElementById('med-status').value
   };
-  if(t22BinderHome()){
-    payload.prn=document.getElementById('med-prn')?.value==='prn';
-    const w=document.getElementById('med-wait')?.value;
-    payload.waitHours=(w!==undefined&&w!==null&&w!=='')?Number(w):null;
-  }
   let error;
   if(t22CornerMode()){
     try{
@@ -10032,8 +9501,6 @@ function showMAREntry(){
   });
   document.getElementById('mar-prn-reason-group').style.display='none';
   const prnInput=document.getElementById('mar-prn-reason');if(prnInput)prnInput.value='';
-  document.getElementById('mar-prn-response-group').style.display='none';
-  const prnRespInput=document.getElementById('mar-prn-response');if(prnRespInput)prnRespInput.value='';
   document.getElementById('mar-notes').value='';
   document.getElementById('mar-status').value='given';
   document.getElementById('mar-modal').classList.add('open');
@@ -10098,8 +9565,6 @@ function onMARStatusChange(status){
   else if(status==='missed'){document.getElementById('mar-notes').placeholder='Document reason missed and any notifications made';}
   else{document.getElementById('mar-notes').placeholder='Optional notes';}
   if(prnGroup)prnGroup.style.display=document.getElementById('mar-scheduled-time')?.value==='PRN'&&status==='given'?'block':'none';
-  const prnRespGroup=document.getElementById('mar-prn-response-group');
-  if(prnRespGroup)prnRespGroup.style.display=document.getElementById('mar-scheduled-time')?.value==='PRN'&&status==='given'?'block':'none';
 }
 
 function closeMARModal(){document.getElementById('mar-modal').classList.remove('open');}
@@ -10118,23 +9583,15 @@ async function saveMAR(){
     return;
   }
   const prnReason=document.getElementById('mar-prn-reason')?.value?.trim()||'';
-  const prnResponse=document.getElementById('mar-prn-response')?.value?.trim()||'';
   if(scheduledTime==='PRN'&&status==='given'){
     if(!prnReason){alert('Please document the reason this PRN medication was given — required per Title 22.');return;}
-    // The response is part of the record (§87465(c)(3)): a PRN dose with
-    // no outcome written is an incomplete entry, so it is asked for
-    // here, in the same breath as the reason, in every mode.
-    if(!prnResponse){alert('Please document how the resident responded to this PRN medication — the record of a PRN dose is not complete without it.');return;}
-    notes='PRN reason: '+prnReason+' — Response: '+prnResponse+(notes?' — '+notes:'');
+    notes='PRN reason: '+prnReason+(notes?' — '+notes:'');
   }
   const marPayload={
     facility_id:currentFacility.id,resident_id:resId,medication_id:medId,
     staff_id:staffId,administered_at:new Date().toISOString(),
     scheduled_time:scheduledTime,status,notes:notes||null,
   };
-  // Binder mode: the corner's PRN record takes the reason and the
-  // response as their own fields, not folded into a note.
-  if(t22BinderHome()){marPayload.prn_reason=prnReason;marPayload.prn_response=prnResponse;}
   if(t22CornerMode()){
     try{await t22CornerFetch('/mar/entries',{method:'POST',body:marPayload});}
     catch(e){alert('Error: '+e.message);return;}
@@ -12745,16 +12202,6 @@ async function handleDocUpload(inp){
   const docType=(document.getElementById('doc-type')||{}).value||'other';
   const residentId=(document.getElementById('doc-resident')||{}).value||null;
   const staffId=(document.getElementById('doc-staff')||{}).value||null;
-  if(residentId&&typeof t22BinderHome==='function'&&t22BinderHome()){
-    // A resident document for a binder home files on the resident's own
-    // record, into the corner. This tab's store is Supabase, which is
-    // not where this home's resident records live — refuse in the open
-    // rather than file it to the wrong side of the BAA line.
-    if(status)status.textContent='';
-    inp.value='';
-    alert('Resident documents for this home are filed on the resident\'s own record — open the resident in the Residents tab and attach it there, so it is kept in the covered corner.');
-    return;
-  }
   const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
   const id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2));
   const path=currentFacility.id+'/'+id+'.'+ext;
@@ -12769,30 +12216,10 @@ async function handleDocUpload(inp){
     await loadDocuments();
   }catch(e){ if(status)status.textContent='Upload failed: '+((e&&e.message)||e); }
 }
-// A corner document's path is a sentinel, not a storage path:
-// corner://resident/<residentId>/<docKey>. Its bytes and its shares
-// live behind the corner's own routes.
-function t22CornerDocRef(path){
-  if(typeof path!=='string'||path.indexOf('corner://resident/')!==0)return null;
-  const rest=path.slice('corner://resident/'.length).split('/');
-  if(rest.length<2||!rest[0]||!rest[1])return null;
-  return {residentId:decodeURIComponent(rest[0]),docKey:decodeURIComponent(rest.slice(1).join('/'))};
-}
-
 // Download a copy rather than opening a viewer. Fetching the blob first means
 // the browser saves it under its real filename instead of the storage UUID.
 async function downloadDoc(path,filename){
   try{
-    const cref=t22CornerDocRef(path);
-    if(cref){
-      const blob=await t22BinderDocBlob(cref.residentId,cref.docKey);
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url;a.download=filename||'document';
-      document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),10000);
-      return;
-    }
     const{data,error}=await sb.storage.from('facility-documents').createSignedUrl(path,120);
     if(error||!data?.signedUrl)throw error||new Error('no url');
     const res=await fetch(data.signedUrl);
@@ -12811,25 +12238,6 @@ async function downloadDoc(path,filename){
 // it public — and it stops working on its own, which a permanent link would not.
 async function shareDoc(path,title){
   try{
-    const cref=t22CornerDocRef(path);
-    if(cref){
-      // The corner's own expiring share: a token link that stops
-      // working on its own, an hour out, like the signed links below.
-      const j=await t22BinderFetch('/binder/residents/'+encodeURIComponent(cref.residentId)+'/docs/'+encodeURIComponent(cref.docKey)+'/share',{method:'POST',body:{expiresInHours:1}});
-      if(!j.share||!j.share.url)throw new Error('no url');
-      const url=T22_BINDER_API_URL+j.share.url;
-      if(navigator.share){
-        try{ await navigator.share({title:title||'Document',url}); return; }
-        catch(shareErr){ if(shareErr&&shareErr.name==='AbortError')return; }
-      }
-      if(navigator.clipboard&&navigator.clipboard.writeText){
-        await navigator.clipboard.writeText(url);
-        alert('A secure link has been copied to your clipboard.\n\nIt expires in 1 hour.');
-        return;
-      }
-      window.prompt('Secure link (expires in 1 hour):',url);
-      return;
-    }
     const{data,error}=await sb.storage.from('facility-documents').createSignedUrl(path,3600);
     if(error||!data?.signedUrl)throw error||new Error('no url');
     const url=data.signedUrl;
@@ -12848,12 +12256,6 @@ async function shareDoc(path,title){
 
 async function openDoc(path){
   try{
-    const cref=t22CornerDocRef(path);
-    if(cref){
-      const blob=await t22BinderDocBlob(cref.residentId,cref.docKey);
-      window.open(URL.createObjectURL(blob),'_blank');
-      return;
-    }
     const{data,error}=await sb.storage.from('facility-documents').createSignedUrl(path,120);
     if(error||!data||!data.signedUrl)throw error||new Error('no url');
     window.open(data.signedUrl,'_blank');
@@ -13052,33 +12454,6 @@ async function loadRecordDocs(kind,id){
   // documents by definition — asking would only earn a uuid error to show a
   // visitor. The empty state set above is the whole answer.
   if(String(id).indexOf('demo-')===0)return true;
-  // Binder mode: a resident's filed documents live on the corner, in the
-  // resident document's docs — never in the Supabase documents table.
-  // They are synthesized into the same row shape the slots render, with
-  // a corner:// path the View / Download / Share handlers resolve
-  // against the corner. (Staff slots are unaffected: staff records are
-  // Title22's own, in Supabase, in every mode.)
-  if(kind==='resident'&&typeof t22BinderHome==='function'&&t22BinderHome()){
-    try{
-      const st=await t22BinderLoadState();
-      if(seq!==recordDocsSeq)return false;
-      const doc=t22BinderDoc(st,id);
-      const filed=(doc&&doc.docs)||{};
-      recordDocs=Object.keys(filed).filter(k=>filed[k]&&(filed[k].img||filed[k].ref)).map(k=>({
-        id:'corner:'+k,doc_type:k,
-        title:(typeof DOC_SLOT_HOWTO!=='undefined'&&DOC_SLOT_HOWTO[k]&&DOC_SLOT_HOWTO[k].label)||k,
-        file_name:k,uploaded_at:filed[k].date||null,
-        source:filed[k].origin==='scan'?'scan':'upload',
-        size_bytes:filed[k].sizeBytes||null,
-        storage_path:'corner://resident/'+id+'/'+k,
-        cornerDoc:true
-      }));
-    }catch(e){
-      if(seq!==recordDocsSeq)return false;
-      recordDocsNote='Could not read filed documents ('+((e&&e.message)||'unknown error')+').';
-    }
-    return true;
-  }
   const col=kind==='staff'?'staff_id':'resident_id';
   const{data,error}=await sb.from('documents').select('*').eq('facility_id',currentFacility.id).eq(col,id).order('uploaded_at',{ascending:false});
   if(seq!==recordDocsSeq)return false;   // superseded — leave the newer state alone
@@ -13155,7 +12530,7 @@ function renderDocSlots(kind){
       if(slot.scan)btns.push(`<button type="button" class="${doc?'':'ds-primary'}" onclick="slotScan('${kind}','${slot.docType}')"><svg class="ic"><use href="#i-camera"/></svg> ${doc?'Replace by scan':'Scan'}</button>`);
       btns.push(`<button type="button" class="${doc||slot.scan?'':'ds-primary'}" onclick="slotUpload('${kind}','${slot.docType}')"><svg class="ic"><use href="#i-upload"/></svg> ${doc?'Replace':'Upload'}</button>`);
     }
-    if(doc&&del&&!doc.cornerDoc)btns.push(`<button type="button" style="color:var(--red);border-color:var(--red-light)" onclick="deleteSlotDoc('${kind}','${esc(doc.id)}','${esc(doc.storage_path)}')">Remove</button>`);
+    if(doc&&del)btns.push(`<button type="button" style="color:var(--red);border-color:var(--red-light)" onclick="deleteSlotDoc('${kind}','${esc(doc.id)}','${esc(doc.storage_path)}')">Remove</button>`);
     actionsEl.innerHTML=btns.join('');
   });
 }
@@ -13213,21 +12588,6 @@ async function insertDocumentRow(row){
 // Storage + row insert for one slot document. Throws on failure; every caller
 // decides for itself whether that should surface as an alert.
 async function uploadSlotDoc({file,docType,staffId=null,residentId=null,kind}){
-  // Binder mode: a resident's document files onto the corner (§4.10A) —
-  // the bytes go to the BAA store, never to Supabase storage. The corner
-  // takes PDF/JPG/PNG/WebP up to 5 MB and refuses the rest in the open;
-  // that refusal reaches the slot as this upload's error.
-  if(kind==='resident'&&residentId&&typeof t22BinderHome==='function'&&t22BinderHome()){
-    const dataBase64=await new Promise((resolve,reject)=>{
-      const rd=new FileReader();
-      rd.onload=()=>resolve(rd.result);
-      rd.onerror=()=>reject(new Error('That file could not be read.'));
-      rd.readAsDataURL(file);
-    });
-    await t22BinderFetch('/binder/residents/'+encodeURIComponent(residentId)+'/docs/'+encodeURIComponent(docType)+'/upload',{method:'POST',body:{contentType:file.type||'application/octet-stream',dataBase64:dataBase64,origin:'upload'}});
-    await t22BinderLoadState(true);
-    return;
-  }
   const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
   const id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2));
   const path=currentFacility.id+'/'+id+'.'+ext;
@@ -16961,7 +16321,6 @@ function renderRefNote(){
   <div class="form-group"><label>Pharmacy</label><input type="text" id="med-pharmacy" autocomplete="off" placeholder="e.g. CVS Pharmacy"/></div>
   <div class="form-row"><div class="form-group"><label>Start date</label><input type="date" id="med-start"/></div><div class="form-group"><label>End date</label><input type="date" id="med-end"/></div></div>
   <div class="form-group"><label>Refill due date</label><input type="date" id="med-refill"/></div>
-  <div id="med-prn-group" style="display:none"><div class="form-row"><div class="form-group"><label>Given</label><select id="med-prn"><option value="">On a schedule</option><option value="prn">PRN — as needed</option></select></div><div class="form-group"><label>PRN wait (hours)</label><input type="number" id="med-wait" min="0" step="0.5" placeholder="e.g. 4"/></div></div></div>
   <div class="error-msg" id="med-modal-error"></div>
   <div class="modal-footer"><button class="btn btn-outline" id="med-delete-btn" style="display:none;color:var(--red);border-color:var(--red-light);margin-right:auto" onclick="deleteMedication()"><svg class="ic"><use href="#i-trash"/></svg> Delete</button><button class="btn btn-outline" onclick="closeMedModal()">Cancel</button><button class="btn btn-primary" onclick="saveMedication()">Save medication</button></div></div>
 </div>
