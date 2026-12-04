@@ -3759,9 +3759,22 @@ const T22B_PAGES=[
   ['hygiene','Hygiene','Hygiene',true],
   ['fall','Fall','Fall',true],
   ['notes','Notes','Notes',true],
+  ['checks247','24/7 Checks','24/7 Checks',true],
+  ['behavior','Behavioral Expression','Behavioral Expression',true],
+  ['cash','Cash Resources','Cash Resources',true],
+  ['elopement','Elopement','Elopement',true],
+  ['property','Personal Property','Personal Property',true],
+  ['cycle','Menstruation','Menstruation',true],
+  ['outings','Outings','Outings',true],
+  ['seizure','Seizure Log','Seizure Log',true],
+  ['skin','Skin Check','Skin Check',true],
+  ['sleep','Sleep','Sleep',true],
   ['delivered','Delivered Meds','Delivered Meds',false],
   ['breaks','Caregiver Break Log','Caregiver 10-Minute Break Log',false],
   ['drills','Emergency Drill','Emergency Drill',false],
+  ['cleaning','Cleaning','Cleaning',false],
+  ['qrchecks','Bedroom QR Checks','Bedroom QR Checks',false],
+  ['visitors','Visitors','Visitors',false],
   ['history','History','History',true]
 ];
 function t22bPageMeta(k){
@@ -4651,6 +4664,455 @@ function t22bAddDailyNote(res){
   });
 }
 
+// --- 24/7 Checks: the round-the-clock check log on this resident —
+// each check written as it happens (status in the quick-chart
+// grid's own words: Done · Refused · …). Entries ride the corner's
+// checks247 list (append field "checks247"). ---
+function t22bChecks247Body(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.checks247)?res.checks247:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Round-the-clock checks on '+esc(res.name)+' — each check written as it happens. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('checks247');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No checks recorded for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-checks247"><h4>Write a check</h4>'
+    +t22bFieldHTML('t22b-c24-date','Date','date')
+    +t22bFieldHTML('t22b-c24-time','Time','text','e.g. 2:00 AM')
+    +t22bFieldHTML('t22b-c24-status','Status','text','Done, Refused…')
+    +t22bFieldHTML('t22b-c24-note','Note','text')
+    +t22bFieldHTML('t22b-c24-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the check</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddChecks247(res){
+  const status=t22bFormVal('t22b-c24-status');
+  if(!status){t22bLogMsg='Write the check\u2019s status first (Done, Refused…).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-c24-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-c24-time'),status:status,initials:t22bFormVal('t22b-c24-initials')||t22bSigningAs(),note:t22bFormVal('t22b-c24-note')};
+  if(!Array.isArray(res.checks247))res.checks247=[];
+  res.checks247.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'checks247',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Behavioral Expression: what the resident did, and what staff
+// did in response. Entries ride the corner's behaviorLog list
+// (append field "behaviorLog"). ---
+function t22bBehaviorBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.behaviorLog)?res.behaviorLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Behavioral expression — what happened, and the staff response to it. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('behavior');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Behavior</th><th>Staff response</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.behavior||'')+'</td><td>'+esc(e.response||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No behavior written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-behavior"><h4>Write a behavior entry</h4>'
+    +t22bFieldHTML('t22b-beh-date','Date','date')
+    +t22bFieldHTML('t22b-beh-time','Time','text','e.g. 3:15 PM')
+    +'<div class="field"><label>Behavior</label><textarea id="t22b-beh-behavior" rows="3"></textarea></div>'
+    +'<div class="field"><label>Staff response</label><textarea id="t22b-beh-response" rows="3"></textarea></div>'
+    +t22bFieldHTML('t22b-beh-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddBehavior(res){
+  const behavior=t22bFormVal('t22b-beh-behavior');
+  if(!behavior){t22bLogMsg='Write the behavior first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-beh-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-beh-time'),behavior:behavior,response:t22bFormVal('t22b-beh-response'),initials:t22bFormVal('t22b-beh-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.behaviorLog))res.behaviorLog=[];
+  res.behaviorLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'behaviorLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Cash Resources: the resident's safeguarded cash ledger, in
+// the LIC 405 shape — money in, money out, and the balance the rows
+// add up to. Entries ride the corner's cashLog list (append field
+// "cashLog"); the balance is the ledger's own arithmetic, computed
+// from the rows in date order. ---
+function t22bCashRows(res){
+  const rows=(Array.isArray(res.cashLog)?res.cashLog:[]).map(function(e,i){return{e:e,i:i};});
+  rows.sort(function(a,b){
+    const x=String(a.e.date||''),y=String(b.e.date||'');
+    return x<y?-1:x>y?1:(a.i-b.i);
+  });
+  let bal=0,seen=false;
+  rows.forEach(function(r){
+    const inn=parseFloat(r.e['in']),out=parseFloat(r.e.out);
+    if(!isNaN(inn)){bal+=inn;seen=true;}
+    if(!isNaN(out)){bal-=out;seen=true;}
+    r.bal=seen?bal:null;
+  });
+  return rows;
+}
+function t22bCashBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const rows=t22bCashRows(res).filter(function(r){return t22bTrkInMonth(r.e.date);}).reverse();
+  let h='<p class="form-note">Safeguarded cash resources (LIC 405) — every amount in or out is a line, and the balance is the lines added up. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('cash');
+  if(rows.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Detail</th><th>In</th><th>Out</th><th>Balance</th><th>Initials</th></tr>'
+      +rows.map(function(r){
+        const e=r.e;
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e['in']||'')+'</td><td>'+esc(e.out||'')+'</td><td>'+(r.bal==null?'—':'$'+r.bal.toFixed(2))+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No cash entries for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-cash"><h4>Write a cash entry</h4>'
+    +t22bFieldHTML('t22b-cash-date','Date','date')
+    +t22bFieldHTML('t22b-cash-detail','Detail','text','What the money was for')
+    +t22bFieldHTML('t22b-cash-in','Amount in','text','e.g. 20.00')
+    +t22bFieldHTML('t22b-cash-out','Amount out','text','e.g. 5.50')
+    +t22bFieldHTML('t22b-cash-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add to the ledger</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddCash(res){
+  const detail=t22bFormVal('t22b-cash-detail');
+  if(!detail){t22bLogMsg='Write what the money was for first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-cash-date')||t22bTodayParts().iso,detail:detail,'in':t22bFormVal('t22b-cash-in'),out:t22bFormVal('t22b-cash-out'),initials:t22bFormVal('t22b-cash-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.cashLog))res.cashLog=[];
+  res.cashLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'cashLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Elopement: an elopement or an attempt, written as it is
+// found and resolved. Entries ride the corner's elopementLog list
+// (append field "elopementLog"). ---
+function t22bElopementBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.elopementLog)?res.elopementLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Elopement — an attempt or a leaving, and where it stands. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('elopement');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Kind</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.kind||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No elopement written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-elopement"><h4>Write an elopement entry</h4>'
+    +t22bFieldHTML('t22b-elo-date','Date','date')
+    +t22bFieldHTML('t22b-elo-time','Time','text','e.g. 6:40 PM')
+    +t22bFieldHTML('t22b-elo-kind','Kind','text','e.g. Attempted, Left the grounds')
+    +t22bFieldHTML('t22b-elo-status','Status','text','e.g. Returned, With staff')
+    +t22bFieldHTML('t22b-elo-note','Note','text')
+    +t22bFieldHTML('t22b-elo-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddElopement(res){
+  const kind=t22bFormVal('t22b-elo-kind');
+  if(!kind){t22bLogMsg='Write the kind first (e.g. Attempted, Left the grounds).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-elo-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-elo-time'),kind:kind,status:t22bFormVal('t22b-elo-status'),initials:t22bFormVal('t22b-elo-initials')||t22bSigningAs(),note:t22bFormVal('t22b-elo-note')};
+  if(!Array.isArray(res.elopementLog))res.elopementLog=[];
+  res.elopementLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'elopementLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Personal Property: the resident's property and valuables
+// list, in the LIC 621 shape — what came in, what changed, what
+// went out. Entries ride the corner's propertyLog list (append
+// field "propertyLog"). ---
+function t22bPropertyBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.propertyLog)?res.propertyLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Personal property and valuables (LIC 621) — each item written as it arrives, changes, or leaves. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('property');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No property written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-property"><h4>Write a property entry</h4>'
+    +t22bFieldHTML('t22b-prop-date','Date','date')
+    +t22bFieldHTML('t22b-prop-item','Item','text','What the item is')
+    +t22bFieldHTML('t22b-prop-detail','Detail','text')
+    +t22bFieldHTML('t22b-prop-action','Action','text','e.g. Received, Returned, Stored')
+    +t22bFieldHTML('t22b-prop-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddProperty(res){
+  const item=t22bFormVal('t22b-prop-item');
+  if(!item){t22bLogMsg='Write the item first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-prop-date')||t22bTodayParts().iso,item:item,detail:t22bFormVal('t22b-prop-detail'),action:t22bFormVal('t22b-prop-action'),initials:t22bFormVal('t22b-prop-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.propertyLog))res.propertyLog=[];
+  res.propertyLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'propertyLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Menstruation: the cycle log — the date is the record, a note
+// rides when there is one. Entries ride the corner's cycleLog list
+// (append field "cycleLog"). ---
+function t22bCycleBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.cycleLog)?res.cycleLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Menstruation — each cycle day written on its date. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('cycle');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">Nothing written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-cycle"><h4>Write a cycle entry</h4>'
+    +t22bFieldHTML('t22b-cyc-date','Date','date')
+    +t22bFieldHTML('t22b-cyc-note','Note','text')
+    +t22bFieldHTML('t22b-cyc-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddCycle(res){
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-cyc-date')||t22bTodayParts().iso,note:t22bFormVal('t22b-cyc-note'),initials:t22bFormVal('t22b-cyc-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.cycleLog))res.cycleLog=[];
+  res.cycleLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'cycleLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Outings: out of the home and back — the time out, the time
+// in, where to, and with whom. Entries ride the corner's
+// outingsLog list (append field "outingsLog"). ---
+function t22bOutingsBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.outingsLog)?res.outingsLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Outings — out of the home and back in, written both ways. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('outings');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Out</th><th>In</th><th>Destination</th><th>With whom</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.outTime||'')+'</td><td>'+esc(e.inTime||'')+'</td><td>'+esc(e.destination||'')+'</td><td>'+esc(e.withWhom||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No outings written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-outings"><h4>Write an outing</h4>'
+    +t22bFieldHTML('t22b-out-date','Date','date')
+    +t22bFieldHTML('t22b-out-out','Time out','text','e.g. 10:00 AM')
+    +t22bFieldHTML('t22b-out-in','Time in','text','e.g. 1:30 PM')
+    +t22bFieldHTML('t22b-out-dest','Destination','text','Where to')
+    +t22bFieldHTML('t22b-out-with','With whom','text')
+    +t22bFieldHTML('t22b-out-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the outing</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddOuting(res){
+  const dest=t22bFormVal('t22b-out-dest');
+  if(!dest){t22bLogMsg='Write the destination first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-out-date')||t22bTodayParts().iso,outTime:t22bFormVal('t22b-out-out'),inTime:t22bFormVal('t22b-out-in'),destination:dest,withWhom:t22bFormVal('t22b-out-with'),initials:t22bFormVal('t22b-out-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.outingsLog))res.outingsLog=[];
+  res.outingsLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'outingsLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Seizure Log: each seizure written with its time, how long
+// it lasted, its type, and the response. Entries ride the
+// corner's seizureLog list (append field "seizureLog"). ---
+function t22bSeizureBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.seizureLog)?res.seizureLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Seizure log — each seizure written with its time, duration, type, and the response. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('seizure');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Duration</th><th>Type</th><th>Response</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.duration||'')+'</td><td>'+esc(e.type||'')+'</td><td>'+esc(e.response||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No seizures written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-seizure"><h4>Write a seizure entry</h4>'
+    +t22bFieldHTML('t22b-sei-date','Date','date')
+    +t22bFieldHTML('t22b-sei-time','Time','text','e.g. 4:05 AM')
+    +t22bFieldHTML('t22b-sei-duration','Duration','text','e.g. 2 minutes')
+    +t22bFieldHTML('t22b-sei-type','Type','text')
+    +t22bFieldHTML('t22b-sei-response','Response','text','What staff did')
+    +t22bFieldHTML('t22b-sei-note','Note','text')
+    +t22bFieldHTML('t22b-sei-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddSeizure(res){
+  const type=t22bFormVal('t22b-sei-type');
+  if(!type){t22bLogMsg='Write the seizure type first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-sei-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-sei-time'),duration:t22bFormVal('t22b-sei-duration'),type:type,response:t22bFormVal('t22b-sei-response'),initials:t22bFormVal('t22b-sei-initials')||t22bSigningAs(),note:t22bFormVal('t22b-sei-note')};
+  if(!Array.isArray(res.seizureLog))res.seizureLog=[];
+  res.seizureLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'seizureLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Skin Check: the skin looked at, area by area — what was
+// found and what was done. Entries ride the corner's skinLog
+// list (append field "skinLog"). ---
+function t22bSkinBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.skinLog)?res.skinLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Skin check — the area looked at, what was found, and what was done. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('skin');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Area</th><th>Finding</th><th>Action</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.area||'')+'</td><td>'+esc(e.finding||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No skin checks written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-skin"><h4>Write a skin check</h4>'
+    +t22bFieldHTML('t22b-skin-date','Date','date')
+    +t22bFieldHTML('t22b-skin-area','Area','text','e.g. Heels, Sacrum')
+    +t22bFieldHTML('t22b-skin-finding','Finding','text')
+    +t22bFieldHTML('t22b-skin-action','Action','text')
+    +t22bFieldHTML('t22b-skin-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the check</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddSkin(res){
+  const area=t22bFormVal('t22b-skin-area');
+  if(!area){t22bLogMsg='Write the area checked first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-skin-date')||t22bTodayParts().iso,area:area,finding:t22bFormVal('t22b-skin-finding'),action:t22bFormVal('t22b-skin-action'),initials:t22bFormVal('t22b-skin-initials')||t22bSigningAs()};
+  if(!Array.isArray(res.skinLog))res.skinLog=[];
+  res.skinLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'skinLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Sleep: the night's sleep checks — asleep, awake, restless,
+// written as they are seen. Entries ride the corner's sleepLog
+// list (append field "sleepLog"). ---
+function t22bSleepBody(res){
+  const monthName=T22B_MONTH_NAMES[t22bMarM];
+  const entries=(Array.isArray(res.sleepLog)?res.sleepLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+    .sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  let h='<p class="form-note">Sleep — each look in the night written with what was seen. · '+monthName+' '+t22bMarY+'</p>'
+    +t22bMonthToolsHTML('sleep');
+  if(entries.length){
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +entries.map(function(e){
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join('')+'</table></div>';
+  }else{
+    h+='<p class="empty-note">No sleep written for '+monthName+'.</p>';
+  }
+  h+='<form class="addbox" id="t22b-form-sleep"><h4>Write a sleep entry</h4>'
+    +t22bFieldHTML('t22b-slp-date','Date','date')
+    +t22bFieldHTML('t22b-slp-time','Time','text','e.g. 1:00 AM')
+    +t22bFieldHTML('t22b-slp-status','Status','text','e.g. Asleep, Awake, Restless')
+    +t22bFieldHTML('t22b-slp-note','Note','text')
+    +t22bFieldHTML('t22b-slp-initials','Initials','text')
+    +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
+    +'</form>';
+  return h;
+}
+function t22bAddSleep(res){
+  const status=t22bFormVal('t22b-slp-status');
+  if(!status){t22bLogMsg='Write the sleep status first (e.g. Asleep, Awake, Restless).';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const fid=t22bState?t22bState.facilityId:null;
+  const entry={date:t22bFormVal('t22b-slp-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-slp-time'),status:status,initials:t22bFormVal('t22b-slp-initials')||t22bSigningAs(),note:t22bFormVal('t22b-slp-note')};
+  if(!Array.isArray(res.sleepLog))res.sleepLog=[];
+  res.sleepLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'sleepLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
 // --- Emergency Drill: the house's drill log (facility lic record) ---
 function t22bDrillsHTML(){
   const fac=(t22bState&&t22bState.facility)||{};
@@ -4697,9 +5159,9 @@ function t22bAddDrill(){
 function t22bWireTrackerWrites(el,res){
   if(!el||!res)return;
   const setDef=function(id){const n=el.querySelector('#'+id);if(n&&!n.value)n.value=t22bTodayParts().iso;};
-  ['t22b-adl-date','t22b-adlsign-date','t22b-toi-date','t22b-food-date','t22b-hyg-date','t22b-fall-date','t22b-note-date'].forEach(setDef);
+  ['t22b-adl-date','t22b-adlsign-date','t22b-toi-date','t22b-food-date','t22b-hyg-date','t22b-fall-date','t22b-note-date','t22b-c24-date','t22b-beh-date','t22b-cash-date','t22b-elo-date','t22b-prop-date','t22b-cyc-date','t22b-out-date','t22b-sei-date','t22b-skin-date','t22b-slp-date'].forEach(setDef);
   const initDef=function(id){const n=el.querySelector('#'+id);if(n&&!n.value)n.value=t22bSignerOrDefault();};
-  ['t22b-food-initials','t22b-hyg-initials','t22b-fall-initials'].forEach(initDef);
+  ['t22b-food-initials','t22b-hyg-initials','t22b-fall-initials','t22b-c24-initials','t22b-beh-initials','t22b-cash-initials','t22b-elo-initials','t22b-prop-initials','t22b-cyc-initials','t22b-out-initials','t22b-sei-initials','t22b-skin-initials','t22b-slp-initials'].forEach(initDef);
   const catSel=el.querySelector('#t22b-adl-cat');
   if(catSel)catSel.addEventListener('change',function(){
     const ex=document.getElementById('t22b-adl-extra');
@@ -4713,6 +5175,16 @@ function t22bWireTrackerWrites(el,res){
   bind('t22b-form-hygiene',function(){t22bAddHygiene(res);});
   bind('t22b-form-fall',function(){t22bAddFall(res);});
   bind('t22b-form-notes',function(){t22bAddDailyNote(res);});
+  bind('t22b-form-checks247',function(){t22bAddChecks247(res);});
+  bind('t22b-form-behavior',function(){t22bAddBehavior(res);});
+  bind('t22b-form-cash',function(){t22bAddCash(res);});
+  bind('t22b-form-elopement',function(){t22bAddElopement(res);});
+  bind('t22b-form-property',function(){t22bAddProperty(res);});
+  bind('t22b-form-cycle',function(){t22bAddCycle(res);});
+  bind('t22b-form-outings',function(){t22bAddOuting(res);});
+  bind('t22b-form-seizure',function(){t22bAddSeizure(res);});
+  bind('t22b-form-skin',function(){t22bAddSkin(res);});
+  bind('t22b-form-sleep',function(){t22bAddSleep(res);});
   el.querySelectorAll('[data-t22b-toi]').forEach(function(b){
     b.addEventListener('click',function(){
       const kind=b.getAttribute('data-t22b-toi');
@@ -4729,6 +5201,167 @@ function t22bWireDrills(el){
   const d=el.querySelector('#t22b-drill-date');if(d&&!d.value)d.value=t22bTodayParts().iso;
   const f=el.querySelector('#t22b-form-drills');
   if(f)f.addEventListener('submit',function(ev){ev.preventDefault();t22bAddDrill();});
+}
+
+// --- Cleaning: the house's cleaning log — a house log, not a
+// resident's. Entries ride the facility cleaning log
+// (POST /binder/facility/logs/cleaning), the break log's route
+// shape. The Done stamp is the date the area was cleaned, the
+// maintenance log's convention. ---
+function t22bCleaningHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const rows=(Array.isArray(fac.cleaning)?fac.cleaning:[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Area</th><th>Done</th><th>By</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</td><td>'+esc(e.area||'—')+'</td><td>'+(e.done?'✓':'—')+'</td><td>'+esc(e.by||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No cleaning written yet. Each area cleaned is a line — the date, the area, and who cleaned it.</div>';
+  return '<h3>Cleaning</h3>'
+    +'<p class="form-note">The house cleaning log — what was cleaned, when, and by whom.</p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="cleaning">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a cleaning entry</h3><form id="t22b-form-cleaning"><div class="cols">'
+    +t22bFieldHTML('t22b-cln-date','Date','date')
+    +t22bFieldHTML('t22b-cln-area','Area','text','e.g. Kitchen, Bathrooms',true)
+    +t22bFieldHTML('t22b-cln-by','By','text')
+    +'</div>'
+    +'<label class="checkline"><input type="checkbox" id="t22b-cln-done" checked> Cleaned</label>'
+    +'<p><button class="t22b-btn primary" type="submit">Add to the Cleaning log</button></p></form></div>';
+}
+function t22bAddCleaning(){
+  const fid=t22bState?t22bState.facilityId:null;
+  const area=t22bFormVal('t22b-cln-area');
+  if(!area){
+    t22bMedsNotice='Write the area cleaned — the entry was not written.';
+    t22bMedsNoticeErr=true;t22bRenderBinder();return;
+  }
+  const date=t22bFormVal('t22b-cln-date')||t22bTodayParts().iso;
+  const doneEl=document.getElementById('t22b-cln-done');
+  const entry={date:date,area:area,done:(doneEl&&doneEl.checked)?date:'',by:t22bFormVal('t22b-cln-by')||t22bSigningAs()};
+  if(!t22bState)return;
+  if(!t22bState.facility)t22bState.facility={};
+  if(!Array.isArray(t22bState.facility.cleaning))t22bState.facility.cleaning=[];
+  t22bState.facility.cleaning.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/logs/cleaning',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Bedroom QR Checks: the bedroom check-ins — a house log of
+// room checks, each written at the room. Entries ride the
+// facility qrChecks log (POST /binder/facility/logs/qrChecks),
+// distinct from the Rooms page's furniture checks. ---
+function t22bQrChecksHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const rows=(Array.isArray(fac.qrChecks)?fac.qrChecks:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Room</th><th>By</th><th>Note</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</td><td>'+esc(e.time||'—')+'</td><td>'+esc(e.room||'—')+'</td><td>'+esc(e.by||'—')+'</td><td>'+esc(e.note||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No bedroom checks written yet. Each check-in at a bedroom is a line — the date, the time, the room, and who checked it.</div>';
+  return '<h3>Bedroom QR Checks</h3>'
+    +'<p class="form-note">Bedroom check-ins — each room checked, written at the room.</p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="qrchecks">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a bedroom check</h3><form id="t22b-form-qrchecks"><div class="cols">'
+    +t22bFieldHTML('t22b-qr-date','Date','date')
+    +t22bFieldHTML('t22b-qr-time','Time','text','e.g. 9:05 PM')
+    +t22bFieldHTML('t22b-qr-room','Room','text','',true)
+    +t22bFieldHTML('t22b-qr-by','By','text')
+    +t22bFieldHTML('t22b-qr-note','Note','text')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to Bedroom QR Checks</button></p></form></div>';
+}
+function t22bAddQrCheck(){
+  const fid=t22bState?t22bState.facilityId:null;
+  const room=t22bFormVal('t22b-qr-room');
+  if(!room){
+    t22bMedsNotice='Write the room checked — the entry was not written.';
+    t22bMedsNoticeErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-qr-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-qr-time'),room:room,by:t22bFormVal('t22b-qr-by')||t22bSigningAs(),note:t22bFormVal('t22b-qr-note')};
+  if(!t22bState)return;
+  if(!t22bState.facility)t22bState.facility={};
+  if(!Array.isArray(t22bState.facility.qrChecks))t22bState.facility.qrChecks=[];
+  t22bState.facility.qrChecks.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/logs/qrChecks',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Visitors: the house's visitor log — who came, who they
+// visited, and the times in and out. Entries ride the facility
+// visitors log (POST /binder/facility/logs/visitors). ---
+function t22bVisitorsHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const rows=(Array.isArray(fac.visitors)?fac.visitors:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?1:-1;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Visitor</th><th>Visiting</th><th>Time in</th><th>Time out</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</td><td>'+esc(e.name||'—')+'</td><td>'+esc(e.visiting||'—')+'</td><td>'+esc(e.timeIn||'—')+'</td><td>'+esc(e.timeOut||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No visitors written yet. Every visitor is a line — their name, who they came to see, and the times in and out.</div>';
+  return '<h3>Visitors</h3>'
+    +'<p class="form-note">The visitor log — who came to the home, and when they came and went.</p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="visitors">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a visitor</h3><form id="t22b-form-visitors"><div class="cols">'
+    +t22bFieldHTML('t22b-vis-date','Date','date')
+    +t22bFieldHTML('t22b-vis-name','Visitor name','text','',true)
+    +t22bFieldHTML('t22b-vis-visiting','Visiting','text','Who they came to see')
+    +t22bFieldHTML('t22b-vis-in','Time in','text','e.g. 1:00 PM')
+    +t22bFieldHTML('t22b-vis-out','Time out','text','e.g. 2:15 PM')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to the Visitor log</button></p></form></div>';
+}
+function t22bAddVisitor(){
+  const fid=t22bState?t22bState.facilityId:null;
+  const name=t22bFormVal('t22b-vis-name');
+  if(!name){
+    t22bMedsNotice='Write the visitor\u2019s name — the entry was not written.';
+    t22bMedsNoticeErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-vis-date')||t22bTodayParts().iso,name:name,visiting:t22bFormVal('t22b-vis-visiting'),timeIn:t22bFormVal('t22b-vis-in'),timeOut:t22bFormVal('t22b-vis-out')};
+  if(!t22bState)return;
+  if(!t22bState.facility)t22bState.facility={};
+  if(!Array.isArray(t22bState.facility.visitors))t22bState.facility.visitors=[];
+  t22bState.facility.visitors.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/logs/visitors',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+/* Wiring for the house-log pages (Cleaning, Bedroom QR Checks,
+   Visitors): date + signer defaults and the submit handlers —
+   the same shape t22bWireBreaks gives the Break Log. */
+function t22bWireHouseLogs(el){
+  if(!el)return;
+  const wire=function(formId,dateId,byId,fn){
+    const f=el.querySelector('#'+formId);
+    if(!f)return;
+    const d=el.querySelector('#'+dateId);
+    if(d&&!d.value)d.value=t22bTodayParts().iso;
+    if(byId){
+      const b=el.querySelector('#'+byId);
+      if(b&&!b.value)b.value=t22bSignerOrDefault()||'';
+    }
+    f.addEventListener('submit',function(ev){ev.preventDefault();fn();});
+  };
+  wire('t22b-form-cleaning','t22b-cln-date','t22b-cln-by',t22bAddCleaning);
+  wire('t22b-form-qrchecks','t22b-qr-date','t22b-qr-by',t22bAddQrCheck);
+  wire('t22b-form-visitors','t22b-vis-date',null,t22bAddVisitor);
 }
 
 // --- print sheets for the new pages: print mirrors the paper page
@@ -4771,6 +5404,42 @@ function t22bPrintPage(page){
       +(drows.length?drows.map(function(e){
         return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.type||e.emergency||'')+'</td><td>'+esc(e.shift||'')+'</td><td>'+esc(e.staff||'')+'</td></tr>';
       }).join(''):'<tr><td colspan="4">No drills written yet.</td></tr>')
+      +'</table></div>');
+    return;
+  }
+  if(page==='cleaning'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const crows=(Array.isArray(fac.cleaning)?fac.cleaning:[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">CLEANING</div></div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Area</th><th>Done</th><th>By</th></tr>'
+      +(crows.length?crows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.area||'')+'</td><td>'+(e.done?'✓':'')+'</td><td>'+esc(e.by||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="4">No cleaning written yet.</td></tr>')
+      +'</table></div>');
+    return;
+  }
+  if(page==='qrchecks'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const qrows=(Array.isArray(fac.qrChecks)?fac.qrChecks:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">BEDROOM QR CHECKS</div></div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Room</th><th>By</th><th>Note</th></tr>'
+      +(qrows.length?qrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.room||'')+'</td><td>'+esc(e.by||'')+'</td><td>'+esc(e.note||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No bedroom checks written yet.</td></tr>')
+      +'</table></div>');
+    return;
+  }
+  if(page==='visitors'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const vrows=(Array.isArray(fac.visitors)?fac.visitors:[]).slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">VISITORS</div></div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Visitor</th><th>Visiting</th><th>Time in</th><th>Time out</th></tr>'
+      +(vrows.length?vrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.name||'')+'</td><td>'+esc(e.visiting||'')+'</td><td>'+esc(e.timeIn||'')+'</td><td>'+esc(e.timeOut||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No visitors written yet.</td></tr>')
       +'</table></div>');
     return;
   }
@@ -4906,6 +5575,96 @@ function t22bPrintPage(page){
         return '<tr><td>'+esc(e.log_date)+'</td><td>'+esc(t22bNoteTypeName(e.entry_type))+'</td><td>'+esc(e.note||'')+(sum?(e.note?' \u00b7 ':'')+esc(sum):'')+'</td></tr>';
       }).join(''):'<tr><td colspan="3">No notes this month.</td></tr>')
       +'</table></div>';
+  }else if(page==='checks247'){
+    const krows=(Array.isArray(res.checks247)?res.checks247:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('24/7 CHECKS',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +(krows.length?krows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No checks this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='behavior'){
+    const brows2=(Array.isArray(res.behaviorLog)?res.behaviorLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('BEHAVIORAL EXPRESSION',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Behavior</th><th>Staff response</th><th>Initials</th></tr>'
+      +(brows2.length?brows2.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.behavior||'')+'</td><td>'+esc(e.response||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No behavior written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='cash'){
+    const crows2=t22bCashRows(res).filter(function(r){return t22bTrkInMonth(r.e.date);});
+    html=t22bSheetHeadHTML('CASH RESOURCES (LIC 405)',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Detail</th><th>In</th><th>Out</th><th>Balance</th><th>Initials</th></tr>'
+      +(crows2.length?crows2.map(function(r){
+        const e=r.e;
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e['in']||'')+'</td><td>'+esc(e.out||'')+'</td><td>'+(r.bal==null?'—':'$'+r.bal.toFixed(2))+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No cash entries this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='elopement'){
+    const erows=(Array.isArray(res.elopementLog)?res.elopementLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('ELOPEMENT',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Kind</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +(erows.length?erows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.kind||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No elopement written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='property'){
+    const prows=(Array.isArray(res.propertyLog)?res.propertyLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('PERSONAL PROPERTY (LIC 621)',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th></tr>'
+      +(prows.length?prows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No property written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='cycle'){
+    const yrows=(Array.isArray(res.cycleLog)?res.cycleLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('MENSTRUATION',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Note</th><th>Initials</th></tr>'
+      +(yrows.length?yrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="3">Nothing written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='outings'){
+    const orows=(Array.isArray(res.outingsLog)?res.outingsLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('OUTINGS',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Out</th><th>In</th><th>Destination</th><th>With whom</th><th>Initials</th></tr>'
+      +(orows.length?orows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.outTime||'')+'</td><td>'+esc(e.inTime||'')+'</td><td>'+esc(e.destination||'')+'</td><td>'+esc(e.withWhom||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No outings this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='seizure'){
+    const srows=(Array.isArray(res.seizureLog)?res.seizureLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('SEIZURE LOG',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Duration</th><th>Type</th><th>Response</th><th>Note</th><th>Initials</th></tr>'
+      +(srows.length?srows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.duration||'')+'</td><td>'+esc(e.type||'')+'</td><td>'+esc(e.response||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="7">No seizures written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='skin'){
+    const wrows=(Array.isArray(res.skinLog)?res.skinLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('SKIN CHECK',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Area</th><th>Finding</th><th>Action</th><th>Initials</th></tr>'
+      +(wrows.length?wrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.area||'')+'</td><td>'+esc(e.finding||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No skin checks this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='sleep'){
+    const zrows=(Array.isArray(res.sleepLog)?res.sleepLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
+      .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
+    html=t22bSheetHeadHTML('SLEEP',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Status</th><th>Note</th><th>Initials</th></tr>'
+      +(zrows.length?zrows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time||'')+'</td><td>'+esc(e.status||'')+'</td><td>'+esc(e.note||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No sleep written this month.</td></tr>')
+      +'</table></div>';
   }else if(page==='meds622'){
     const fac=(t22bState&&t22bState.facility)||{};
     const lic=(fac.lic&&fac.lic.number)||'';
@@ -4946,6 +5705,15 @@ function t22bRenderBinder(){
   }else if(t22bPage==='drills'){
     h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
       +t22bDrillsHTML();
+  }else if(t22bPage==='cleaning'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bCleaningHTML();
+  }else if(t22bPage==='qrchecks'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bQrChecksHTML();
+  }else if(t22bPage==='visitors'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bVisitorsHTML();
   }else if(!res){
     h+='<div class="empty-note">No residents on the shelf yet.</div>';
   }else{
@@ -4964,6 +5732,16 @@ function t22bRenderBinder(){
     else if(t22bPage==='hygiene')h+=t22bLogMsgHTML()+t22bHygieneBody(res);
     else if(t22bPage==='fall')h+=t22bLogMsgHTML()+t22bFallBody(res);
     else if(t22bPage==='notes')h+=t22bLogMsgHTML()+t22bNotesBody(res);
+    else if(t22bPage==='checks247')h+=t22bLogMsgHTML()+t22bChecks247Body(res);
+    else if(t22bPage==='behavior')h+=t22bLogMsgHTML()+t22bBehaviorBody(res);
+    else if(t22bPage==='cash')h+=t22bLogMsgHTML()+t22bCashBody(res);
+    else if(t22bPage==='elopement')h+=t22bLogMsgHTML()+t22bElopementBody(res);
+    else if(t22bPage==='property')h+=t22bLogMsgHTML()+t22bPropertyBody(res);
+    else if(t22bPage==='cycle')h+=t22bLogMsgHTML()+t22bCycleBody(res);
+    else if(t22bPage==='outings')h+=t22bLogMsgHTML()+t22bOutingsBody(res);
+    else if(t22bPage==='seizure')h+=t22bLogMsgHTML()+t22bSeizureBody(res);
+    else if(t22bPage==='skin')h+=t22bLogMsgHTML()+t22bSkinBody(res);
+    else if(t22bPage==='sleep')h+=t22bLogMsgHTML()+t22bSleepBody(res);
     else if(t22bPage==='history')h+=t22bHistoryHTML(res);
   }
   h+='</div>';
@@ -5009,6 +5787,7 @@ function t22bRenderBinder(){
   }
   t22bWireBreaks(el);
   t22bWireDrills(el);
+  t22bWireHouseLogs(el);
   t22bWireRoster(el);
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
