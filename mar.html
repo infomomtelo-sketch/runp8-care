@@ -310,6 +310,14 @@
     #t22b-print-area .printsheet table.sheet-mar td.sheet-timecell{width:46px;font-weight:700}
     #t22b-print-area .printsheet table.sheet-mar .medname{font-weight:800;font-size:12px}
     #t22b-print-area .printsheet table.sheet-mar .medinst{font-size:10px}
+    #t22b-print-area .printsheet .sheet-foot{margin-top:10px;font-size:12px;line-height:1.7}
+    #t22b-print-area .printsheet .sheet-foot b{font-weight:800}
+  .t22b .pagenav{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
+  .t22b .pagenav button.t22b-pick{border-radius:22px;white-space:nowrap}
+  .t22b .pagenav button.t22b-pick.active{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
+  .t22b button.dayadd{min-height:36px;padding:4px 12px;font-size:13px}
+  .t22b .checkline{display:flex;gap:10px;align-items:center;font-size:15px;padding:10px 2px}
+  .t22b .checkline input{width:22px;height:22px}
     #t22b-print-area .printsheet table.sheet-mar .cellmark{display:block;font-size:14px;font-weight:800;line-height:1.1}
     #t22b-print-area .printsheet table.sheet-mar .cellini{display:block;font-size:8px;font-weight:700}
     #t22b-print-area .printsheet table.sheet-mar .cellnote{display:block;font-size:8px}
@@ -3580,7 +3588,26 @@ function t22bMarSheetHTML(res,y,m){
   return '<div class="printsheet mar-sheet">'
     +'<div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">MEDICATION ADMINISTRATION RECORD</div></div>'
     +'<div class="sheet-id"><span>NAME: <b>'+esc(res.name)+'</b></span><span>MONTH: <b>'+T22B_MONTH_NAMES[m]+' '+y+'</b></span></div>'
-    +'<table class="sheet-table sheet-mar">'+head+rows+'</table></div>';
+    +'<table class="sheet-table sheet-mar">'+head+rows+'</table>'+t22bMarSheetFootHTML(res)+'</div>';
+}
+/* The paper MAR's footer strip, from the resident's own record:
+   name, DOB, room, printed-on, then diagnoses, allergies and the
+   physician. The record holds no Sex field — the strip prints what
+   the record holds and fabricates nothing. */
+function t22bMarSheetFootHTML(res){
+  const info=res.info||{};
+  const doc=res.doctor||{};
+  const phys=doc.name||info.physician||'';
+  const tel=doc.phone||'';
+  const today=t22bTodayParts();
+  return '<div class="sheet-foot"><div><b>'+esc(res.name)+'</b>'
+    +(info.dob?' &nbsp; DOB: <b>'+esc(info.dob)+'</b>':'')
+    +(res.room?' &nbsp; Room: <b>'+esc(res.room)+'</b>':'')
+    +' &nbsp; Printed on: <b>'+esc(t22bFullDateLabel(today))+'</b></div>'
+    +(info.diagnoses?'<div>Diagnoses: '+esc(info.diagnoses)+'</div>':'')
+    +(info.allergies?'<div>Allergies: '+esc(info.allergies)+'</div>':'')
+    +(phys?'<div>Physician\'s Name: '+esc(phys)+(tel?' &nbsp; Physician\'s Telephone: '+esc(tel):'')+'</div>':'')
+    +'</div>';
 }
 function t22bPrintMAR(){
   const rs=t22bActiveResidents();
@@ -3629,93 +3656,454 @@ function t22bMedsHTML(res){
       return '<tr>'+tds+'<td>'+times+'</td></tr>';
     }).join('');
   }
-  return '<div class="page-title">Medications — '+esc(res.name)+'</div>'
-    +'<p class="form-note">Centrally Stored Medication and Destruction Record (LIC 622)</p>'
+  return '<div class="page-title">Centrally Stored Medication and Destruction Record — '+esc(res.name)+'</div>'
+    +'<p class="form-note">LIC 622 \u2014 the record of this resident\'s centrally stored medications, and of every medication destroyed.</p>'
     +'<div class="table-wrap"><table class="form"><tr>'+head+'</tr>'+body+'</table></div>'
     +t22bDestructionHTML(res)+t22bMedscanHTML(res)+t22bMedFormHTML(res);
 }
 
 // --- section renders ---
-function t22bRenderMAR(){
-  const el=document.getElementById('binder-mar-section');if(!el)return;
+// ===== BINDER PAGES (Dec 3, 2026): one screen per paper page =====
+//
+// Eli's direction (Dec 3, 2026): "make the pages like the real pages
+// inside the binder not mixed all up" — built the modern way
+// (binder-pages-dec03/PAGE-SPEC.md). The workspace below is what all
+// three corner sections render: a page nav in the binder's own
+// order, the resident picker on the pages that belong to one
+// resident, and ONE page at a time — the paper page's own title,
+// fields, columns and order, the product's modern furniture around
+// them. The three section renders are one renderer now, so every
+// existing call site (the loaders, the write families' re-renders)
+// lands back on the page the user is looking at. Each tab still
+// lands on its own page — Residents on the Roster, Medications on
+// LIC 622, MAR on the MAR — set by the loaders below; the nav moves
+// from there. Pages with no corner store that fits exactly (the
+// Medication Received Roster, the Physician and Nurse Visit, the
+// Caregiver Break Log) are NOT here — they are named gaps in
+// PAGE-SPEC.md §5, and no screen pretends to save them.
+let t22bPage='mar';
+let t22bSection='mar';
+let t22bSelResId=null;
+let t22bLogMsg='';
+let t22bLogMsgErr=false;
+const T22B_PAGES=[
+  ['roster','Roster','Residents',false],
+  ['mar','MAR','Medication Administration Record',true],
+  ['prn','PRN Medication Sheet','PRN Medication Sheet',true],
+  ['meds622','LIC 622','Centrally Stored Medication and Destruction Record',true],
+  ['prnmon','PRN Monitoring Form','PRN Monitoring Form',true],
+  ['vitals','Vitals Monitoring','Vitals Monitoring',true],
+  ['shower','Shower Log','Shower Log',true],
+  ['delivered','Delivered Meds','Delivered Meds',false],
+  ['history','History','History',true]
+];
+function t22bPageMeta(k){
+  for(let i=0;i<T22B_PAGES.length;i++)if(T22B_PAGES[i][0]===k)return T22B_PAGES[i];
+  return T22B_PAGES[1];
+}
+/* One selected resident for the whole binder — the picker on any
+   page picks for every page (the old per-section picks are kept in
+   sync for the med form's sake). */
+function t22bSelRes(){
   const rs=t22bActiveResidents();
-  if(!rs.some(function(r){return r.id===t22bMarResId;}))t22bMarResId=rs.length?rs[0].id:null;
-  const res=rs.filter(function(r){return r.id===t22bMarResId;})[0]||null;
-  let h='<div class="page-header"><h1>Medication Administration Record</h1></div>'
-    +'<div style="font-size:13px;color:var(--text2);background:var(--amber-light);border:1px solid #e6c170;border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;"><svg class="ic"><use href="#i-alert"/></svg> MAR entries reflect what was logged in this system. Always verify administration in person.</div>'
-    +'<div class="t22b">'+t22bRosterHTML();
-  if(res){
-    h+=t22bPickerHTML(t22bMarResId)
-      +'<div class="page-title" style="margin-top:14px">MAR — '+esc(res.name)+'</div>'
-      +'<p class="form-note">One month on a page, like the paper MAR. Medications are down the left, days across the top.</p>'
-      +'<p class="todayline">Today — '+esc(t22bFullDateLabel(t22bTodayParts()))+'</p>'
-      +t22bTodayByPassHTML(res)
-      +t22bTodayStripHTML(res)
-      +'<div class="mar-tools">'
-      +'<button type="button" class="t22b-btn" data-t22b-month="-1">← Prev month</button>'
-      +'<span class="month">'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</span>'
-      +'<button type="button" class="t22b-btn" data-t22b-month="1">Next month →</button>'
-      +'<button type="button" class="t22b-btn" data-t22b-print="1">Print this sheet</button>'
-      +'</div>'
-      +t22bSigningAsHTML()
-      +t22bMarGridHTML(res,t22bMarY,t22bMarM)
-      +'<p class="legend"><b>✓</b> Given &nbsp; <b>R</b> Refused &nbsp; <b>H</b> Held &nbsp; blank = not marked yet. '
-      +'Every mark shows the initials of the person who marked it. '
-      +'<span class="sw"></span> Shaded box = covered by a note below.</p>'
-      +(t22bMarNotice?'<p class="mar-notice'+(t22bMarNoticeErr?' err':'')+'">'+esc(t22bMarNotice)+'</p>':'')
-      +t22bSignBarHTML(res)
-      +t22bMarNotesHTML(res,t22bMarY,t22bMarM)
-      +t22bPrnHTML(res)
-      +t22bHistoryHTML(res);
+  const want=t22bSelResId||t22bMarResId||t22bMedsResId;
+  const res=rs.filter(function(r){return r.id===want;})[0]||rs[0]||null;
+  if(res){t22bSelResId=res.id;t22bMarResId=res.id;t22bMedsResId=res.id;}
+  return res;
+}
+function t22bPageNavHTML(res){
+  return '<div class="pagenav" role="tablist" aria-label="Binder pages">'
+    +T22B_PAGES.filter(function(p){return !p[3]||res;}).map(function(p){
+      return '<button type="button" class="t22b-btn t22b-pick'+(p[0]===t22bPage?' active':'')+'" data-t22b-page="'+p[0]+'">'+esc(p[1])+'</button>';
+    }).join('')+'</div>';
+}
+function t22bMonthToolsHTML(printPage){
+  return '<div class="mar-tools">'
+    +'<button type="button" class="t22b-btn" data-t22b-month="-1">&larr; Prev month</button>'
+    +'<span class="month">'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</span>'
+    +'<button type="button" class="t22b-btn" data-t22b-month="1">Next month &rarr;</button>'
+    +(printPage?'<button type="button" class="t22b-btn" data-t22b-printpage="'+printPage+'">Print this sheet</button>':'')
+    +'</div>';
+}
+function t22bLogMsgHTML(){
+  return t22bLogMsg?'<p class="mar-notice'+(t22bLogMsgErr?' err':'')+'">'+esc(t22bLogMsg)+'</p>':'';
+}
+function t22bMonthIso(day){return t22bMarY+'-'+t22bPad2(t22bMarM+1)+'-'+t22bPad2(day);}
+function t22bEntriesByDate(list){
+  const by={};
+  (list||[]).forEach(function(e){if(e&&e.date){(by[e.date]=by[e.date]||[]).push(e);}});
+  return by;
+}
+
+// --- the MAR page: the month grid's own screen (today's doses are
+// the same page's day view; notes and the sign-off are the MAR's
+// own furniture — the PRN sheet and History have their own pages) ---
+function t22bPageMARBody(res){
+  return '<div style="font-size:13px;color:var(--text2);background:var(--amber-light);border:1px solid #e6c170;border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;"><svg class="ic"><use href="#i-alert"/></svg> MAR entries reflect what was logged in this system. Always verify administration in person.</div>'
+    +'<div class="page-title">MAR — '+esc(res.name)+'</div>'
+    +'<p class="form-note">One month on a page, like the paper MAR. Medications are down the left, days across the top.</p>'
+    +'<p class="todayline">Today — '+esc(t22bFullDateLabel(t22bTodayParts()))+'</p>'
+    +t22bTodayByPassHTML(res)
+    +t22bTodayStripHTML(res)
+    +'<div class="mar-tools">'
+    +'<button type="button" class="t22b-btn" data-t22b-month="-1">&larr; Prev month</button>'
+    +'<span class="month">'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</span>'
+    +'<button type="button" class="t22b-btn" data-t22b-month="1">Next month &rarr;</button>'
+    +'<button type="button" class="t22b-btn" data-t22b-print="1">Print this sheet</button>'
+    +'</div>'
+    +t22bSigningAsHTML()
+    +t22bMarGridHTML(res,t22bMarY,t22bMarM)
+    +'<p class="legend"><b>✓</b> Given &nbsp; <b>R</b> Refused &nbsp; <b>H</b> Held &nbsp; blank = not marked yet. '
+    +'Every mark shows the initials of the person who marked it. '
+    +'<span class="sw"></span> Shaded box = covered by a note below.</p>'
+    +(t22bMarNotice?'<p class="mar-notice'+(t22bMarNoticeErr?' err':'')+'">'+esc(t22bMarNotice)+'</p>':'')
+    +t22bSignBarHTML(res)
+    +t22bMarNotesHTML(res,t22bMarY,t22bMarM);
+}
+
+// --- Vitals Monitoring: the paper page — one row per day of the
+// month, the paper's six columns, the paper's footer line. Entries
+// ride the corner's vitals list (append field "vitals"); the store
+// also carries a weight the paper page does not show, and this page
+// does not collect it. ---
+function t22bVitalsBody(res){
+  const ndays=t22bDaysInMonth(t22bMarY,t22bMarM);
+  const by=t22bEntriesByDate(res.vitals);
+  let rows='';
+  for(let d=1;d<=ndays;d++){
+    const iso=t22bMonthIso(d);
+    const es=by[iso]||[];
+    if(es.length){
+      rows+=es.map(function(e,i){
+        return '<tr>'+(i===0?'<td rowspan="'+es.length+'">'+esc(t22bPrettyDate(iso))+'</td>':'')
+          +'<td>'+esc(e.temp||'—')+'</td><td>'+esc(e.bp||'—')+'</td><td>'+esc(e.pulse||'—')+'</td><td>'+esc(e.o2||'—')+'</td><td>'+esc(e.symptoms||'—')+'</td></tr>';
+      }).join('');
+    }else{
+      rows+='<tr><td>'+esc(t22bPrettyDate(iso))+'</td><td>—</td><td>—</td><td>—</td><td>—</td>'
+        +'<td><button type="button" class="t22b-btn dayadd" data-t22b-addday="'+iso+'">Add</button></td></tr>';
+    }
+  }
+  return '<div class="page-title">Temperature, Blood Pressure, Pulse, and Oxygen Level Monitoring — '+esc(res.name)+'</div>'
+    +'<p class="form-note">NAME: <b>'+esc(res.name)+'</b> &nbsp; MONTH: <b>'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</b></p>'
+    +t22bMonthToolsHTML('vitals')
+    +'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Temperature</th><th>Blood Pressure</th><th>Pulse Rate</th><th>Oxygen Level</th><th>Signs/Symptoms</th></tr>'
+    +rows+'</table></div>'
+    +'<p class="form-note" style="margin-top:10px">IF A RESIDENT HAS SYMPTOMS, WHAT ARE THEY? (NAUSEA, VOMITING, FEVER, CHILLS, ETC.) PLEASE ELABORATE IN THE SIGNS/SYMPTOMS COLUMN.</p>'
+    +'<div class="addbox"><h3>Write vitals</h3><form id="t22b-form-vitals"><div class="cols">'
+    +t22bFieldHTML('t22b-v-date','Date','date')
+    +t22bFieldHTML('t22b-v-temp','Temperature','text','e.g. 98.6')
+    +t22bFieldHTML('t22b-v-bp','Blood Pressure','text','e.g. 120/80')
+    +t22bFieldHTML('t22b-v-pulse','Pulse Rate','text','e.g. 72')
+    +t22bFieldHTML('t22b-v-o2','Oxygen Level','text','e.g. 98')
+    +t22bFieldHTML('t22b-v-symptoms','Signs/Symptoms','text','None, or what was seen')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to Vitals Monitoring</button></p></form></div>';
+}
+function t22bAddVitals(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const entry={date:t22bFormVal('t22b-v-date')||t22bTodayParts().iso,
+    temp:t22bFormVal('t22b-v-temp'),bp:t22bFormVal('t22b-v-bp'),pulse:t22bFormVal('t22b-v-pulse'),
+    o2:t22bFormVal('t22b-v-o2'),symptoms:t22bFormVal('t22b-v-symptoms')};
+  if(!entry.temp&&!entry.bp&&!entry.pulse&&!entry.o2&&!entry.symptoms){
+    t22bLogMsg='Write at least one reading — the entry was not written.';
+    t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  if(!res.vitals)res.vitals=[];
+  res.vitals.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'vitals',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Shower Log: the paper page — the resident's shower schedule
+// in the header, one row per day, check marks for Shower and Sponge
+// Bath. Entries ride the corner's showerLog list (append field
+// "showerLog"), initialed by the signer like the paper's Staff
+// Initials column. ---
+function t22bShowerBody(res){
+  const info=res.info||{};
+  const ndays=t22bDaysInMonth(t22bMarY,t22bMarM);
+  const by=t22bEntriesByDate(res.showerLog);
+  let rows='';
+  for(let d=1;d<=ndays;d++){
+    const iso=t22bMonthIso(d);
+    const es=by[iso]||[];
+    if(es.length){
+      rows+=es.map(function(e,i){
+        return '<tr>'+(i===0?'<td rowspan="'+es.length+'">'+esc(t22bPrettyDate(iso))+'</td>':'')
+          +'<td>'+esc(e.time||'—')+'</td><td>'+(e.shower?'✓':'')+'</td><td>'+(e.sponge?'✓':'')+'</td><td>'+esc(e.comment||'—')+'</td><td>'+esc(e.initial||'—')+'</td></tr>';
+      }).join('');
+    }else{
+      rows+='<tr><td>'+esc(t22bPrettyDate(iso))+'</td>'
+        +'<td><button type="button" class="t22b-btn dayadd" data-t22b-addday="'+iso+'">Add</button></td><td></td><td></td><td>—</td><td>—</td></tr>';
+    }
+  }
+  return '<div class="page-title">Shower Log'+(info.showerDays?' (Shower Schedule: '+esc(info.showerDays)+')':'')+' — '+esc(res.name)+'</div>'
+    +'<p class="form-note">NAME: <b>'+esc(res.name)+'</b> &nbsp; MONTH: <b>'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</b></p>'
+    +t22bMonthToolsHTML('shower')
+    +'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Shower</th><th>Sponge Bath</th><th>Comment</th><th>Staff Initials</th></tr>'
+    +rows+'</table></div>'
+    +t22bSigningAsHTML()
+    +'<div class="addbox"><h3>Write a shower entry</h3><form id="t22b-form-shower"><div class="cols">'
+    +t22bFieldHTML('t22b-s-date','Date','date')
+    +t22bFieldHTML('t22b-s-time','Time','text','e.g. 9:00 AM')
+    +t22bFieldHTML('t22b-s-comment','Comment','text','Anything to note')
+    +'</div>'
+    +'<label class="checkline"><input type="checkbox" id="t22b-s-shower"> Shower</label>'
+    +'<label class="checkline"><input type="checkbox" id="t22b-s-sponge"> Sponge Bath</label>'
+    +'<p><button class="t22b-btn primary" type="submit">Add to the Shower Log</button></p></form></div>';
+}
+function t22bAddShower(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const shEl=document.getElementById('t22b-s-shower');
+  const spEl=document.getElementById('t22b-s-sponge');
+  const shower=!!(shEl&&shEl.checked),sponge=!!(spEl&&spEl.checked);
+  if(!shower&&!sponge){
+    t22bLogMsg='Tap Shower or Sponge Bath — the entry was not written.';
+    t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const initial=t22bSigningAs()||t22bDefaultSignerInitials();
+  if(!initial){
+    t22bLogMsg='Write your initials — tap your name under Signing as above, then write the entry again.';
+    t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-s-date')||t22bTodayParts().iso,time:t22bFormVal('t22b-s-time'),
+    shower:shower,sponge:sponge,comment:t22bFormVal('t22b-s-comment'),initial:initial};
+  if(!res.showerLog)res.showerLog=[];
+  res.showerLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'showerLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bWireLogWrites(el,res){
+  const vf=document.getElementById('t22b-form-vitals');
+  if(vf&&res){
+    const vd=document.getElementById('t22b-v-date');
+    if(vd&&!vd.value)vd.value=t22bTodayParts().iso;
+    vf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddVitals(res);});
+  }
+  const sf=document.getElementById('t22b-form-shower');
+  if(sf&&res){
+    const sd=document.getElementById('t22b-s-date');
+    if(sd&&!sd.value)sd.value=t22bTodayParts().iso;
+    sf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddShower(res);});
+  }
+  el.querySelectorAll('[data-t22b-addday]').forEach(function(b){
+    b.addEventListener('click',function(){
+      const iso=b.getAttribute('data-t22b-addday');
+      const vd=document.getElementById('t22b-v-date');if(vd)vd.value=iso;
+      const sd=document.getElementById('t22b-s-date');if(sd)sd.value=iso;
+      const f=document.getElementById('t22b-form-vitals')||document.getElementById('t22b-form-shower');
+      if(f&&f.scrollIntoView)f.scrollIntoView({block:'center'});
+    });
+  });
+}
+
+// --- PRN Monitoring Form: the paper list of the resident's
+// when-needed medications, in the form's own columns. It reads the
+// same med record the LIC 622 page writes — on paper this form is
+// filled from the same labels — so the writing lives on the LIC 622
+// page and this page links to it. ---
+function t22bPrnMonBody(res){
+  const list=t22bPrnMeds(res);
+  const body=list.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>List of PRN Medication</th><th>Expiration Date</th><th>Date Filled</th><th>Refills</th><th>Physician Name</th><th>Pharmacy</th></tr>'
+      +list.map(function(md){
+        return '<tr><td>'+esc(md.name)+' '+esc(md.strength)+'</td><td>'+esc(md.exp||'—')+'</td><td>'+esc(md.filled||'—')+'</td><td>'+esc(md.refills||'—')+'</td><td>'+esc(md.physician||'—')+'</td><td>'+esc(md.pharmacy||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No when-needed (PRN) medications on the record yet. They are added on the LIC 622 page, with the rest of the medication record.</div>';
+  return '<div class="page-title">PRN Monitoring Form — '+esc(res.name)+'</div>'
+    +'<p class="form-note">Resident Name: <b>'+esc(res.name)+'</b>. The resident\'s when-needed medications, listed the way the paper form lists them.</p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-page="meds622">Add or change a medication — LIC 622</button> '
+    +'<button type="button" class="t22b-btn" data-t22b-printpage="prnmon">Print this sheet</button></p>';
+}
+
+// --- print sheets for the new pages: print mirrors the paper page
+// (the same print-sheet pattern as the MAR sheet) ---
+function t22bPrintHTML(html){
+  let area=document.getElementById('t22b-print-area');
+  if(!area){area=document.createElement('div');area.id='t22b-print-area';document.body.appendChild(area);}
+  area.innerHTML=html;
+  window.print();
+}
+function t22bSheetHeadHTML(title,res,monthLabel){
+  const home=currentFacility?esc(currentFacility.name||''):'';
+  return '<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">'+esc(title)+'</div></div>'
+    +'<div class="sheet-id"><span>NAME: <b>'+esc(res.name)+'</b></span>'
+    +(monthLabel?'<span>MONTH: <b>'+esc(monthLabel)+'</b></span>':'')+'</div>';
+}
+function t22bPrintPage(page){
+  const res=t22bSelRes();if(!res)return;
+  const monthLabel=T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY;
+  const ndays=t22bDaysInMonth(t22bMarY,t22bMarM);
+  let html='';
+  if(page==='prn'){
+    const prefix=t22bMarY+'-'+t22bPad2(t22bMarM+1);
+    const log=(res.prnLog||[]).filter(function(e){return String(e.date||'').slice(0,7)===prefix;})
+      .slice().sort(function(a,b){return (a.date+a.time)<(b.date+b.time)?-1:1;});
+    html=t22bSheetHeadHTML('PRN MEDICATION SHEET',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Staff</th><th>Medication Name</th><th>Dosage</th><th>Reason</th><th>Outcome</th><th>Doctor contact</th></tr>'
+      +(log.length?log.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time)+'</td><td>'+esc(e.staff)+'</td><td>'+esc(e.med)+'</td><td>'+esc(e.dosage)+'</td><td>'+esc(e.reason)+'</td><td>'+esc(e.response||'—')+'</td><td>'+esc(e.mdContact||'—')+'</td></tr>';
+      }).join(''):'<tr><td colspan="8">Nothing written this month.</td></tr>')
+      +'</table></div>';
+  }else if(page==='vitals'){
+    const by=t22bEntriesByDate(res.vitals);
+    let rows='';
+    for(let d=1;d<=ndays;d++){
+      const iso=t22bMonthIso(d);
+      const es=by[iso]||[];
+      if(es.length){
+        rows+=es.map(function(e,i){
+          return '<tr>'+(i===0?'<td rowspan="'+es.length+'">'+esc(t22bPrettyDate(iso))+'</td>':'')
+            +'<td>'+esc(e.temp||'')+'</td><td>'+esc(e.bp||'')+'</td><td>'+esc(e.pulse||'')+'</td><td>'+esc(e.o2||'')+'</td><td>'+esc(e.symptoms||'')+'</td></tr>';
+        }).join('');
+      }else{
+        rows+='<tr><td>'+esc(t22bPrettyDate(iso))+'</td><td></td><td></td><td></td><td></td><td></td></tr>';
+      }
+    }
+    html=t22bSheetHeadHTML('TEMPERATURE, BLOOD PRESSURE, PULSE, AND OXYGEN LEVEL MONITORING',res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Temperature</th><th>Blood Pressure</th><th>Pulse Rate</th><th>Oxygen Level</th><th>Signs/Symptoms</th></tr>'
+      +rows+'</table>'
+      +'<div class="sheet-foot">IF A RESIDENT HAS SYMPTOMS, WHAT ARE THEY? (NAUSEA, VOMITING, FEVER, CHILLS, ETC.) PLEASE ELABORATE IN THE SIGNS/SYMPTOMS COLUMN.</div></div>';
+  }else if(page==='shower'){
+    const info=res.info||{};
+    const by=t22bEntriesByDate(res.showerLog);
+    let rows='';
+    for(let d=1;d<=ndays;d++){
+      const iso=t22bMonthIso(d);
+      const es=by[iso]||[];
+      if(es.length){
+        rows+=es.map(function(e,i){
+          return '<tr>'+(i===0?'<td rowspan="'+es.length+'">'+esc(t22bPrettyDate(iso))+'</td>':'')
+            +'<td>'+esc(e.time||'')+'</td><td>'+(e.shower?'✓':'')+'</td><td>'+(e.sponge?'✓':'')+'</td><td>'+esc(e.comment||'')+'</td><td>'+esc(e.initial||'')+'</td></tr>';
+        }).join('');
+      }else{
+        rows+='<tr><td>'+esc(t22bPrettyDate(iso))+'</td><td></td><td></td><td></td><td></td><td></td></tr>';
+      }
+    }
+    html=t22bSheetHeadHTML('SHOWER LOG'+(info.showerDays?' (SHOWER SCHEDULE: '+info.showerDays+')':''),res,monthLabel)
+      +'<table class="sheet-table"><tr><th>Date</th><th>Time</th><th>Shower</th><th>Sponge Bath</th><th>Comment</th><th>Staff Initials</th></tr>'
+      +rows+'</table></div>';
+  }else if(page==='prnmon'){
+    const list=t22bPrnMeds(res);
+    html=t22bSheetHeadHTML('PRN MONITORING FORM',res,null)
+      +'<table class="sheet-table"><tr><th>List of PRN Medication</th><th>Expiration Date</th><th>Date Filled</th><th>Refills</th><th>Physician Name</th><th>Pharmacy</th></tr>'
+      +(list.length?list.map(function(md){
+        return '<tr><td>'+esc(md.name)+' '+esc(md.strength)+'</td><td>'+esc(md.exp||'')+'</td><td>'+esc(md.filled||'')+'</td><td>'+esc(md.refills||'')+'</td><td>'+esc(md.physician||'')+'</td><td>'+esc(md.pharmacy||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No when-needed (PRN) medications on the record yet.</td></tr>')
+      +'</table></div>';
+  }else if(page==='meds622'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const lic=(fac.lic&&fac.lic.number)||'';
+    const head=T22B_MED_COLS.map(function(c){return '<th>'+c[1]+'</th>';}).join('');
+    const body=(res.meds||[]).length?res.meds.map(function(md){
+      return '<tr>'+T22B_MED_COLS.map(function(c){return '<td>'+esc(md[c[0]]||'')+'</td>';}).join('')+'</tr>';
+    }).join(''):'<tr><td colspan="10">No medications yet.</td></tr>';
+    const drows=(res.destruction||[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    html=t22bSheetHeadHTML('CENTRALLY STORED MEDICATION AND DESTRUCTION RECORD',res,null)
+      +(lic?'<div class="sheet-id"><span>Facility number: <b>'+esc(lic)+'</b></span><span>Attending Physician: <b>'+esc((res.info||{}).physician||'')+'</b></span></div>':'')
+      +'<table class="sheet-table"><tr>'+head+'</tr>'+body+'</table>'
+      +'<h3>Destruction Record</h3>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Medication</th><th>Quantity</th><th>Witness initials</th></tr>'
+      +(drows.length?drows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.medication)+'</td><td>'+esc(e.qty)+'</td><td>'+esc(e.witness)+'</td></tr>';
+      }).join(''):'<tr><td colspan="4">Nothing destroyed yet.</td></tr>')
+      +'</table></div>';
+  }
+  if(html)t22bPrintHTML(html);
+}
+
+// --- the workspace render: header + page nav + the one page ---
+function t22bRenderBinder(){
+  const info=T22B_SECTION_INFO[t22bSection]||T22B_SECTION_INFO.mar;
+  const el=document.getElementById(info.el);if(!el)return;
+  const res=t22bSelRes();
+  if(t22bPageMeta(t22bPage)[3]&&!res)t22bPage='roster';
+  let h='<div class="page-header"><h1>'+esc(t22bPageMeta(t22bPage)[2])+'</h1></div><div class="t22b">'
+    +t22bPageNavHTML(res);
+  if(t22bPage==='roster'){
+    h+=t22bRosterHTML();
+  }else if(t22bPage==='delivered'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bDeliveredHTML();
+  }else if(!res){
+    h+='<div class="empty-note">No residents on the shelf yet.</div>';
+  }else{
+    h+=t22bPickerHTML(res.id);
+    if(t22bPage==='mar')h+=t22bPageMARBody(res);
+    else if(t22bPage==='prn')h+=t22bPrnHTML(res);
+    else if(t22bPage==='meds622')h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')+t22bMedsHTML(res);
+    else if(t22bPage==='prnmon')h+=t22bPrnMonBody(res);
+    else if(t22bPage==='vitals')h+=t22bLogMsgHTML()+t22bVitalsBody(res);
+    else if(t22bPage==='shower')h+=t22bLogMsgHTML()+t22bShowerBody(res);
+    else if(t22bPage==='history')h+=t22bHistoryHTML(res);
   }
   h+='</div>';
   const oldGridWrap=el.querySelector('[data-t22b-gridwrap]');
   const gridScroll=oldGridWrap?oldGridWrap.scrollLeft:0;
   el.innerHTML=h;
-  t22bWirePicker(el,function(id){t22bMarResId=id;t22bMarNotice='';t22bNoteMsg='';t22bPrnMsg='';t22bRenderMAR();});
+  el.querySelectorAll('[data-t22b-page]').forEach(function(b){
+    b.addEventListener('click',function(){
+      t22bPage=b.getAttribute('data-t22b-page');
+      t22bLogMsg='';t22bLogMsgErr=false;
+      t22bRenderBinder();
+    });
+  });
+  t22bWirePicker(el,function(id){
+    t22bSelResId=id;t22bMarResId=id;t22bMedsResId=id;t22bMedEditId=null;
+    t22bMarNotice='';t22bNoteMsg='';t22bPrnMsg='';t22bLogMsg='';
+    t22bRenderBinder();
+  });
   el.querySelectorAll('[data-t22b-month]').forEach(function(b){
     b.addEventListener('click',function(){
       t22bMarM+=+b.getAttribute('data-t22b-month');
       if(t22bMarM<0){t22bMarM=11;t22bMarY--;}
       if(t22bMarM>11){t22bMarM=0;t22bMarY++;}
-      t22bMarNotice='';
-      t22bRenderMAR();
+      t22bMarNotice='';t22bLogMsg='';
+      t22bRenderBinder();
     });
   });
   el.querySelectorAll('[data-t22b-print]').forEach(function(b){
     b.addEventListener('click',function(){t22bPrintMAR();});
   });
-  if(res)t22bWireMarWrites(el,res);
-  if(res)t22bWireMarWrites5b(el,res);
+  el.querySelectorAll('[data-t22b-printpage]').forEach(function(b){
+    b.addEventListener('click',function(){t22bPrintPage(b.getAttribute('data-t22b-printpage'));});
+  });
+  if(res){
+    t22bWireMarWrites(el,res);
+    t22bWireMarWrites5b(el,res);
+    t22bWireMedsWrites(el,res);
+    t22bWireLogWrites(el,res);
+  }else{
+    t22bWireMedsWrites(el,null);
+  }
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
-function t22bRenderMeds(){
-  const el=document.getElementById('binder-meds-section');if(!el)return;
-  const rs=t22bActiveResidents();
-  if(!rs.some(function(r){return r.id===t22bMedsResId;}))t22bMedsResId=rs.length?rs[0].id:null;
-  const res=rs.filter(function(r){return r.id===t22bMedsResId;})[0]||null;
-  let h='<div class="page-header"><h1>Medications</h1></div><div class="t22b">';
-  if(res)h+=t22bPickerHTML(t22bMedsResId)+t22bMedsHTML(res);
-  else h+='<div class="empty-note">No residents on the shelf yet.</div>';
-  h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
-    +t22bDeliveredHTML();
-  h+='</div>';
-  el.innerHTML=h;
-  t22bWirePicker(el,function(id){t22bMedsResId=id;t22bMedEditId=null;t22bRenderMeds();});
-  t22bWireMedsWrites(el,res);
-}
-
-function t22bRenderResidents(){
-  const el=document.getElementById('binder-residents-section');if(!el)return;
-  el.innerHTML='<div class="page-header"><h1>Residents</h1></div><div class="t22b">'+t22bRosterHTML()+'</div>';
-}
+/* The three section renders are the one workspace render — every
+   call site written for them (loaders, write-failure recovery, the
+   med form and scan) re-renders the page on screen. */
+function t22bRenderMAR(){t22bRenderBinder();}
+function t22bRenderMeds(){t22bRenderBinder();}
+function t22bRenderResidents(){t22bRenderBinder();}
 
 // --- loaders: shell first (the tab never lands on legacy screens),
 // then the one read, then the render. A failed read names itself in
 // the section; a home switch mid-read renders nothing ---
 async function loadT22BinderMAR(){
   renderT22BinderSection('mar');
+  t22bSection='mar';t22bPage='mar';
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('mar',e);return;}
@@ -3724,6 +4112,7 @@ async function loadT22BinderMAR(){
 }
 async function loadT22BinderMeds(){
   renderT22BinderSection('medications');
+  t22bSection='medications';t22bPage='meds622';
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('medications',e);return;}
@@ -3732,6 +4121,7 @@ async function loadT22BinderMeds(){
 }
 async function loadT22BinderResidents(){
   renderT22BinderSection('residents');
+  t22bSection='residents';t22bPage='roster';
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('residents',e);return;}
@@ -4110,15 +4500,17 @@ function t22bPrnHTML(res){
     return '<div class="memberrow"><b>'+esc(md.name)+' '+esc(md.strength)+'</b> — wait between doses: <b>'+t22bPrnWaitHours(md)+' hours</b> (ordered)'
       +'<br>'+lastLine+'<br><b>'+esc(st.line)+'</b></div>';
   }).join(''):'<div class="empty-note">No when-needed (PRN) medications yet.</div>';
-  const log=(res.prnLog||[]).slice().sort(function(a,b){return (a.date+a.time)<(b.date+b.time)?1:-1;});
+  const prefix=t22bMarY+'-'+t22bPad2(t22bMarM+1);
+  const log=(res.prnLog||[]).filter(function(e){return String(e.date||'').slice(0,7)===prefix;})
+    .slice().sort(function(a,b){return (a.date+a.time)<(b.date+b.time)?1:-1;});
   const logHTML=log.length
-    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Staff</th><th>Medication Name</th><th>Dosage</th><th>Reason</th><th>Resident\'s response</th><th>Doctor contact</th></tr>'
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Time</th><th>Staff</th><th>Medication Name</th><th>Dosage</th><th>Reason</th><th>Outcome</th><th>Doctor contact</th></tr>'
       +log.map(function(e){
         return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.time)+'</td><td>'+esc(e.staff)+'</td><td>'
           +esc(e.med)+'</td><td>'+esc(e.dosage)+'</td><td>'+esc(e.reason)+'</td><td>'
           +esc(e.response||'—')+'</td><td>'+esc(e.mdContact||'—')+'</td></tr>';
       }).join('')+'</table></div>'
-    :'<div class="empty-note">Nothing written on this page yet.</div>';
+    :'<div class="empty-note">Nothing written on this page this month yet.</div>';
   const options=list.map(function(md){
     return '<option value="'+esc(md.name+' '+md.strength)+'">'+esc(md.name+' '+md.strength)+'</option>';
   }).join('');
@@ -4133,10 +4525,11 @@ function t22bPrnHTML(res){
       +t22bFieldHTML('t22b-p-mdcontact',"Doctor contact — when the resident could not say what they needed: date, time called, and the doctor's directions",'text','Only when the doctor was called')
       +'</div><p><button class="t22b-btn primary" type="submit">Add entry to the PRN page</button></p></form></div>'
     :'';
-  return '<h3>PRN — When-Needed Medications</h3>'
-    +'<p class="form-note">The when-needed medications for this resident, and the log of every time one was given. Every entry carries the resident\'s response to the dose — the record is not complete without it.</p>'
+  return '<div class="page-title">PRN Medication Sheet — '+esc(res.name)+'</div>'
+    +'<p class="form-note">NAME: <b>'+esc(res.name)+'</b> &nbsp; MONTH: <b>'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</b> — the when-needed medications for this resident, and the log of every time one was given. Every entry carries the resident\'s response to the dose (the sheet\'s Outcome) — the record is not complete without it.</p>'
+    +t22bMonthToolsHTML('prn')
     +status
-    +'<h3>PRN given-log</h3>'+logHTML
+    +logHTML
     +(t22bPrnMsg?'<p class="mar-notice'+(t22bPrnMsgErr?' err':'')+'">'+esc(t22bPrnMsg)+'</p>':'')
     +form;
 }
@@ -5351,7 +5744,7 @@ function t22bHistoryEvents(res){
 function t22bHistoryHTML(res){
   const evs=t22bHistoryEvents(res);
   let h='<h3>History</h3>'
-    +'<p class="form-note">Each line names the initials written on the entry. The record holds initials only — it does not hold which account was signed in.</p>';
+    +'<p class="form-note">Each line names the initials written on the entry; the record also holds the account that was signed in when the entry was written.</p>';
   if(!evs.length){
     h+='<div class="empty-note">Nothing recorded yet.</div>';
   }else{
