@@ -210,7 +210,7 @@
   .t22b .addbox .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
   @media (max-width:560px){.t22b .addbox .cols{grid-template-columns:1fr}}
   .t22b .addbox label{display:block;font-weight:700;margin:10px 0 4px;font-size:15px}
-  .t22b .addbox input,.t22b .addbox select{font:inherit;padding:10px;border:2px solid #1c1c1c;border-radius:6px;background:#fff;width:100%;min-height:48px;box-sizing:border-box}
+  .t22b .addbox input,.t22b .addbox select,.t22b .addbox textarea{font:inherit;padding:10px;border:2px solid #1c1c1c;border-radius:6px;background:#fff;width:100%;min-height:48px;box-sizing:border-box}
   .t22b button.t22b-btn.primary{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
   .t22b .noterow button.notedel{min-height:40px;min-width:44px;font-size:20px;font-weight:800;line-height:1;padding:4px 10px;cursor:pointer;background:#fff;color:#1c1c1c;border:2px solid #1c1c1c;border-radius:8px;font-family:inherit}
   .t22b .memberrow{border:2px solid #1c1c1c;border-radius:8px;background:#fff;padding:10px 12px;margin-bottom:10px}
@@ -3677,10 +3677,13 @@ function t22bMedsHTML(res){
 // lands back on the page the user is looking at. Each tab still
 // lands on its own page — Residents on the Roster, Medications on
 // LIC 622, MAR on the MAR — set by the loaders below; the nav moves
-// from there. Pages with no corner store that fits exactly (the
-// Medication Received Roster, the Physician and Nurse Visit, the
-// Caregiver Break Log) are NOT here — they are named gaps in
-// PAGE-SPEC.md §5, and no screen pretends to save them.
+// from there. Three pages joined later the same day, once the
+// corner update (PAGE-SPEC.md §7.4) was live: the Medication
+// Received Roster (append field "receivedLog"), the Physician and
+// Nurse Visit (append field "physicianVisits"), and the Caregiver
+// 10-Minute Break Log (facility log kind "breakLog") — each was a
+// named gap in §5 until its store existed; no screen pretended to
+// save them before that.
 let t22bPage='mar';
 let t22bSection='mar';
 let t22bSelResId=null;
@@ -3692,9 +3695,12 @@ const T22B_PAGES=[
   ['prn','PRN Medication Sheet','PRN Medication Sheet',true],
   ['meds622','LIC 622','Centrally Stored Medication and Destruction Record',true],
   ['prnmon','PRN Monitoring Form','PRN Monitoring Form',true],
+  ['received','Medication Received Roster','Medication Received Roster',true],
   ['vitals','Vitals Monitoring','Vitals Monitoring',true],
   ['shower','Shower Log','Shower Log',true],
+  ['visits','Physician and Nurse Visit','Physician and Nurse Visit',true],
   ['delivered','Delivered Meds','Delivered Meds',false],
+  ['breaks','Caregiver Break Log','Caregiver 10-Minute Break Log',false],
   ['history','History','History',true]
 ];
 function t22bPageMeta(k){
@@ -3884,6 +3890,174 @@ function t22bAddShower(res){
     }catch(e){await t22bWriteFailed5b(fid,e);}
   });
 }
+
+// --- Medication Received Roster: the paper page in each resident's
+// binder — every prescription that arrived for this resident, in
+// the paper's columns. Entries ride the corner's receivedLog list
+// (append field "receivedLog"). The home's pharmacy delivery log
+// (Delivered Meds) is a different form and keeps its own page. ---
+function t22bReceivedBody(res){
+  const info=res.info||{};
+  const rows=(res.receivedLog||[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Prescription Name</th><th>Date Received</th><th>Rx Number</th><th>Accepted By</th><th>Pharmacy Name</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.prescription||'—')+'</td><td>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</td><td>'+esc(e.rx||'—')+'</td><td>'+esc(e.acceptedBy||'—')+'</td><td>'+esc(e.pharmacy||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">Nothing received yet. When a prescription arrives for this resident, it is written here — what came, its Rx number, who accepted it, and the pharmacy it came from.</div>';
+  return '<div class="page-title">Medication Received Roster — '+esc(res.name)+'</div>'
+    +'<p class="form-note">NAME: <b>'+esc(res.name)+'</b> — every prescription received for this resident.</p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="received">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a received prescription</h3><form id="t22b-form-received"><div class="cols">'
+    +t22bFieldHTML('t22b-r-date','Date Received','date')
+    +t22bFieldHTML('t22b-r-name','Prescription Name','text','Name and strength, as on the label',true)
+    +t22bFieldHTML('t22b-r-rx','Rx Number','text')
+    +t22bFieldHTML('t22b-r-by','Accepted By','text')
+    +t22bFieldHTML('t22b-r-pharmacy','Pharmacy Name','text')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to the Received Roster</button></p></form></div>';
+}
+function t22bAddReceived(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const prescription=t22bFormVal('t22b-r-name');
+  if(!prescription){
+    t22bLogMsg='Write the prescription that was received — the entry was not written.';
+    t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-r-date')||t22bTodayParts().iso,prescription:prescription,
+    rx:t22bFormVal('t22b-r-rx'),acceptedBy:t22bFormVal('t22b-r-by')||t22bSigningAs(),
+    pharmacy:t22bFormVal('t22b-r-pharmacy')||(res.info||{}).pharmacy||''};
+  if(!res.receivedLog)res.receivedLog=[];
+  res.receivedLog.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'receivedLog',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Physician and Nurse Visit: the paper form — the header the
+// record holds (patient, date of birth, physician), then one block
+// per visit with the form's two written sections, CONCERNS and
+// PHYSICIAN ORDER, and the signature line. Entries ride the
+// corner's physicianVisits list (append field "physicianVisits").
+// The home's street address is not a field the record holds, so
+// the header does not print one — the LIC 622 page's rule. ---
+function t22bVisitsBody(res){
+  const info=res.info||{};
+  const rows=(res.physicianVisits||[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  const body=rows.length
+    ?rows.map(function(e){
+      return '<div class="memberrow"><b>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</b> · Physician: <b>'+esc(e.physician||'—')+'</b>'
+        +'<div style="margin-top:8px"><b>CONCERNS</b><div style="white-space:pre-wrap;margin-top:2px">'+esc(e.concerns||'—')+'</div></div>'
+        +'<div style="margin-top:8px"><b>PHYSICIAN ORDER (MD, PA, NP)</b><div style="white-space:pre-wrap;margin-top:2px">'+esc(e.order||'—')+'</div></div>'
+        +'<div style="margin-top:8px">Signed: <b>'+esc(e.signed||'—')+'</b> · Date: <b>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</b></div></div>';
+    }).join('')
+    :'<div class="empty-note">No physician or nurse visits written yet. Each visit is its own form — the concerns taken to the visit, and the order that came back.</div>';
+  return '<div class="page-title">Physician and Nurse Visit — '+esc(res.name)+'</div>'
+    +'<p class="form-note">PATIENT NAME: <b>'+esc(res.name)+'</b> &nbsp; DATE OF BIRTH: <b>'+esc(info.dob||'—')+'</b> &nbsp; PHYSICIAN NAME: <b>'+esc(info.physician||'—')+'</b></p>'
+    +body
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="visits">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a visit</h3><form id="t22b-form-visits"><div class="cols">'
+    +t22bFieldHTML('t22b-pv-date','Date','date')
+    +t22bFieldHTML('t22b-pv-physician','Physician Name','text')
+    +'</div>'
+    +'<div><label for="t22b-pv-concerns">Concerns — reason for visit, concerns for the specialist to review</label><textarea id="t22b-pv-concerns" rows="4"></textarea></div>'
+    +'<div><label for="t22b-pv-order">Physician Order (MD, PA, NP) — the assessment, order, and prescription</label><textarea id="t22b-pv-order" rows="4"></textarea></div>'
+    +'<div class="cols">'
+    +t22bFieldHTML('t22b-pv-signed','Signed','text')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add the visit</button></p></form></div>';
+}
+function t22bAddVisit(res){
+  if(!res)return;
+  const fid=t22bStateFid;
+  const concerns=t22bFormVal('t22b-pv-concerns'),order=t22bFormVal('t22b-pv-order');
+  if(!concerns&&!order){
+    t22bLogMsg='Write the concerns or the physician order — the visit was not written.';
+    t22bLogMsgErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-pv-date')||t22bTodayParts().iso,
+    physician:t22bFormVal('t22b-pv-physician')||(res.info||{}).physician||'',
+    concerns:concerns,order:order,
+    signed:t22bFormVal('t22b-pv-signed')||t22bSigningAs()};
+  if(!res.physicianVisits)res.physicianVisits=[];
+  res.physicianVisits.push(entry);
+  t22bLogMsg='';t22bLogMsgErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'physicianVisits',entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+
+// --- Caregiver 10-Minute Break Log: the staff binder's page — a
+// house log, not a resident's. Entries ride the facility breakLog
+// (POST /binder/facility/logs/breakLog), the delivered log's route
+// shape. The paper's Wage Order 5 note heads the page and its
+// "Common breakdown" footers it, the way the paper carries them. ---
+function t22bBreaksHTML(){
+  const fac=(t22bState&&t22bState.facility)||{};
+  const rows=(Array.isArray(fac.breakLog)?fac.breakLog:[]).slice().sort(function(a,b){return a.date<b.date?1:-1;});
+  const body=rows.length
+    ?'<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Employee Name</th><th>Break #1</th><th>Break #2</th><th>Break #3</th><th>Employee Initial</th></tr>'
+      +rows.map(function(e){
+        return '<tr><td>'+esc(e.date?t22bPrettyDate(e.date):'—')+'</td><td>'+esc(e.employee||'—')+'</td><td>'+esc(e.break1||'—')+'</td><td>'+esc(e.break2||'—')+'</td><td>'+esc(e.break3||'—')+'</td><td>'+esc(e.initials||'—')+'</td></tr>';
+      }).join('')+'</table></div>'
+    :'<div class="empty-note">No breaks written yet. Every paid 10-minute rest break is written here — the date, the caregiver, and the break times.</div>';
+  return '<h3>Caregiver 10-Minute Break Log</h3>'
+    +'<p class="form-note">For RCFE staff in California (generally covered under IWC Wage Order 5 — Public Housekeeping Industry), the standard rule: Paid 10-minute rest break for every 4 hours worked or major fraction thereof (more than 2 hours). Rest breaks are paid and counted as hours worked.</p>'
+    +body
+    +'<p class="form-note" style="margin-top:10px">Common breakdown:<br>'
+    +'3.5 to 6 hours = 1 paid 10-minute break<br>'
+    +'Over 6 to 10 hours = 2 paid 10-minute breaks<br>'
+    +'Over 10 to 14 hours = 3 paid 10-minute breaks</p>'
+    +'<p style="margin-top:12px"><button type="button" class="t22b-btn" data-t22b-printpage="breaks">Print this sheet</button></p>'
+    +'<div class="addbox"><h3>Write a break</h3><form id="t22b-form-breaks"><div class="cols">'
+    +t22bFieldHTML('t22b-b-date','Date','date')
+    +t22bFieldHTML('t22b-b-employee','Employee Name','text','',true)
+    +t22bFieldHTML('t22b-b-break1','Break #1','text','e.g. 8:00 AM–8:10 AM')
+    +t22bFieldHTML('t22b-b-break2','Break #2','text','e.g. 12:00 PM–12:10 PM')
+    +t22bFieldHTML('t22b-b-break3','Break #3','text','e.g. 4:00 PM–4:10 PM')
+    +t22bFieldHTML('t22b-b-initials','Employee Initial','text')
+    +'</div><p><button class="t22b-btn primary" type="submit">Add to the Break Log</button></p></form></div>';
+}
+function t22bAddBreak(){
+  const fid=t22bStateFid;
+  const employee=t22bFormVal('t22b-b-employee');
+  if(!employee){
+    t22bMedsNotice='Write the employee name — the break was not written.';
+    t22bMedsNoticeErr=true;t22bRenderBinder();return;
+  }
+  const entry={date:t22bFormVal('t22b-b-date')||t22bTodayParts().iso,employee:employee,
+    break1:t22bFormVal('t22b-b-break1'),break2:t22bFormVal('t22b-b-break2'),break3:t22bFormVal('t22b-b-break3'),
+    initials:t22bFormVal('t22b-b-initials')||t22bSigningAs()};
+  if(!t22bState)return;
+  if(!t22bState.facility)t22bState.facility={};
+  if(!Array.isArray(t22bState.facility.breakLog))t22bState.facility.breakLog=[];
+  t22bState.facility.breakLog.push(entry);
+  t22bMedsNotice='';t22bMedsNoticeErr=false;
+  t22bRenderBinder();
+  t22bQueueWrite(async function(){
+    try{
+      await t22BinderFetch('/binder/facility/logs/breakLog',{method:'POST',body:{entry:entry},facility:fid});
+    }catch(e){await t22bWriteFailed5b(fid,e);}
+  });
+}
+function t22bWireBreaks(el){
+  const bf=document.getElementById('t22b-form-breaks');
+  if(bf){
+    const bd=document.getElementById('t22b-b-date');
+    if(bd&&!bd.value)bd.value=t22bTodayParts().iso;
+    const bi=document.getElementById('t22b-b-initials');
+    if(bi&&!bi.value)bi.value=t22bSignerOrDefault()||'';
+    bf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddBreak();});
+  }
+}
+
 function t22bWireLogWrites(el,res){
   const vf=document.getElementById('t22b-form-vitals');
   if(vf&&res){
@@ -3896,6 +4070,26 @@ function t22bWireLogWrites(el,res){
     const sd=document.getElementById('t22b-s-date');
     if(sd&&!sd.value)sd.value=t22bTodayParts().iso;
     sf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddShower(res);});
+  }
+  const rf=document.getElementById('t22b-form-received');
+  if(rf&&res){
+    const rd=document.getElementById('t22b-r-date');
+    if(rd&&!rd.value)rd.value=t22bTodayParts().iso;
+    const rb=document.getElementById('t22b-r-by');
+    if(rb&&!rb.value)rb.value=t22bSignerOrDefault()||'';
+    const rp=document.getElementById('t22b-r-pharmacy');
+    if(rp&&!rp.value)rp.value=(res.info||{}).pharmacy||'';
+    rf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddReceived(res);});
+  }
+  const pvf=document.getElementById('t22b-form-visits');
+  if(pvf&&res){
+    const pvd=document.getElementById('t22b-pv-date');
+    if(pvd&&!pvd.value)pvd.value=t22bTodayParts().iso;
+    const pvp=document.getElementById('t22b-pv-physician');
+    if(pvp&&!pvp.value)pvp.value=(res.info||{}).physician||'';
+    const pvs=document.getElementById('t22b-pv-signed');
+    if(pvs&&!pvs.value)pvs.value=t22bSignerOrDefault()||'';
+    pvf.addEventListener('submit',function(ev){ev.preventDefault();t22bAddVisit(res);});
   }
   el.querySelectorAll('[data-t22b-addday]').forEach(function(b){
     b.addEventListener('click',function(){
@@ -3943,6 +4137,20 @@ function t22bSheetHeadHTML(title,res,monthLabel){
     +(monthLabel?'<span>MONTH: <b>'+esc(monthLabel)+'</b></span>':'')+'</div>';
 }
 function t22bPrintPage(page){
+  if(page==='breaks'){
+    const fac=(t22bState&&t22bState.facility)||{};
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const brows=(Array.isArray(fac.breakLog)?fac.breakLog:[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">CAREGIVER 10-MINUTE BREAK LOG</div></div>'
+      +'<div class="sheet-foot">For RCFE staff in California (generally covered under IWC Wage Order 5 — Public Housekeeping Industry), the standard rule: Paid 10-minute rest break for every 4 hours worked or major fraction thereof (more than 2 hours). Rest breaks are paid and counted as hours worked.</div>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Employee Name</th><th>Break #1</th><th>Break #2</th><th>Break #3</th><th>Employee Initial</th></tr>'
+      +(brows.length?brows.map(function(e){
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.employee)+'</td><td>'+esc(e.break1)+'</td><td>'+esc(e.break2)+'</td><td>'+esc(e.break3)+'</td><td>'+esc(e.initials)+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No breaks written yet.</td></tr>')
+      +'</table>'
+      +'<div class="sheet-foot">Common breakdown: 3.5 to 6 hours = 1 paid 10-minute break · Over 6 to 10 hours = 2 paid 10-minute breaks · Over 10 to 14 hours = 3 paid 10-minute breaks</div></div>');
+    return;
+  }
   const res=t22bSelRes();if(!res)return;
   const monthLabel=T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY;
   const ndays=t22bDaysInMonth(t22bMarY,t22bMarM);
@@ -4003,6 +4211,26 @@ function t22bPrintPage(page){
         return '<tr><td>'+esc(md.name)+' '+esc(md.strength)+'</td><td>'+esc(md.exp||'')+'</td><td>'+esc(md.filled||'')+'</td><td>'+esc(md.refills||'')+'</td><td>'+esc(md.physician||'')+'</td><td>'+esc(md.pharmacy||'')+'</td></tr>';
       }).join(''):'<tr><td colspan="6">No when-needed (PRN) medications on the record yet.</td></tr>')
       +'</table></div>';
+  }else if(page==='received'){
+    const rrows=(res.receivedLog||[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    html=t22bSheetHeadHTML('MEDICATION RECEIVED ROSTER',res,null)
+      +'<table class="sheet-table"><tr><th>Prescription Name</th><th>Date Received</th><th>Rx Number</th><th>Accepted By</th><th>Pharmacy Name</th></tr>'
+      +(rrows.length?rrows.map(function(e){
+        return '<tr><td>'+esc(e.prescription)+'</td><td>'+esc(e.date)+'</td><td>'+esc(e.rx)+'</td><td>'+esc(e.acceptedBy)+'</td><td>'+esc(e.pharmacy)+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">Nothing received yet.</td></tr>')
+      +'</table></div>';
+  }else if(page==='visits'){
+    const vrows=(res.physicianVisits||[]).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    html=t22bSheetHeadHTML('PHYSICIAN AND NURSE VISIT',res,null)
+      +'<div class="sheet-id"><span>DATE OF BIRTH: <b>'+esc((res.info||{}).dob||'')+'</b></span><span>PHYSICIAN NAME: <b>'+esc((res.info||{}).physician||'')+'</b></span></div>'
+      +(vrows.length?vrows.map(function(e){
+        return '<h3>Visit — '+esc(e.date)+'</h3>'
+          +'<div class="sheet-id"><span>PHYSICIAN NAME: <b>'+esc(e.physician||'')+'</b></span></div>'
+          +'<p><b>CONCERNS</b></p><p style="white-space:pre-wrap">'+esc(e.concerns||'')+'</p>'
+          +'<p><b>PHYSICIAN ORDER: (MD, PA, NP)</b></p><p style="white-space:pre-wrap">'+esc(e.order||'')+'</p>'
+          +'<p>Signed: <b>'+esc(e.signed||'')+'</b> &nbsp; DATE: <b>'+esc(e.date)+'</b></p>';
+      }).join(''):'<p>No visits written yet.</p>')
+      +'</div>';
   }else if(page==='meds622'){
     const fac=(t22bState&&t22bState.facility)||{};
     const lic=(fac.lic&&fac.lic.number)||'';
@@ -4037,6 +4265,9 @@ function t22bRenderBinder(){
   }else if(t22bPage==='delivered'){
     h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
       +t22bDeliveredHTML();
+  }else if(t22bPage==='breaks'){
+    h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
+      +t22bBreaksHTML();
   }else if(!res){
     h+='<div class="empty-note">No residents on the shelf yet.</div>';
   }else{
@@ -4047,6 +4278,8 @@ function t22bRenderBinder(){
     else if(t22bPage==='prnmon')h+=t22bPrnMonBody(res);
     else if(t22bPage==='vitals')h+=t22bLogMsgHTML()+t22bVitalsBody(res);
     else if(t22bPage==='shower')h+=t22bLogMsgHTML()+t22bShowerBody(res);
+    else if(t22bPage==='received')h+=t22bLogMsgHTML()+t22bReceivedBody(res);
+    else if(t22bPage==='visits')h+=t22bLogMsgHTML()+t22bVisitsBody(res);
     else if(t22bPage==='history')h+=t22bHistoryHTML(res);
   }
   h+='</div>';
@@ -4088,6 +4321,7 @@ function t22bRenderBinder(){
   }else{
     t22bWireMedsWrites(el,null);
   }
+  t22bWireBreaks(el);
   const newGridWrap=el.querySelector('[data-t22b-gridwrap]');
   if(newGridWrap&&gridScroll)newGridWrap.scrollLeft=gridScroll;
 }
