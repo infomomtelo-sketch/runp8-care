@@ -3276,18 +3276,73 @@ function t22bActiveResidents(){
 }
 
 // --- the one read. Cached per home; a home switch resets the views ---
-async function t22bEnsureState(){
+// force=true re-reads the corner even when the cache holds this home —
+// the auto-refresh below. Without it a MAR page opened once never saw
+// a medication added afterwards until a manual Refresh.
+async function t22bEnsureState(force){
   const fid=currentFacility.id;
   if(t22bViewFid!==fid){
     t22bViewFid=fid;t22bMarResId=null;t22bMedsResId=null;
     const now=new Date();t22bMarY=now.getFullYear();t22bMarM=now.getMonth();
   }
-  if(t22bState&&t22bStateFid===fid)return t22bState;
+  if(!force&&t22bState&&t22bStateFid===fid)return t22bState;
   const j=await t22BinderFetch('/binder/state');
   if(!currentFacility||currentFacility.id!==fid)throw new Error('The home changed while the binder record was loading.');
   t22bState=j||{};t22bStateFid=fid;
   t22bSeedStaffIfEmpty(fid);  // step 4: first-fill the corner staff list (fire-and-forget, fail-closed)
   return t22bState;
+}
+
+/* ===== AUTO-REFRESH (Dec 8, 2026 — Eli: "should be auto refreshed
+   not manually") =====
+   The state above is cached per home, so a MAR page opened once never
+   saw a medication added afterwards until a manual Refresh — the stale
+   "No regular medications are scheduled" Eli hit on Dec 8. The state
+   now re-reads itself in the background: every 60 seconds, and
+   whenever the tab comes back into view. NEVER a page reload — a
+   reload would drop a half-marked pass. And never while the caregiver
+   is mid-work: a refresh is skipped while a write is in flight, while
+   the corner is being re-read after a failed write, while any field
+   has focus, or while a modal is open. A skipped tick waits for the
+   next one; a failed read stays silent and retries next tick. A
+   refresh never clobbers an optimistic mark: if a write starts while
+   the read is in flight, the fresh payload is dropped and the
+   pre-read state (which holds the mark) is put back. */
+let t22bAutoRefreshOn=false;
+let t22bRefreshing=false;
+const T22B_AUTO_REFRESH_MS=60000;
+function t22bBinderOpen(){
+  const info=T22B_SECTION_INFO[t22bSection];
+  if(!info)return false;
+  const el=document.getElementById(info.el);
+  return !!(el&&el.style.display==='block');
+}
+function t22bRefreshBinderState(){
+  if(document.visibilityState==='hidden')return;
+  if(t22bRefreshing||t22bRecovering||t22bWritesInFlight>0)return;
+  if(!currentFacility||!t22bState||t22bStateFid!==currentFacility.id)return;
+  if(!t22bBinderOpen())return;
+  const ae=document.activeElement;
+  if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT'))return;
+  if(document.querySelector('.modal-overlay.open'))return;
+  const before=t22bState;
+  t22bRefreshing=true;
+  t22bEnsureState(true).then(function(){
+    t22bRefreshing=false;
+    if(!currentFacility||!t22bState)return;
+    if(t22bWritesInFlight>0||t22bRecovering){t22bState=before;return;}
+    if(t22bStillHere(currentFacility.id)&&t22bBinderOpen())t22bRenderBinder();
+  },function(){
+    t22bRefreshing=false; /* silent: the next tick retries */
+  });
+}
+function t22bStartAutoRefresh(){
+  if(t22bAutoRefreshOn)return;
+  t22bAutoRefreshOn=true;
+  setInterval(t22bRefreshBinderState,T22B_AUTO_REFRESH_MS);
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible')t22bRefreshBinderState();
+  });
 }
 // ===== MAR INSIDE TITLE22: STAFF SEED (build step 4) =====
 //
@@ -5945,6 +6000,7 @@ async function loadT22BinderMAR(){
   catch(e){if(t22bStillHere(fid))t22bSectionError('mar',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderMAR();
+  t22bStartAutoRefresh();
 }
 async function loadT22BinderMeds(){
   renderT22BinderSection('medications');
@@ -5954,6 +6010,7 @@ async function loadT22BinderMeds(){
   catch(e){if(t22bStillHere(fid))t22bSectionError('medications',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderMeds();
+  t22bStartAutoRefresh();
 }
 async function loadT22BinderResidents(){
   renderT22BinderSection('residents');
@@ -5963,6 +6020,7 @@ async function loadT22BinderResidents(){
   catch(e){if(t22bStillHere(fid))t22bSectionError('residents',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderResidents();
+  t22bStartAutoRefresh();
 }
 
 // ===== MAR INSIDE TITLE22: MAR WRITES — MARKS + SIGN-OFF (build step 5a) =====
@@ -6071,9 +6129,16 @@ function t22bFlagSignoffIfToday(res,key){
   const parts=String(key).split('|');
   if(parts[1]===tp.y+'-'+t22bPad2(tp.m+1)&&+parts[2]===tp.day)so.stale=true;
 }
+/* Writes in flight, for the auto-refresh guard: a background re-read
+   must never land while a mark (or any other write) is on its way to
+   the corner, or the optimistic mark would vanish from the sheet
+   until the next tick. Every binder write family goes through here. */
+let t22bWritesInFlight=0;
 function t22bQueueWrite(fn){
+  t22bWritesInFlight++;
   const run=t22bWriteChain.then(fn,fn);
   t22bWriteChain=run.catch(function(){});
+  run.then(function(){t22bWritesInFlight--;},function(){t22bWritesInFlight--;});
   return run;
 }
 /* A rejected write never stays on the sheet: say so, drop the
