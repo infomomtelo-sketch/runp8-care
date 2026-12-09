@@ -9823,6 +9823,14 @@ function telloVoiceEl(){
     if(telloVoiceIdx+1<telloVoicePieces.length){telloVoiceNext();return;}
     telloVoiceMark(-1);telloVoiceRender('again');
   });
+  // A piece whose audio fails to load (a bad or revoked URL) used to
+  // end the briefing in silence. Move on to the next piece instead;
+  // only the last piece falls back to "Listen again".
+  a.addEventListener('error',()=>{
+    if(!a.dataset.real)return;
+    if(telloVoiceIdx+1<telloVoicePieces.length){telloVoiceNext();return;}
+    telloVoiceMark(-1);telloVoiceRender('again');
+  });
   telloVoiceAudio=a;
   return a;
 }
@@ -9939,6 +9947,7 @@ function telloVoiceMarkPiece(){
 
 function telloVoiceStop(){
   telloVoiceSeq++;                       // cancels any fetch still in flight
+  if(telloVoiceWatchdogTimer){clearTimeout(telloVoiceWatchdogTimer);telloVoiceWatchdogTimer=null;}
   telloVoiceDisarm();
   const a=telloVoiceAudio;
   if(a){a.pause();try{a.currentTime=0;}catch(e){}}
@@ -10040,14 +10049,51 @@ async function telloVoiceNext(){
   let url;
   try{url=await p.promise;}
   catch(e){
+    // One fresh try: a failed fetch is usually a blip (or a burst
+    // against the voice Worker), and a silent skip is what used to
+    // end the briefing after the greeting. Only if the retry fails
+    // too does the piece get skipped.
     if(seq!==telloVoiceSeq)return;
-    if(i+1<telloVoicePieces.length)return telloVoiceNext();
-    telloVoiceMark(-1);telloVoiceRender('again');return;
+    try{url=await telloVoiceFetch(p.text);}
+    catch(e2){
+      if(seq!==telloVoiceSeq)return;
+      if(i+1<telloVoicePieces.length)return telloVoiceNext();
+      telloVoiceMark(-1);telloVoiceRender('again');return;
+    }
   }
   if(seq!==telloVoiceSeq)return;
   const a=telloVoiceEl();
   a.src=url;
-  a.play().catch(()=>telloVoiceRender('tap'));
+  telloVoiceWatchdog(i);
+  a.play().catch(()=>{
+    // A piece that will not play must not end the briefing in
+    // silence: move on to the next one. Only the last piece falls
+    // back to "Listen again".
+    if(seq!==telloVoiceSeq)return;
+    if(telloVoiceIdx+1<telloVoicePieces.length)telloVoiceNext();
+    else{telloVoiceMark(-1);telloVoiceRender('again');}
+  });
+}
+
+// A piece whose audio never starts (a stalled load, a URL the error
+// event never fires for) used to leave her silent with the bar still
+// saying "speaking". If a piece has not moved past 0:00 eight seconds
+// after it was started, move on. A piece really playing advances
+// currentTime, so this never fires mid-sentence; a piece the person
+// paused is left alone.
+let telloVoiceWatchdogTimer=null;
+function telloVoiceWatchdog(i){
+  if(telloVoiceWatchdogTimer)clearTimeout(telloVoiceWatchdogTimer);
+  telloVoiceWatchdogTimer=setTimeout(()=>{
+    telloVoiceWatchdogTimer=null;
+    const a=telloVoiceAudio;
+    if(!a||!a.dataset.real)return;
+    if(telloVoiceIdx!==i)return;
+    if(a.ended||a.paused)return;
+    if(a.currentTime>0)return;
+    if(telloVoiceIdx+1<telloVoicePieces.length)telloVoiceNext();
+    else{telloVoiceMark(-1);telloVoiceRender('again');}
+  },8000);
 }
 
 // Plays the current briefing. Called from a tap ("Tap to listen", "Listen
@@ -10161,7 +10207,22 @@ async function briefingHomeIsEmpty(){
   }catch(e){return false;}
 }
 
+/* One briefing load at a time (Dec 8, 2026): the dashboard used to
+   fire this twice on every load (a 500 ms timer on the tab switch
+   and a 1000 ms timer after the first loads), so two AI generations
+   raced and the second one's offer cut the first one's greeting off
+   mid-sentence and started it again. A load already running now
+   answers the second call with silence; the in-flight load is the
+   fresh one. The flag clears itself when the load settles, and a
+   load older than two minutes never blocks a new one. */
+let dashBriefingLoading=false, dashBriefingLoadingSince=0;
 async function loadDashboardAIBriefing(force){
+  if(dashBriefingLoading&&Date.now()-dashBriefingLoadingSince<120000)return;
+  dashBriefingLoading=true;dashBriefingLoadingSince=Date.now();
+  try{await loadDashboardAIBriefingInner(force);}
+  finally{dashBriefingLoading=false;}
+}
+async function loadDashboardAIBriefingInner(force){
   // In the demo the briefing is computed locally (no AI call to save), and it
   // must reflect the visitor's practice work the moment they come back to
   // the dashboard — so the loaded-cache only guards real accounts.
