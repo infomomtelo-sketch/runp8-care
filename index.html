@@ -2084,7 +2084,7 @@
                 <div><div style="font-weight:700;font-size:15px">MAR + ADL &mdash; resident records</div><div style="font-size:13px;color:var(--text2)">One package: the daily med pass &mdash; given, refused, held, missed &mdash; and daily care records &mdash; bathing, dressing, meals, mobility, toileting &mdash; written at the bedside, in the binder on your shelf, on your phone.</div></div>
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo per Home</div></div>
+                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home</div></div>
                 <div id="binder-addon-state" style="display:flex;align-items:center;gap:12px"><div style="font-size:13px;font-weight:600;color:var(--text2)">Coming soon</div></div>
               </div>
             </div>
@@ -5370,9 +5370,9 @@ const T22_CART_TABLE = {
     { tier: 'large', maxBeds: 49, bedsLabel: '16–49 licensed beds', price: 60 },
     { tier: 'xl', maxBeds: Infinity, bedsLabel: '50+ licensed beds', price: 100 },
   ],
-  binderWithPackage: 20,
   binderStandalone: 30,
   binderPerResident: 5,
+  binderFreeResidents: 2,
   staffRegular: 10,
   staffBundle: 5,
 };
@@ -5383,7 +5383,7 @@ const T22_CART_TABLE = {
 // same commit. While a flag is false, a cart holding that line shows
 // why it cannot be checked out — the line is never dropped quietly,
 // and the server refuses it by name as well.
-const T22_CART_PRICE_READY = { binderWithPackage: true, binderStandalone: true, binderPerResident: true, staffBundle: true, staffRegular: true };
+const T22_CART_PRICE_READY = { binderStandalone: true, binderPerResident: true, staffBundle: true, staffRegular: true };
 
 function t22TrainingTierForBeds(beds) {
   for (const t of T22_CART_TABLE.trainingTiers) if (beds <= t.maxBeds) return t;
@@ -5438,30 +5438,26 @@ function t22CartCompute(input) {
     binderMode = 'unknown';
   } else {
     binderMode = 'offer';
-    binderUnit = pkgPresent ? T22_CART_TABLE.binderWithPackage : T22_CART_TABLE.binderPerResident;
+    binderUnit = T22_CART_TABLE.binderPerResident;
     if (sel.binder) {
-      if (pkgPresent) {
-        lines.push({
-          kind: 'binder',
-          label: 'MAR + ADL — ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
-          detail: 'Binder: $20 per home — the package price. On its own it is $5 per resident.',
-          amount: binderUnit * sel.binderHomes,
-          unpriced: !T22_CART_PRICE_READY.binderWithPackage,
-        });
-      } else {
-        // Per-resident (Eli, Nov 29, 2026): on its own the binder is
-        // $5 per resident. The count is the roster the buyer declares
-        // here, never less than one per home, and the roster sync
-        // keeps it true after purchase.
-        const residents = Math.max(sel.binderResidents || 0, sel.binderHomes);
-        lines.push({
-          kind: 'binder',
-          label: 'MAR + ADL — ' + residents + (residents === 1 ? ' resident' : ' residents') + ' · ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
-          detail: 'Binder: $5 per resident per month, counted from your binder roster — it goes up and down as your roster changes. With a package it is $20 per home.',
-          amount: binderUnit * residents,
-          unpriced: !T22_CART_PRICE_READY.binderPerResident,
-        });
-      }
+      // Per-resident (Eli, Dec 9, 2026): the first 2 residents in each
+      // home are free — at 1–2 residents the paper binder still works,
+      // so nobody pays for that. After that it is $5 per resident per
+      // month. The count is the roster the buyer declares here, never
+      // less than one per home, and the roster sync keeps it true after
+      // purchase. The $20-per-home package price is gone: one price,
+      // one rule, package or not.
+      const residents = Math.max(sel.binderResidents || 0, sel.binderHomes);
+      const billable = Math.max(0, residents - T22_CART_TABLE.binderFreeResidents * sel.binderHomes);
+      lines.push({
+        kind: 'binder',
+        label: 'MAR + ADL — ' + residents + (residents === 1 ? ' resident' : ' residents') + ' · ' + sel.binderHomes + (sel.binderHomes === 1 ? ' home' : ' homes'),
+        detail: billable === 0
+          ? 'Binder: free — your first 2 residents in each home cost nothing. After that it is $5 per resident per month, counted from your binder roster.'
+          : 'Binder: first 2 residents free in each home, then $5 per resident per month — ' + billable + ' billable here, counted from your binder roster. It goes up and down as your roster changes.',
+        amount: binderUnit * billable,
+        unpriced: !T22_CART_PRICE_READY.binderPerResident,
+      });
     }
   }
   // Tello Staff: on, or offered at the computed per-home price.
@@ -5801,9 +5797,9 @@ async function renderCheckoutPanel(force) {
   } else {
     const on = t22CartSel.binder;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">MAR + ADL — $${r.binderUnit}/mo ${r.binderUnit === 20 ? 'per home' : 'per resident'}</div><div style="font-size:12px;color:var(--text2)">${r.binderUnit === 20 ? 'The package price — with any Title22 package. On its own it is $5 per resident.' : 'On its own — counted from your binder roster. With a Title22 package it is $20 per home.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">MAR + ADL — $5/mo per resident</div><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home — then $5 per resident per month, counted from your binder roster.</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
       + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',-1)">−</button><strong>${t22CartSel.binderHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',1)">+</button></div>` : '')
-      + (on && r.binderUnit === 5 ? `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:13px">Residents covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(-1)">−</button><strong>${Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes)}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(1)">+</button></div>` : '')
+      + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:13px">Residents covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(-1)">−</button><strong>${Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes)}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(1)">+</button></div>` : '')
       + (ctx.agreementFiled
         ? `<div style="font-size:12px;color:var(--teal);margin-top:8px">Agreement on file — signed ${esc(ctx.agreement.signer_name)}, ${esc(new Date(ctx.agreement.signed_at).toLocaleDateString())}.</div>`
         : `<div style="font-size:12px;color:var(--text2);margin-top:8px">Starts with a signed agreement — tapping Add opens it here, in Title22. No signed agreement, no resident binder.</div>`)
@@ -10234,14 +10230,21 @@ async function loadDashboardAIBriefingInner(force){
   // Empty home (Nov 15 first-run fix): a facility with no staff and no
   // residents has nothing to warn about, and a briefing computed against
   // nothing — every count zero, every list missing — reads as broken to a
-  // first-time owner. Greet and guide instead: no AI call, no voice offer,
-  // nothing cached, and dashBriefingLoaded stays false so the first real
-  // briefing arrives as soon as the home has data. Checked before the cache
-  // read, so a briefing cached by an earlier state can never outrank it.
+  // first-time owner. Greet and guide instead: no AI call, nothing cached,
+  // and dashBriefingLoaded stays false so the first real briefing arrives
+  // as soon as the home has data. Checked before the cache read, so a
+  // briefing cached by an earlier state can never outrank it.
+  // Dec 9, owner: the greeting IS voiced — Tello speaks guiding the first
+  // user. (Nov 15 deliberately skipped the voice offer here; that is the
+  // reason she stayed silent on an empty home.) The greeting follows the
+  // time of day, since she now says it aloud.
   if(await briefingHomeIsEmpty()){
+    const hr=new Date().getHours();
+    const greet=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
     el.innerHTML='<div style="font-size:13px;line-height:1.8;color:var(--text)">'
-      +renderTelloText('[ok] **Good morning.** Your home is set up — and right now it\'s empty, so there is nothing to warn you about yet.\n- [ok] Your first step: **add your first staff member**. Once they\'re in, I\'ll watch their certificates, dates and training from here.')
+      +renderTelloText('[ok] **'+greet+'.** Your home is set up — and right now it\'s empty, so there is nothing to warn you about yet.\n- [ok] Your first step: **add your first staff member**. Once they\'re in, I\'ll watch their certificates, dates and training from here.')
       +'</div>';
+    telloVoiceOffer(el);
     return;
   }
   telloVoicePrefetchGreeting();          // voiced while the briefing is written
