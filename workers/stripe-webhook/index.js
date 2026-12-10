@@ -192,7 +192,7 @@ const CHECKOUT_PRICES = {
     large: 'price_1UV0KzAH9qPFLg89c8oG81U7',   // $60/mo
     xl: 'price_1UV0LXAH9qPFLg89talQ2iGg',      // $100/mo
   },
-  binderWithPackage: 'price_1Ug6wxAH9qPFLg89CFw5tymd',  // Resident Binder $20/mo per home — created in Stripe Nov 26, 2026
+  binderWithPackage: 'price_1Ug6wxAH9qPFLg89CFw5tymd',  // RETIRED Dec 9, 2026 (Eli): the $20/mo-per-home package price is gone — first 2 residents free in each home, then $5/resident. Price kept in Stripe, unused; do not delete.
   binderStandalone: 'price_1Ug6z2AH9qPFLg8916PYrvMJ',   // Resident Binder $30/mo per home — created in Stripe Nov 26, 2026
   binderPerResident: 'price_1UhGJDAH9qPFLg89wVJ3Zryu',   // Resident Binder $5/mo per resident — created in Stripe Nov 29, 2026
   staffRegular: 'price_1UZHsXAH9qPFLg89SZaz4ISX',  // $10/mo per home — STAFF_PRICES above
@@ -211,13 +211,15 @@ const CHECKOUT_LINE_NAMES = {
 // Pure: a cart + the account's state -> the Stripe line items, or the
 // reasons this cart cannot be checked out. The /checkout route is a
 // thin shell over this; the test suite drives it directly. Prices are
-// COMPUTED here, never taken from the client: the binder is $20/home
-// when a package is in the cart or already on the account, and
-// $5/resident otherwise (Eli, Nov 29, 2026 — the quantity is the
-// roster count the buyer declared, floored at one per home; the
-// roster sync keeps it true after purchase); staff is $5/home when the binder is in the cart or
-// already on the account, $10/home otherwise (FLOW.md §1 — "binder
-// present", the same reading for both).
+// COMPUTED here, never taken from the client: the binder is always
+// $5/resident (Eli, Dec 9, 2026 — the first 2 residents in each home
+// are free, then $5 per resident; the quantity is the BILLABLE count,
+// max(0, declared residents − 2 per binder home), floored at one
+// resident per home before the free allowance; the roster sync keeps
+// it true after purchase). The $20/home package price is gone. Staff
+// is $5/home when the binder is in the cart or already on the
+// account, $10/home otherwise (FLOW.md §1 — "binder present", the
+// same reading for both).
 //
 // cart:    { package: 'pkg1'|'pkg2'|'pkg3'|null,
 //            trainingTier: 'small'|'medium'|'large'|'xl'|null,
@@ -232,7 +234,6 @@ function computeCheckoutLines(cart, account) {
   const errors = [];
   const unpriced = [];
   const items = [];
-  const hasPkg = !!cart.package || !!account.packageOnAccount;
   if (cart.package) {
     if (account.packageOnAccount) {
       errors.push('Your account already has a Title22 package — it stays as it is, and the cart cannot sell you a second one.');
@@ -261,13 +262,23 @@ function computeCheckoutLines(cart, account) {
     } else if (!account.agreementFiled) {
       errors.push('The Resident Binder needs the signed agreement first — sign it in Billing, then come back to your checkout.');
     } else {
-      if (hasPkg) {
-        if (!CHECKOUT_PRICES.binderWithPackage) unpriced.push(CHECKOUT_LINE_NAMES.binderWithPackage);
-        else items.push({ price: CHECKOUT_PRICES.binderWithPackage, quantity: cart.binderHomes, kind: 'binder' });
-      } else if (!CHECKOUT_PRICES.binderPerResident) {
+      // One price, one rule (Eli, Dec 9, 2026): always the per-resident
+      // price, package or not. The first 2 residents in each home are
+      // free, so the quantity is the billable count — never less than
+      // one resident per home, minus 2 per home, floored at zero.
+      // A billable count of 0 sends NO binder line to Checkout:
+      // Stripe Checkout takes only positive quantities, so a quantity-0
+      // line would fail the whole session. A $0-only cart therefore
+      // reaches the empty-cart guard below; a package cart proceeds
+      // with the package alone. The free-tier binder has no
+      // subscription item yet, so the door flag and the roster sync
+      // cannot see it — that entitlement path is unbuilt by design,
+      // not by oversight (see the $0 note in the roster-sync section).
+      if (!CHECKOUT_PRICES.binderPerResident) {
         unpriced.push(CHECKOUT_LINE_NAMES.binderPerResident);
       } else {
-        items.push({ price: CHECKOUT_PRICES.binderPerResident, quantity: Math.max(cart.binderResidents || 0, cart.binderHomes), kind: 'binder' });
+        const billable = Math.max(0, Math.max(cart.binderResidents || 0, cart.binderHomes) - 2 * cart.binderHomes);
+        if (billable > 0) items.push({ price: CHECKOUT_PRICES.binderPerResident, quantity: billable, kind: 'binder' });
       }
     }
   }
@@ -1560,15 +1571,16 @@ async function handleCheckout(request, env) {
 //
 // Multi-home: the subscription is the ACCOUNT's, and its one
 // per-resident line bills the account's binder homes together — the
-// checkout quantity was max(declared residents, binder homes) across
-// the whole purchase. So the synced quantity is the TOTAL active
-// residents across the account's binder homes, where a binder home is
-// a home a filed binder_agreements row names, floored at one per
-// binder home: a home whose roster empties bills $5 until the owner
-// cancels, which is the checkout floor restated — the cart copy never
-// promises a $0 month. The facility_id in the body names the home
-// whose roster changed; it must be one of the caller's own homes, and
-// it is the home the audit row records.
+// checkout quantity was the billable count across the whole purchase.
+// So the synced quantity is the BILLABLE sum across the account's
+// binder homes, where a binder home is a home a filed
+// binder_agreements row names: each home contributes max(0, its
+// active residents − 2), so a home with 2 or fewer residents bills
+// $0 and a home whose roster empties bills $0 until residents arrive
+// again — the first-2-free rule (Eli, Dec 9, 2026), restated per
+// home. The facility_id in the body names the home whose roster
+// changed; it must be one of the caller's own homes, and it is the
+// home the audit row records.
 //
 // Guards, from the spec: ONLY the per-resident line is ever touched —
 // the line is found by its price id, so flat $30/$20 subscriptions
@@ -1779,16 +1791,24 @@ async function handleRosterSync(request, env) {
   // read that fails anywhere aborts the sync whole, because a quantity
   // computed from a partial roster would under-bill a real home — the
   // one direction this route may never err in.
+  // First-2-free (Eli, Dec 9, 2026): the billable count runs PER HOME —
+  // each home contributes max(0, its active residents − 2) — so the sum
+  // below is billable residents, not total residents. A $0 quantity is
+  // valid here: the Subscriptions API takes zero-quantity items (unlike
+  // Checkout, which takes only positive quantities), so a roster that
+  // drops to 2 or fewer per home bills $0 from the next invoice.
   let activeResidents = 0;
+  let quantity = 0;
   try {
     for (const fid of binderHomes) {
-      activeResidents += await cornerActiveResidents(token, fid);
+      const count = await cornerActiveResidents(token, fid);
+      activeResidents += count;
+      quantity += Math.max(0, count - 2);
     }
   } catch (e) {
     console.error('roster-sync corner read failed:', (e && e.message) || String(e));
     return checkoutJson(request, 502, { error: 'The binder store could not be read just now — the count was not changed. Try again in a moment.' });
   }
-  const quantity = Math.max(activeResidents, binderHomes.length, 1);
 
   const found = await findPerResidentLine(env, await accountSubscriptionIds(env, user.id));
   if (!found) {
