@@ -234,6 +234,10 @@ function computeCheckoutLines(cart, account) {
   const errors = [];
   const unpriced = [];
   const items = [];
+  // True when the cart held a binder line that priced to $0 (first 2
+  // free, agreement filed): the empty-cart guard below names the free
+  // path for that cart instead of "your cart is empty".
+  let binderFree = false;
   if (cart.package) {
     if (account.packageOnAccount) {
       errors.push('Your account already has a Title22 package — it stays as it is, and the cart cannot sell you a second one.');
@@ -269,16 +273,18 @@ function computeCheckoutLines(cart, account) {
       // A billable count of 0 sends NO binder line to Checkout:
       // Stripe Checkout takes only positive quantities, so a quantity-0
       // line would fail the whole session. A $0-only cart therefore
-      // reaches the empty-cart guard below; a package cart proceeds
-      // with the package alone. The free-tier binder has no
-      // subscription item yet, so the door flag and the roster sync
-      // cannot see it — that entitlement path is unbuilt by design,
-      // not by oversight (see the $0 note in the roster-sync section).
+      // reaches the empty-cart guard below, which names the free path
+      // instead of "your cart is empty". The free tier opens through
+      // the /binder-free-open route (agreement alone, no Stripe item):
+      // the app calls it when the agreement is signed and when the
+      // binder door renders signed-but-not-subscribed, and the roster
+      // sync adds the billing line when the roster first passes 2.
       if (!CHECKOUT_PRICES.binderPerResident) {
         unpriced.push(CHECKOUT_LINE_NAMES.binderPerResident);
       } else {
         const billable = Math.max(0, Math.max(cart.binderResidents || 0, cart.binderHomes) - 2 * cart.binderHomes);
         if (billable > 0) items.push({ price: CHECKOUT_PRICES.binderPerResident, quantity: billable, kind: 'binder' });
+        else binderFree = true;
       }
     }
   }
@@ -291,7 +297,10 @@ function computeCheckoutLines(cart, account) {
       else items.push({ price: CHECKOUT_PRICES[slot], quantity: cart.staffHomes, kind: 'staff' });
     }
   }
-  if (!items.length && !errors.length && !unpriced.length) errors.push('Your cart is empty.');
+  if (!items.length && !errors.length && !unpriced.length) {
+    if (binderFree) errors.push('MAR + ADL is free for your first 2 residents in each home — it opens on your signed agreement. Nothing to check out.');
+    else errors.push('Your cart is empty.');
+  }
   return { items, errors, unpriced };
 }
 
@@ -496,6 +505,21 @@ async function stripeCustomerEmail(env, customerId) {
   if (!res.ok) return null;
   const c = await res.json().catch(() => ({}));
   return c.email || null;
+}
+
+// Retrieve a customer object (free-tier billing, Dec 9, 2026): the
+// roster sync needs the customer's default payment method to decide
+// whether a binder line may be added without a new checkout. Same
+// shape as stripeCustomerEmail above; null when it cannot be read,
+// which the caller treats as "no card on file", never as an error
+// worth blocking the sync over.
+async function stripeCustomer(env, customerId) {
+  if (!customerId || !env.STRIPE_SECRET_KEY) return null;
+  const res = await fetch(`https://api.stripe.com/v1/customers/${encodeURIComponent(customerId)}`, {
+    headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY },
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
 }
 
 // Ask Stripe what a price actually is. Called ONLY when the price ID missed
@@ -1713,7 +1737,70 @@ async function stripeSetItemQuantity(env, sub, itemIndex, item, quantity) {
   return await res.json().catch(() => null);
 }
 
-// The audit row (SYNC-SPEC guard): one row per quantity CHANGE — the
+// Add a NEW item to a subscription (free-tier billing, Dec 9, 2026):
+// items without an id are added, not updated — the twin of
+// stripeSetItemQuantity above. proration_behavior 'none', the sync's
+// standing rule: the new line bills from the next invoice, never a
+// mid-cycle micro-charge. Returns the updated subscription, or null
+// when Stripe refused — the caller degrades loudly, never silently.
+async function stripeAddSubscriptionItem(env, sub, priceId, quantity) {
+  if (!sub || !sub.id || !priceId || !env.STRIPE_SECRET_KEY) return null;
+  const form = new URLSearchParams();
+  form.set('items[0][price]', priceId);
+  form.set('items[0][quantity]', String(quantity));
+  form.set('proration_behavior', 'none');
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: form.toString(),
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+// Does this subscription have a card on file to bill a new line
+// against? The subscription's own default payment method, or the
+// customer's — either one counts. A read failure answers false: the
+// caller treats "cannot tell" as "no card", so billing never starts
+// on an unreadable account.
+async function subscriptionHasPaymentMethod(env, sub) {
+  if (!sub) return false;
+  if (typeof sub.default_payment_method === 'string' && sub.default_payment_method) return true;
+  const customerId = typeof sub.customer === 'string' ? sub.customer : (sub.customer && sub.customer.id) || null;
+  if (!customerId) return false;
+  const c = await stripeCustomer(env, customerId);
+  return !!(c && c.invoice_settings && typeof c.invoice_settings.default_payment_method === 'string' && c.invoice_settings.default_payment_method);
+}
+
+// The free tier grew past 2 billable residents with no per-resident
+// line to update: add the line, but ONLY onto a live subscription
+// (active, trialing, or past_due — the states a billing home can be
+// in) that already has a payment method on file. Never a silent
+// charge, never a new subscription, never a fake $0.01 charge.
+// Returns { sub, itemId } on success; { hasSubscription: true,
+// subscriptionId } when a live subscription exists but no card is on
+// file; null when there is no live subscription at all.
+async function addBinderLineToSubscription(env, userId, quantity) {
+  const ids = await accountSubscriptionIds(env, userId);
+  let liveSub = null;
+  for (const id of ids) {
+    const sub = await stripeSubscription(env, id);
+    if (!sub || !sub.id) continue;
+    if (!['active', 'trialing', 'past_due'].includes(sub.status)) continue;
+    if (liveSub === null) liveSub = sub;
+    if (await subscriptionHasPaymentMethod(env, sub)) {
+      const updated = await stripeAddSubscriptionItem(env, sub, CHECKOUT_PRICES.binderPerResident, quantity);
+      if (!updated) return null;
+      const item = ((updated.items && updated.items.data) || []).find(i => i && i.price && i.price.id === CHECKOUT_PRICES.binderPerResident) || null;
+      return { sub: updated, itemId: item ? item.id : null };
+    }
+  }
+  if (liveSub) return { hasSubscription: true, subscriptionId: liveSub.id };
+  return null;
+}
 // home whose roster moved, old qty, new qty, the count behind it, and
 // the source. BEST-EFFORT, deliberately, like recordCheckoutSession:
 // the table is staged in
@@ -1734,6 +1821,124 @@ async function recordRosterSync(env, row) {
   } catch (e) {
     console.error('binder_roster_sync_log insert failed:', (e && e.message) || String(e));
   }
+}
+
+// --- Free-tier door: the /binder-free-open route (2026-12-09) ---
+//
+// The free home signs too (Eli, Dec 9, 2026): a home that owes $0
+// (first 2 residents free in each home) still signs the binder
+// agreement, and the agreement is the gate even at $0. $0 cannot go
+// through Stripe Checkout, so no Stripe item can ever stamp the door
+// flag for such a home — this route is the stamp instead.
+//
+// The decision is server-side throughout, never a client claim: the
+// app calls it with the home's id and its own session token, and the
+// route checks ownership, the filed agreement, and the corner roster
+// itself before stamping anything. The stamp is the same
+// profiles.title22_binder_addon the checkout handler writes, so the
+// app door, the home_addon_access RPC (team members), and the corner
+// door all read it the same way — no RPC or corner change needed.
+//
+// The decision runs on the ACCOUNT total, not one home: the
+// subscription is the account's and its one per-resident line bills
+// the account's binder homes together, exactly like the roster sync.
+// A home opens free only while the whole account owes $0. The
+// facility_id in the body names the home that triggered the call; it
+// must be one of the caller's own binder homes, and it is the home
+// the route records. Practice homes never open (they are dropped by
+// accountBinderFacilities before the agreement intersection, the
+// same guard the sync uses).
+//
+// The stamp is idempotent — stamping an already-open flag changes
+// nothing — and it is never a charge: no Stripe call is made here,
+// and no subscription is created. When the roster later grows past
+// 2 billable residents the roster sync starts billing (adding the
+// line where a card is on file, or answering needs-payment-method);
+// the flag is not re-checked then, and the door does not close for
+// lack of a card — the agreement is the gate, billing follows it.
+async function handleBinderFreeOpen(request, env) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: checkoutCors(request) });
+  }
+  // The same probe as /checkout and /roster-sync: a 200 here is how a
+  // deployed route proves itself apart from the webhook flow's 405.
+  if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'binder-free-open' });
+  if (request.method !== 'POST') return checkoutJson(request, 405, { error: 'Method not allowed' });
+
+  const missing = missingBindings(env);
+  if (missing.length) {
+    console.error('binder-free-open route is misconfigured — missing binding(s):', missing.join(', '));
+    return checkoutJson(request, 500, { error: 'The free binder door is not set up yet — email hello@title-22.com and we will take it from there.' });
+  }
+
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  const user = await supabaseUserFromToken(env, token);
+  if (!user) return checkoutJson(request, 401, { error: 'Sign in to Title22 first, then try again.' });
+
+  let body;
+  try { body = await request.json(); } catch (e) {
+    return checkoutJson(request, 400, { error: 'That request could not be read — the binder was not opened.' });
+  }
+  const facilityId = body && typeof body.facility_id === 'string' ? body.facility_id.trim() : '';
+  if (!facilityId) return checkoutJson(request, 400, { error: 'That request named no home — the binder was not opened.' });
+
+  let facilities;
+  try {
+    facilities = await accountFacilities(env, user.id);
+  } catch (e) {
+    return checkoutJson(request, 502, { error: 'Your homes could not be read just now — the binder was not opened. Try again in a moment.' });
+  }
+  const named = (facilities || []).find(f => f && f.id === facilityId);
+  if (!named) {
+    return checkoutJson(request, 403, { error: 'That home is not on this account — the binder was not opened.' });
+  }
+  if (named.is_practice === true) {
+    return checkoutJson(request, 200, { ok: true, opened: false, reason: 'practice' });
+  }
+
+  let binderHomes;
+  try {
+    binderHomes = await accountBinderFacilities(env, user.id, facilities);
+  } catch (e) {
+    return checkoutJson(request, 502, { error: 'Your binder homes could not be read just now — the binder was not opened. Try again in a moment.' });
+  }
+  if (!binderHomes.includes(facilityId)) {
+    return checkoutJson(request, 200, { ok: true, opened: false, reason: 'no-agreement' });
+  }
+
+  // Every binder home is counted BEFORE anything is stamped: a corner
+  // read that fails anywhere aborts the whole call, because a flag
+  // stamped from a partial roster would open a home that owes money —
+  // the one direction this route may never err in.
+  let activeResidents = 0;
+  let billable = 0;
+  try {
+    for (const fid of binderHomes) {
+      const count = await cornerActiveResidents(token, fid);
+      activeResidents += count;
+      billable += Math.max(0, count - 2);
+    }
+  } catch (e) {
+    console.error('binder-free-open corner read failed:', (e && e.message) || String(e));
+    return checkoutJson(request, 502, { error: 'The binder store could not be read just now — the binder was not opened. Try again in a moment.' });
+  }
+  if (billable > 0) {
+    return checkoutJson(request, 200, {
+      ok: true, opened: false, reason: 'billable',
+      billable, active_residents: activeResidents, homes: binderHomes.length,
+    });
+  }
+
+  const stamped = await patchProfile(env, user.id, { title22_binder_addon: true });
+  if (!stamped) {
+    console.error('binder-free-open stamp failed for account', user.id);
+    return checkoutJson(request, 502, { error: 'The binder could not be opened just now — try again in a moment.' });
+  }
+  return checkoutJson(request, 200, {
+    ok: true, opened: true, billable: 0,
+    active_residents: activeResidents, homes: binderHomes.length,
+  });
 }
 
 async function handleRosterSync(request, env) {
@@ -1812,10 +2017,64 @@ async function handleRosterSync(request, env) {
 
   const found = await findPerResidentLine(env, await accountSubscriptionIds(env, user.id));
   if (!found) {
-    // The flat-subscription answer, and the no-binder-subscription
-    // answer: nothing on the account is per-resident, so nothing is
-    // touched — exactly the spec's guard.
-    return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-per-resident-line' });
+    // No per-resident line. When the billable count is 0 this is the
+    // free tier exactly as designed — nothing is owed, nothing is
+    // touched; the binder opens through /binder-free-open, not here.
+    if (quantity === 0) {
+      return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-per-resident-line' });
+    }
+    // Billable > 0 with no line: the free tier grew past 2 residents.
+    // Never a silent charge — add the line only onto a live
+    // subscription that already has a card on file; otherwise record
+    // the need and say so, so the app can ask for a card. A $0
+    // quantity is never faked into a $0.01 charge and no subscription
+    // is ever created from this route.
+    const added = await addBinderLineToSubscription(env, user.id, quantity);
+    if (added && added.sub) {
+      await recordRosterSync(env, {
+        account_id: user.id,
+        facility_id: facilityId,
+        stripe_subscription_id: added.sub.id,
+        stripe_item_id: added.itemId || null,
+        old_quantity: null,
+        new_quantity: quantity,
+        active_residents: activeResidents,
+        homes: binderHomes.length,
+        source: 'line-added',
+      });
+      return checkoutJson(request, 200, {
+        ok: true, synced: true, changed: true, quantity,
+        previous_quantity: null,
+        active_residents: activeResidents, homes: binderHomes.length,
+        line_added: true,
+      });
+    }
+    if (added && added.hasSubscription) {
+      // A live subscription exists but no card is on file: the need
+      // goes in the audit trail (the row carries the subscription, no
+      // item — the quantity was NOT set, and the source says so).
+      await recordRosterSync(env, {
+        account_id: user.id,
+        facility_id: facilityId,
+        stripe_subscription_id: added.subscriptionId,
+        stripe_item_id: null,
+        old_quantity: null,
+        new_quantity: quantity,
+        active_residents: activeResidents,
+        homes: binderHomes.length,
+        source: 'needs-payment-method',
+      });
+    } else {
+      // No live subscription at all: the audit table cannot record
+      // this (stripe_subscription_id is NOT NULL there), so it goes
+      // in the Worker tail instead — loud, and findable.
+      console.error('roster-sync needs-payment-method — account', user.id, 'owes a binder line of', quantity, 'but has no live subscription to add it to.');
+    }
+    return checkoutJson(request, 200, {
+      ok: true, synced: false, reason: 'needs-payment-method',
+      billable: quantity,
+      active_residents: activeResidents, homes: binderHomes.length,
+    });
   }
   const { sub, item, itemIndex } = found;
   const oldQuantity = typeof item.quantity === 'number' ? item.quantity : null;
@@ -1860,6 +2119,7 @@ export default {
     try { pathname = new URL(request.url).pathname; } catch (e) { pathname = ''; }
     if (pathname === '/checkout') return handleCheckout(request, env);
     if (pathname === '/roster-sync') return handleRosterSync(request, env);
+    if (pathname === '/binder-free-open') return handleBinderFreeOpen(request, env);
 
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
