@@ -5077,9 +5077,11 @@ async function refreshBinderAddonRows(){
   if(!stateEl)return;
   const priceEl=document.getElementById('binder-addon-price');
   if(priceEl){
-    priceEl.innerHTML = t22Package
-      ? '<span style="font-size:1.4rem;font-weight:700">$20</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">your package price &middot; on its own, $5/mo per resident</div>'
-      : '<span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">with a Title22 package &middot; $20/mo per Home</div>';
+    // One price, one rule (Eli, Dec 9, 2026): $5 per resident, first
+    // 2 free in each home. The $20-per-home package price is gone —
+    // this used to switch on t22Package, and the switch is what kept
+    // showing $20 after the price itself was retired.
+    priceEl.innerHTML = '<span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home</div>';
   }
   if(!currentFacility||currentFacility.is_demo)return;
   const res=await readBinderAgreement();
@@ -5174,6 +5176,16 @@ async function signBinderAgreement(){
     t22BinderAgreement=data;t22BinderAgreementKnown=true;
     showBinderFiledView('Signed \u2014 '+data.signer_name+', '+new Date(data.signed_at).toLocaleDateString()+'. Your copy is filed in Title22.');
     refreshBinderAddonRows();
+    // The free home signs too (Eli, Dec 9, 2026): the signature is
+    // the gate even at $0, so ask the server to open the binder on
+    // the agreement alone. In the background — the corner can take a
+    // while to wake, and the filed view must not hang on it. When it
+    // answers opened, the door and the panel re-render to the open
+    // state; when it answers billable, the home owes money and the
+    // checkout copy stays exactly as it was.
+    t22TryFreeBinderOpen().then(function (r) {
+      if (r && r.opened) { renderBindersDoor(); if (document.getElementById('checkout-panel')) renderCheckoutPanel(true); }
+    });
     // One checkout: if this signing came from the cart panel's binder
     // toggle, the signature was the last thing the toggle was waiting
     // for — complete it and re-render the panel from fresh state.
@@ -5353,11 +5365,13 @@ async function sharePackageAgreement(){
 //
 // === CART LOGIC (pure — extracted by tests/checkout-cart.test.mjs) ===
 // The locked price table (Eli, Nov 25, 2026) and nothing else. Prices
-// are COMPUTED here, never chosen: the binder is $20/home/mo with any
-// Title22 package and $30/home/mo on its own; Tello Staff is $5/home/mo
-// with the binder and $10/home/mo on its own; training is the bed tier
-// over the account's pooled beds; a package includes training, so the
-// cart can never sell training beside one.
+// are COMPUTED here, never chosen: the binder is $5/resident/mo,
+// first 2 residents free in each home, package or not (Eli, Dec 9,
+// 2026 — the $20/home/mo package price and the $30/home/mo standalone
+// price are both gone); Tello Staff is $5/home/mo with the binder and
+// $10/home/mo on its own; training is the bed tier over the account's
+// pooled beds; a package includes training, so the cart can never
+// sell training beside one.
 const T22_CART_TABLE = {
   packages: {
     pkg1: { name: 'Package — 1 Home', detail: '1 facility · tracking + training included', price: 29 },
@@ -5539,6 +5553,64 @@ async function readBinderAddonActive() {
   } catch (e) { return false; }
 }
 
+// ===== THE FREE-TIER DOOR (Eli, Dec 9, 2026 — "the free home
+// should sign too") =====
+// A home that owes $0 (first 2 residents free in each home) still
+// signs the binder agreement, and the agreement is the gate even at
+// $0. $0 cannot go through Stripe Checkout, so no Stripe item can
+// ever stamp the door flag for such a home — the Worker route below
+// is the stamp instead. The app asks; the server decides, from the
+// corner roster itself: the answer is never a client claim, and a
+// "yes" here is the same profiles flag the checkout handler writes.
+// Memoised per facility for five minutes, so the door, the sign flow
+// and the cart can all ask without re-reading the corner every time;
+// a failed or refused call returns { ok: false } and the caller keeps
+// its existing copy — never an open door on an unread answer.
+const T22_BINDER_FREE_OPEN_URL = 'https://stripe-webhook.infomomtelo.workers.dev/binder-free-open';
+let _freeBinderMemo = { fid: null, at: 0, val: null };
+async function t22TryFreeBinderOpen() {
+  try {
+    if (!currentFacility || !currentUser) return { ok: false };
+    const now = Date.now();
+    if (_freeBinderMemo.fid === currentFacility.id && now - _freeBinderMemo.at < 300000) return _freeBinderMemo.val;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session || !session.access_token) return { ok: false };
+    const res = await fetch(T22_BINDER_FREE_OPEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ facility_id: currentFacility.id }),
+    });
+    const out = await res.json().catch(() => null);
+    const val = (out && typeof out === 'object') ? out : { ok: false };
+    _freeBinderMemo = { fid: currentFacility.id, at: now, val: val };
+    return val;
+  } catch (e) { return { ok: false }; }
+}
+
+// The cart panel's side of the same call: when the panel renders a
+// $0-only binder cart, ask the server to open it on the agreement and
+// re-render to whatever it answers. Opened re-renders to "Already
+// on"; billable corrects the declared count to the server's roster
+// and re-renders to the normal checkout; an unread answer leaves the
+// free copy exactly as it was. One call in flight at a time, and the
+// memo above keeps repeated renders from re-reading the corner.
+let _freeBinderPanelBusy = false;
+function t22TryFreeBinderOpenSoon() {
+  if (_freeBinderPanelBusy) return;
+  _freeBinderPanelBusy = true;
+  t22TryFreeBinderOpen().then(function (r) {
+    _freeBinderPanelBusy = false;
+    if (!r) return;
+    if (r.opened) {
+      renderBindersDoor();
+      if (document.getElementById('checkout-panel')) renderCheckoutPanel(true);
+    } else if (r.reason === 'billable' && typeof r.residents === 'number') {
+      t22CartSel.binderResidents = Math.max(r.residents, t22CartSel.binderHomes || 1);
+      if (document.getElementById('checkout-panel')) renderCheckoutPanel(true);
+    }
+  });
+}
+
 /* ===== THE MAR + ADL DOOR (pairing build, Nov 26, 2026; MAR
    activation, Dec 1, 2026) =====
    Eli's rule: inside Title22, MAR + ADL opens ONLY for a subscriber
@@ -5570,6 +5642,7 @@ async function renderBindersDoor() {
   const signed = ag.known && !!ag.agreement;
   const home = esc(currentFacility.name || 'this home');
   let html;
+  let freeTry = false;
   if (!ag.known) {
     html = `<div style="font-size:14px">Title22 could not check the agreement just now, so MAR + ADL stays closed until it can.</div>`;
   } else if (subscribed && signed) {
@@ -5578,6 +5651,13 @@ async function renderBindersDoor() {
       <div style="font-size:13px;color:var(--text2)">Agreement signed by ${esc(ag.agreement.signer_name)} &middot; subscription active. Resident records live in their own covered corner, never in Title22's staff records.</div></div>
       <button class="btn btn-primary" style="font-size:14px" onclick="openMarApp()">Open MAR</button></div>`;
   } else if (signed && !subscribed) {
+    // The free home signs too (Eli, Dec 9, 2026): a signed home that
+    // owes $0 opens on the agreement alone, with no checkout. Ask the
+    // server in the background — the corner can take a while to wake,
+    // and the door must not hang on it. If it answers opened, the
+    // door re-renders to the open state; if the home owes money the
+    // checkout copy below stays, exactly as before.
+    freeTry = true;
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">Agreement on file &#10003; — one step left</div>
       <div style="font-size:13px;color:var(--text2)">Signed by ${esc(ag.agreement.signer_name)}. MAR + ADL opens when it is added in Your checkout.</div></div>
@@ -5598,6 +5678,11 @@ async function renderBindersDoor() {
       </div></div>`;
   }
   el.innerHTML = html;
+  if (freeTry) {
+    t22TryFreeBinderOpen().then(function (r) {
+      if (r && r.opened) renderBindersDoor();
+    });
+  }
 }
 
 /* The MAR lives inside Title22 now: same origin, the user's own
@@ -5837,6 +5922,16 @@ async function renderCheckoutPanel(force) {
   h += '<div style="margin-top:14px">';
   if (!r.lines.length) {
     h += '<button class="btn btn-primary" style="font-size:14px" disabled>Your cart is empty</button>';
+  } else if (r.total === 0) {
+    // Free — the binder is the only line and it prices to $0 (first 2
+    // free, Eli, Dec 9, 2026): $0 cannot go through Stripe Checkout,
+    // so there is no checkout button at all. The copy says so, and
+    // the binder opens on the signed agreement instead — the server
+    // is asked in the background, and the panel re-renders when it
+    // answers.
+    h += `<div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:10px">Free — MAR + ADL opens on your signed agreement. Your first 2 residents in each home cost nothing; if your roster grows past 2, billing starts at $5 per resident.</div>`;
+    h += '<button class="btn btn-primary" style="font-size:14px" disabled>Nothing to pay</button>';
+    t22TryFreeBinderOpenSoon();
   } else if (r.pkgAgreementUnknown) {
     h += `<div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:10px">We couldn&rsquo;t check your package agreement just now, so checkout waits — try again in a moment.</div>`;
     h += '<button class="btn btn-primary" style="font-size:14px" disabled>Go to checkout</button>';
@@ -5910,6 +6005,15 @@ async function t22CartCheckout(btn) {
   if (!t22CartCtx) return;
   const r = t22CartCompute({ ...t22CartCtx, sel: t22CartSel });
   if (!r.lines.length || r.unpricedNames.length || r.pkgAgreementBlocked || r.pkgAgreementUnknown) return;
+  // Free (Eli, Dec 9, 2026): a $0 total never reaches Stripe — the
+  // panel shows the free copy instead of a checkout button, and this
+  // guard is the backstop for a stale render. Nothing is charged,
+  // and the binder opens on the signed agreement, not here.
+  if (r.total === 0) {
+    t22Toast('Free — MAR + ADL opens on your signed agreement. Nothing to check out.');
+    if (btn) { btn.disabled = false; btn.textContent = 'Go to checkout — $0/mo'; }
+    return;
+  }
   const cart = {
     package: t22CartSel.pkg,
     trainingTier: (t22CartSel.training && r.modes.training === 'offer') ? r.tier.tier : null,
