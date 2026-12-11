@@ -342,6 +342,11 @@ function emailTemplate(template, payload) {
     // /notify-addon-blocked to SIGNUP_NOTIFY_TO.
     return addonBlockedEmail(payload);
   }
+  // The automatic training flow (2026-12-11): a trainee's link, the
+  // subscriber's summary, and the owner's notes. Built below.
+  if (template === 'staff_training_assigned') return staffTrainingAssignedEmail(payload);
+  if (template === 'training_subscriber_summary') return trainingSubscriberSummaryEmail(payload);
+  if (template === 'training_owner_note') return trainingOwnerNoteEmail(payload);
   return null;
 }
 
@@ -399,6 +404,62 @@ function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"]/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]
   ));
+}
+
+// ─── Automatic training emails (2026-12-11) ────────────────────────────────
+// Everything that is typed by a person (a home name, a staff name, a course
+// title) goes through esc(); nothing here is built from raw input.
+const TRAIN_WRAP = (inner) => `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">${inner}</div>`;
+const TRAIN_BTN = (href, label) => `<p><a href="${esc(href)}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">${esc(label)}</a></p>`;
+const list = (items) => `<ul style="margin:8px 0 12px;padding-left:20px">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+
+function staffTrainingAssignedEmail(p) {
+  const courses = Array.isArray(p.courses) ? p.courses.slice(0, 40) : [];
+  const first = String(p.first_name || '').trim();
+  return {
+    subject: `Your online training at ${String(p.home_name || 'your home').slice(0, 80)} is ready`,
+    html: TRAIN_WRAP(`
+      <h2 style="margin:0 0 12px">Your training is ready.</h2>
+      <p>Hi${first ? ' ' + esc(first) : ''}, <strong>${esc(p.home_name || 'your home')}</strong> has set up your online training. You have been enrolled in:</p>
+      ${courses.length ? list(courses) : ''}
+      <p>Tap the button on your own phone or computer. You do not need a password.</p>
+      ${p.link ? TRAIN_BTN(p.link, 'Start my training') : ''}
+      <p style="font-size:13px;color:#5b6a63">This link is yours. It works for ${esc(p.days || 30)} days. Please do not forward it.</p>
+    `),
+  };
+}
+
+function trainingSubscriberSummaryEmail(p) {
+  const assigned = Array.isArray(p.assigned) ? p.assigned.slice(0, 100) : [];
+  const noEmail = Array.isArray(p.no_email) ? p.no_email.slice(0, 100) : [];
+  const choose = Array.isArray(p.needs_choice) ? p.needs_choice.slice(0, 20) : [];
+  const failed = Number(p.failed) || 0;
+  const parts = [];
+  if (assigned.length) {
+    parts.push(`<p><strong>${assigned.length}</strong> ${assigned.length === 1 ? 'person has' : 'people have'} been enrolled and emailed their personal training link:</p>` +
+      list(assigned.map(a => `${a.name || 'Staff member'}${a.home ? ' (' + a.home + ')' : ''}: ${(a.courses || []).length} courses`)));
+  }
+  if (noEmail.length) {
+    parts.push(`<p>These people are enrolled but have <strong>no email address</strong> on their staff record, so they were not emailed. Open Title22, then Staff, and tap Training link on their card to give them theirs:</p>${list(noEmail)}`);
+  }
+  if (choose.length) {
+    parts.push(`<p><strong>Choose the training length.</strong> ${choose.map(esc).join(', ')} ${choose.length === 1 ? 'is an ARF home and needs' : 'are ARF homes and need'} the 8-hour or the 12-hour annual training chosen once. Open Title22, then Training, and pick one. Until you do, staff have only the free sample courses.</p>`);
+  }
+  if (failed) {
+    parts.push(`<p>${failed} ${failed === 1 ? 'person' : 'people'} could not be set up yet. Title22 tries again automatically.</p>`);
+  }
+  return {
+    subject: assigned.length ? 'Your staff training is set up' : 'An update on your staff training',
+    html: TRAIN_WRAP(`<h2 style="margin:0 0 12px">Staff training update.</h2>${parts.join('') || '<p>There is nothing for you to do.</p>'}${TRAIN_BTN('https://title22.app/', 'Open Title22')}`),
+  };
+}
+
+function trainingOwnerNoteEmail(p) {
+  const lines = Array.isArray(p.lines) ? p.lines.slice(0, 60) : [];
+  return {
+    subject: String(p.subject || 'Title22 training').slice(0, 150),
+    html: TRAIN_WRAP(`<h2 style="margin:0 0 12px">${esc(String(p.subject || 'Title22 training').slice(0, 150))}</h2>${lines.map(l => `<p style="margin:6px 0">${esc(l)}</p>`).join('')}`),
+  };
 }
 
 // The add-on owner alert (2026-11-22, reworded 2026-11-30): when a Staff
@@ -729,6 +790,54 @@ async function sendOnce(env, { dedupeKey, userId, template, to, payload }) {
   return { sent: true, id: result.id };
 }
 
+// ─── Automatic training emails, called by title22-learnupon and stripe-webhook ─
+//
+// Same rail as /notify-payment: a shared secret (EMAIL_SERVICE_SECRET), a
+// dedupe key named by the caller, claim-before-send. Three templates:
+//   staff_training_assigned      to body.email (a trainee's real address)
+//   training_subscriber_summary  to the account's own email (auth lookup by user_id)
+//   training_owner_note          to the owner (SIGNUP_NOTIFY_TO)
+async function notifyTraining(request, env) {
+  const missing = ['RESEND_API_KEY', 'EMAIL_FROM', 'EMAIL_SERVICE_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY']
+    .filter(name => !env[name]);
+  if (missing.length) return json({ error: 'Worker misconfigured — missing binding(s): ' + missing.join(', ') }, 500);
+  if (!secretMatches(request.headers.get('X-Title22-Service-Secret') || '', env.EMAIL_SERVICE_SECRET)) {
+    return json({ error: 'Bad or missing X-Title22-Service-Secret' }, 401);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Body is not JSON' }, 400); }
+
+  const template = body && body.template;
+  if (!['staff_training_assigned', 'training_subscriber_summary', 'training_owner_note'].includes(template)) {
+    return json({ error: 'template must be staff_training_assigned, training_subscriber_summary or training_owner_note' }, 400);
+  }
+  const dedupeKey = String((body && body.dedupe_key) || '');
+  if (!dedupeKey || dedupeKey.length > 200) return json({ error: 'dedupe_key is required (max 200 chars)' }, 400);
+
+  try {
+    let to = '';
+    if (template === 'staff_training_assigned') {
+      to = String(body.email || '').trim().toLowerCase();
+      // A made-up learner address can never receive mail; refuse rather than send into the void.
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.endsWith('@learners.title22.app')) {
+        return json({ error: 'A real recipient email is required' }, 422);
+      }
+    } else if (template === 'training_subscriber_summary') {
+      const user = body.user_id ? await lookupAuthUser(env, body.user_id) : null;
+      to = String((user && user.email) || '').trim().toLowerCase();
+      if (!to) return json({ error: 'No account email for user_id' }, 422);
+    } else {
+      to = String(env.SIGNUP_NOTIFY_TO || '').trim();
+      if (!to) return json({ error: 'Worker misconfigured — missing binding(s): SIGNUP_NOTIFY_TO' }, 500);
+    }
+    const outcome = await sendOnce(env, { dedupeKey, userId: body.user_id || null, template, to, payload: body });
+    if (!outcome.sent) return json({ ok: true, skipped: outcome.skipped });
+    return json({ ok: true, id: outcome.id });
+  } catch (err) {
+    return json({ error: err.message, detail: err.detail || undefined }, 502);
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
@@ -793,6 +902,9 @@ export default {
     }
     if (new URL(request.url).pathname.endsWith('/notify-refund-owner')) {
       return notifyRefundOwner(request, env);
+    }
+    if (new URL(request.url).pathname.endsWith('/notify-training')) {
+      return notifyTraining(request, env);
     }
 
     try {

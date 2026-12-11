@@ -39,14 +39,30 @@ compatibility_flags = ["nodejs_compat"]
 #
 # Needs migrations/2026-10-05_learnupon_events.sql run first.
 
+# Automatic training after a paid plan (2026-12-11, auto-training.js). A cron
+# runs every active account every 15 minutes: it enrolls staff added later and
+# retries failures and unsent emails. Needs the secret EMAIL_SERVICE_SECRET set
+# on this Worker too, with the SAME value as on title22-email and stripe-webhook
+# (it authenticates stripe-webhook's call to /api/learnupon/auto-train and this
+# Worker's calls to title22-email's /notify-training).
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[services]]
+binding = "EMAIL_WORKER"
+service = "title22-email"
+
 # Keep this table last.
 # STAFF_LINKS_OPEN: "false" = only the app owner can make staff training links
-# (test phase). "true" = every home's owner and administrators can. Turn on
-# only once the training partner agrees, together with the app's
-# T22_STAFF_TRAINING_LINKS_OPEN, then run the deploy workflow.
+# (test phase). "true" = every home's owner and administrators can. Turned on
+# 2026-12-11 with the app's T22_STAFF_TRAINING_LINKS_OPEN, because the owner
+# confirmed the training partner agrees (the partner said on 2026-10-07 the
+# made-up learner addresses are fine, and knows the package pricing). Run the
+# deploy workflow for both to take effect.
 [vars]
 SUPABASE_URL = "https://nwlhsshvqmbhemhxcran.supabase.co"
-STAFF_LINKS_OPEN = "false"
+EMAIL_WORKER_URL = "https://title22-email.infomomtelo.workers.dev"
+STAFF_LINKS_OPEN = "true"
 # Courses every staff learner is enrolled in before signing on, by the
 # portal's course numbers (comma-separated). These are the agreement's
 # designated FREE SAMPLE courses (Exhibit B, Sections 5.1-5.2; Hannah's

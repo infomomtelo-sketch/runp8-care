@@ -693,8 +693,10 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(res.status === 303 && lastJ.training_status === 'failed' && lastJ.payload.steps.some(x => x.step === 'enrollment 22' && x.http === 404 && /Course not found/.test(x.says)), 'a refused enrollment is logged with the portal\'s words');
   portal.mode = 'ok';
   r = await call('/health', { method: 'GET', e: CRS });
-  ok(r.data.staff_group.last_join && r.data.staff_group.last_join.status === 'failed' && r.data.staff_group.last_join.steps.length >= 2
-    && !JSON.stringify(r.data).includes('@learners'), 'health shows the last join, step by step, with no email address');
+  // 2026-12-11 privacy fix: the public /health route shows only when and whether, never learner names, ids, courses or portal text.
+  ok(r.data.staff_group.last_join && r.data.staff_group.last_join.status === 'failed' && r.data.staff_group.last_join.at
+    && Object.keys(r.data.staff_group.last_join).sort().join() === 'at,status'
+    && !JSON.stringify(r.data).includes('@learners') && !/enrollment 22|Course not found|steps/.test(JSON.stringify(r.data)), 'health shows only when and whether the last join worked, with no learner detail');
   r = await call('/health', { method: 'GET', e: CRS });
   ok(r.data.staff_group.ready === true && r.data.staff_group.LEARNUPON_STAFF_COURSE_IDS === 2 && !JSON.stringify(r.data).includes('api-pass'), 'health says it is ready and how many courses, never a value');
 }

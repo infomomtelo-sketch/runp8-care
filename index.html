@@ -1620,6 +1620,22 @@
           <div id="training-enroll-all-msg" style="font-size:13px;margin-top:12px;display:none"></div>
           <div id="training-enroll-all-out" style="display:none;margin-top:12px"></div>
         </div>
+        <!-- Automatic training (2026-12-11): after payment, staff are enrolled and
+             emailed their link with no tap. This card says so and, for an ARF
+             home, asks once for 8 or 12 hours. Wording matches the email. -->
+        <div class="card t22-training-entitlement" id="training-auto-card" style="display:none;margin-bottom:16px">
+          <div class="card-title">Training is automatic</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6">Each active staff member is enrolled in their courses and emailed their own link. Staff you add later are set up on their own. A staff member with no email address is enrolled too: open Training, then Training link, to give them the link by hand.</div>
+          <div id="training-arf-choice" style="display:none;margin-top:14px">
+            <div style="font-size:13px;font-weight:600;margin-bottom:8px">How many annual training hours does this ARF need?</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-outline" style="font-size:13px" id="training-arf-8" onclick="saveArfTrainingLength('arf8')">8 hours</button>
+              <button class="btn btn-outline" style="font-size:13px" id="training-arf-12" onclick="saveArfTrainingLength('arf12')">12 hours</button>
+            </div>
+            <div style="font-size:12px;color:var(--text2);margin-top:8px">Until you choose, staff get the free sample courses only. After you choose, their courses and emails go out within about 15 minutes. Choose the length your licensing analyst told you applies.</div>
+          </div>
+          <div id="training-arf-msg" style="font-size:13px;margin-top:10px;display:none"></div>
+        </div>
         <!-- Sync completions: pull each staff member's courses from the
              course platform into Title22 — who is learning what, on this
              home. Shown to the home's administrator, whether or not
@@ -1968,6 +1984,12 @@
           <button class="btn btn-primary" style="margin-top:14px" onclick="createTrainerCode()">Create code</button>
           <div style="font-size:12px;color:var(--text2);margin-top:10px">For a trainer who will teach with the app, send this too: <a href="https://title-22.com/videos/title22-classroom-guide.mp4" target="_blank" rel="noopener" style="color:var(--teal)">Classroom setup guide (video, 1:41) ↗</a></div>
           <div id="partner-create-result" style="display:none;margin-top:14px;background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;font-size:13px"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px">
+          <div class="card-title">Paid training</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:10px">Every account the automatic training flow is running for. Nothing here moves money. Retry runs one account again right now.</div>
+          <div id="paid-training-list"><div class="empty">Loading...</div></div>
         </div>
 
         <div class="card" style="margin-bottom:20px">
@@ -2368,14 +2390,15 @@ const LEARNUPON_STAFF_ENROLL_ALL_WORKER = 'https://title22-learnupon.infomomtelo
 const LEARNUPON_STAFF_SYNC_COMPLETIONS_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/sync-completions';
 const LEARNUPON_MY_COURSES_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/my-courses';
 const LEARNUPON_MY_LAUNCH_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/my-launch';
+const LEARNUPON_AUTO_TRAIN_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/auto-train';
 const LEARNUPON_MY_SAMPLES_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/my-samples';
 const LEARNUPON_STAFF_LOGIN_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/staff/upsert-login';
 const LEARNUPON_STAFF_LOGIN_REMOVE_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/staff/remove-login';
-// Staff training links go to every home's owner and administrators once the
+// OPEN since 2026-12-11 (the owner: the training partner agreed). Staff training links go to every home's owner and administrators once the
 // training partner agrees to learners being created on its portal. Until then
 // only the app owner sees the button. The Worker enforces the same switch
 // (STAFF_LINKS_OPEN in its wrangler.toml); flip both together.
-const T22_STAFF_TRAINING_LINKS_OPEN = false;
+const T22_STAFF_TRAINING_LINKS_OPEN = true;
 function canSendTrainingLink(){
   // The Free plan does not include the online courses, so there is no link
   // to send. The trial still includes them, and so does a bundle package
@@ -7086,6 +7109,38 @@ function t22TrainingMenuHover(el,over){
   if(t22TrainingIncluded){el.style.background='var(--teal-light)';return;}
   el.style.background=over?'var(--gray-bg)':'none';
 }
+
+// Automatic training card (2026-12-11). Visible to whoever can send training
+// links on an account with training included. An ARF home picks 8 or 12 hours
+// once; it is stored on the facility and the 15-minute run does the rest.
+function renderAutoTrainingCard(){
+  const c=document.getElementById('training-auto-card');if(!c)return;
+  const on=!!t22TrainingIncluded&&canSendTrainingLink()&&!!currentFacility&&!isSampleFacility(currentFacility);
+  c.style.display=on?'':'none';
+  if(!on)return;
+  const arf=t22FacType()==='arf';
+  const ch=document.getElementById('training-arf-choice');
+  if(ch)ch.style.display=arf?'':'none';
+  const cur=currentFacility.training_bundle||null;
+  ['arf8','arf12'].forEach(k=>{
+    const b=document.getElementById('training-arf-'+(k==='arf8'?'8':'12'));
+    if(b){b.className=cur===k?'btn btn-primary':'btn btn-outline';}
+  });
+}
+async function saveArfTrainingLength(v){
+  const msg=document.getElementById('training-arf-msg');
+  const show=(t,bad)=>{if(msg){msg.style.display=t?'block':'none';msg.style.color=bad?'var(--red)':'var(--text2)';msg.textContent=t||'';}};
+  if(!currentFacility||!currentFacility.id||!['arf8','arf12'].includes(v))return;
+  if(!canEdit()){show('You do not have permission to change this.',true);return;}
+  show('Saving…');
+  const{error}=await sb.from('facilities').update({training_bundle:v}).eq('id',currentFacility.id);
+  if(error){show('Could not save. If this keeps happening, tell hello@title-22.com.',true);return;}
+  currentFacility={...currentFacility,training_bundle:v};
+  const i=(typeof allFacilities!=='undefined'&&allFacilities)?allFacilities.findIndex(f=>f.id===currentFacility.id):-1;
+  if(i>=0)allFacilities[i]={...allFacilities[i],training_bundle:v};
+  renderAutoTrainingCard();
+  show('Saved: '+(v==='arf8'?'8':'12')+' hours. Staff courses and emails go out within about 15 minutes.');
+}
 function renderTrainingTabState(){
   const on=!!t22TrainingIncluded;
   const card=document.getElementById('training-entitlement-card');
@@ -7096,6 +7151,7 @@ function renderTrainingTabState(){
   // the viewer can send links); the Worker checks it again.
   const ea=document.getElementById('training-enroll-all-card');
   if(ea)ea.style.display=(on&&canSendTrainingLink())?'':'none';
+  renderAutoTrainingCard();
   // Sync completions does not need training on, and does not need the
   // partner gate — the Worker checks the home's administrator again.
   const sc=document.getElementById('training-sync-card');
@@ -13421,6 +13477,7 @@ async function loadAuditLog(){
 // ===== PARTNERS (trainer codes) =====
 async function loadPartners(){
   fillPartnerStaffPick();
+  loadPaidTraining();
   const el=document.getElementById('partner-list');if(!el)return;
   el.innerHTML='<div class="empty">Loading...</div>';
   const{data,error}=await sb.rpc('title22_trainer_signups');
@@ -13443,6 +13500,44 @@ async function loadPartners(){
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="openFollowSheet()">Follow Title22</button>
     </div>
   </div>`).join('');
+}
+
+// Paid training list (owner only, 2026-12-11). Read through a security-definer
+// function that checks title22_is_partner_admin itself.
+async function loadPaidTraining(){
+  const el=document.getElementById('paid-training-list');if(!el)return;
+  const{data,error}=await sb.rpc('title22_paid_training_list');
+  if(error){el.innerHTML=`<div class="empty">Paid training list unavailable (${esc(error.message)}).<br/>Run migrations/2026-12-11_title22_auto_training.sql in the Supabase SQL editor to enable it.</div>`;return;}
+  if(!data||!data.length){el.innerHTML='<div class="empty">No accounts yet. A paid package or add-on appears here the moment it is paid.</div>';return;}
+  el.innerHTML=data.map(r=>{
+    const problems=(r.failed||0)+(r.needs_choice||0)+(r.no_email||0);
+    const state=r.state==='ended'?`<span class="badge badge-red">Ended${r.ended_reason?' · '+esc(r.ended_reason):''}</span>`:'<span class="badge badge-green">Active</span>';
+    return `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:13px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${state}
+        <span style="color:var(--text2);font-size:12px">${esc(r.source||'')} · ${r.started_at?new Date(r.started_at).toLocaleDateString():'—'}</span></div>
+      <div style="color:var(--text2);margin-top:4px">${esc(r.staff_count||0)} staff · ${esc(r.with_courses||0)} have courses · ${esc(r.no_email||0)} with no email · ${esc(r.failed||0)} failed · ${esc(r.needs_choice||0)} ARF home(s) waiting for 8 or 12 hours</div>
+      ${r.last_error?`<div style="color:var(--red);font-size:12px;margin-top:4px">${esc(String(r.last_error).slice(0,200))}</div>`:''}
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        ${r.state==='active'?`<button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="retryPaidTraining('${esc(r.owner_id)}',this)">Retry</button>`:''}
+        <span style="font-size:11px;color:var(--text2)">${r.last_run_at?'Last run '+new Date(r.last_run_at).toLocaleString():'Not run yet'}${problems?'':' · nothing to fix'}</span>
+        <span class="paid-training-msg" style="font-size:12px"></span>
+      </div></div>`;}).join('');
+}
+async function retryPaidTraining(ownerId,btn){
+  const msg=btn&&btn.parentElement.querySelector('.paid-training-msg');
+  const show=(t,bad)=>{if(msg){msg.style.color=bad?'var(--red)':'var(--text2)';msg.textContent=t||'';}};
+  if(btn)btn.disabled=true;show('Running…');
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session){show('Please sign in again.',true);return;}
+    const res=await fetch(LEARNUPON_AUTO_TRAIN_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok||!d.run){show(res.status===503?'Enrollment is not set up on the course platform.':'Could not run it ('+(d.error||res.status)+').',true);return;}
+    const r=d.run;
+    show(r.skipped?'Skipped: '+r.skipped:`Done: ${r.enrolled} enrolled, ${r.emailed} emailed, ${r.failed} failed.`,!!r.failed);
+    loadPaidTraining();
+  }catch(e){show('Could not reach the training service.',true);}
+  finally{if(btn)btn.disabled=false;}
 }
 
 async function createTrainerCode(){
