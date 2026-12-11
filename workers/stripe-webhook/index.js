@@ -1264,6 +1264,65 @@ async function notifyCustomerEmail(env, payload) {
   }
 }
 
+// AUTOMATIC TRAINING (2026-12-11). After a package or training add-on is
+// paid, title22-learnupon enrolls the account's active staff and emails each
+// their own link. Everything here NEVER throws and NEVER changes the answer
+// Stripe gets: a failure becomes a warning in the delivery body, and the
+// 15-minute cron on title22-learnupon plus the daily reconcile below pick up
+// whatever this call missed.
+function learnuponBinding(env) {
+  return env.LEARNUPON_WORKER && typeof env.LEARNUPON_WORKER.fetch === 'function' ? env.LEARNUPON_WORKER : null;
+}
+
+async function kickAutoTraining(env, { userId, source, subscriptionId, mode, reason }) {
+  try {
+    if (!userId) return null;
+    if ((!learnuponBinding(env) && !env.LEARNUPON_WORKER_URL) || !env.EMAIL_SERVICE_SECRET) {
+      return 'AUTO TRAINING SKIPPED — LEARNUPON_WORKER / EMAIL_SERVICE_SECRET not configured on stripe-webhook, ' +
+        'so account ' + userId + ' was not started. The reconcile run will report it.';
+    }
+    const init = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Title22-Service-Secret': env.EMAIL_SERVICE_SECRET },
+      body: JSON.stringify(mode === 'end'
+        ? { user_id: userId, mode: 'end', reason: reason || 'ended' }
+        : { user_id: userId, source: source || 'package', subscription_id: subscriptionId || null }),
+    };
+    const path = '/api/learnupon/auto-train';
+    const b = learnuponBinding(env);
+    const res = b ? await b.fetch('https://title22-learnupon' + path, init)
+                  : await fetch(env.LEARNUPON_WORKER_URL.replace(/\/$/, '') + path, init);
+    if (!res.ok) return 'AUTO TRAINING FAILED — title22-learnupon answered HTTP ' + res.status + ' for account ' + userId + '. The payment itself is unaffected.';
+    return null;
+  } catch (e) {
+    return 'AUTO TRAINING FAILED — could not reach title22-learnupon for account ' + userId + ': ' +
+      ((e && e.message) || String(e)) + '. The payment itself is unaffected.';
+  }
+}
+
+// The owner's email for a sale that has no add-on alert of its own (a package).
+// Add-ons already send addon_owner_alert, so they do not call this.
+async function notifyOwnerSale(env, { subscriptionId, buyerEmail, what }) {
+  try {
+    if ((!emailWorkerBinding(env) && !env.EMAIL_WORKER_URL) || !env.EMAIL_SERVICE_SECRET) return null;
+    const res = await postToEmailWorker(env, '/notify-training', {
+      template: 'training_owner_note',
+      dedupe_key: 'training_sale:' + subscriptionId,
+      subject: 'Training sold: ' + (buyerEmail || '(buyer email not supplied)'),
+      lines: [
+        'Buyer account: ' + (buyerEmail || '(not supplied)'),
+        'Bought: ' + what,
+        'Stripe subscription: ' + subscriptionId,
+        'Their staff are being enrolled automatically. See the Paid training list in the Partners tab.',
+      ],
+    });
+    if (!res.ok) return 'OWNER SALE EMAIL FAILED — title22-email answered HTTP ' + res.status + '. The payment itself is unaffected.';
+    return null;
+  } catch (e) {
+    return 'OWNER SALE EMAIL FAILED — ' + ((e && e.message) || String(e)) + '. The payment itself is unaffected.';
+  }
+}
+
 // The OWNER alert for a training add-on activation (2026-11-22), decided
 // here and sent by title22-email through its /notify-addon-owner route —
 // same secret, same never-throws contract as notifyCustomerEmail above.
@@ -2514,6 +2573,14 @@ export default {
                 });
                 if (alertNote && !warning) warning = alertNote;
               }
+              if ((tier && tier.training) || multiAddon) {
+                const kNote = await kickAutoTraining(env, { userId, source: multiAddon && !(tier && tier.training) ? 'addon' : 'package', subscriptionId: obj.id });
+                if (kNote && !warning) warning = kNote;
+                if (!multiAddon) {
+                  const sNote = await notifyOwnerSale(env, { subscriptionId: obj.id, buyerEmail: email, what: (tier && tier.name) || 'a training package' });
+                  if (sNote && !warning) warning = sNote;
+                }
+              }
             }
             // The binder component's own confirmation (2026-11-27):
             // binder_confirmed, under its own dedupe key, so it can
@@ -2671,6 +2738,8 @@ export default {
                 subscription_id: obj.id,
               });
               if (alertNote && !warning) warning = alertNote;
+              const kNote = await kickAutoTraining(env, { userId, source: 'addon', subscriptionId: obj.id });
+              if (kNote && !warning) warning = kNote;
             }
             break;
           }
@@ -2853,6 +2922,12 @@ export default {
               training_included: !!(tier && tier.training),
             });
             if (note && !warning) warning = note;
+            if (tier && tier.training) {
+              const kNote = await kickAutoTraining(env, { userId, source: 'package', subscriptionId: obj.id });
+              if (kNote && !warning) warning = kNote;
+              const sNote = await notifyOwnerSale(env, { subscriptionId: obj.id, buyerEmail: email, what: tier.name || 'a training package' });
+              if (sNote && !warning) warning = sNote;
+            }
           }
           break;
         }
@@ -2896,6 +2971,13 @@ export default {
           if (!userId) {
             console.warn('Unattributed cancellation', obj.id, '— acknowledged, nothing to do');
             return new Response('No matching user for cancellation', { status: 202 });
+          }
+          // Stop NEW automatic enrollments for a cancelled training subscription.
+          // Courses already assigned stay with the staff. The daily reconcile
+          // restarts the account if another live training subscription exists.
+          if ((dPlanTier && dPlanTier.training) || dAddon) {
+            const eNote = await kickAutoTraining(env, { userId, mode: 'end', reason: 'cancelled' });
+            if (eNote && !warning) warning = eNote;
           }
           // A cancelled BINDER add-on ends only the binder add-on, on
           // the same terms as the training add-on above: it never
@@ -3619,9 +3701,109 @@ export default {
       status: 200, headers: { 'Content-Type': 'application/json' },
     });
   },
+
+  // Daily reconcile (cron in wrangler.toml). Never throws.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(reconcileTraining(env).catch(e => console.error('reconcileTraining failed:', (e && e.message) || e)));
+  },
 };
+
+// DAILY RECONCILE OF PAID TRAINING (2026-12-11). Stripe is the record of who paid.
+// This compares it with the accounts and reports, by email to the owner, every
+// leftover: a payment whose webhook never stamped the account, a payment with no
+// matching account, a failed or stuck enrollment. It also starts accounts the
+// webhook missed and ends accounts whose subscription is gone.
+//
+// Only subscriptions created on or after AUTO_TRAINING_SINCE are ever started
+// automatically; older paying customers are counted and reported, never emailed
+// or enrolled by this flow.
+async function reconcileTraining(env) {
+  const lines = [];
+  if (!env.STRIPE_SECRET_KEY || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+    lines.push('Reconcile could not run: STRIPE_SECRET_KEY / SUPABASE_URL / SUPABASE_SERVICE_KEY missing on stripe-webhook.');
+  } else {
+    const since = Date.parse(env.AUTO_TRAINING_SINCE || '') / 1000;
+    if (!Number.isFinite(since)) lines.push('AUTO_TRAINING_SINCE is not set on stripe-webhook, so no subscription is started automatically.');
+
+    // 1. Every subscription, every status (capped).
+    const subs = [];
+    let after = null, complete = false;
+    for (let page = 0; page < 30; page++) {
+      const res = await fetch('https://api.stripe.com/v1/subscriptions?status=all&limit=100' + (after ? '&starting_after=' + after : ''), {
+        headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY },
+      });
+      if (!res.ok) { lines.push('Stripe subscription list failed: HTTP ' + res.status + '. Nothing was ended or started.'); break; }
+      const body = await res.json().catch(() => null);
+      if (!body || !Array.isArray(body.data)) break;
+      subs.push(...body.data);
+      if (!body.has_more) { complete = true; break; }
+      after = body.data[body.data.length - 1].id;
+    }
+
+    // 2. Which of them are training subscriptions, and who owns them.
+    const emails = new Map();
+    const liveByUser = new Set();
+    const registered = new Map();
+    const rr = await fetch(env.SUPABASE_URL + '/rest/v1/title22_training_accounts?select=owner_id,state&limit=1000', { headers: sbHeaders(env) });
+    if (rr.ok) for (const r of (await rr.json().catch(() => []))) registered.set(r.owner_id, r.state);
+    else lines.push('Could not read title22_training_accounts (HTTP ' + rr.status + '). Has the 2026-12-11 migration been run?');
+
+    let legacy = 0;
+    for (const sub of subs) {
+      const pt = planFromSubscription(sub).tier;
+      const ad = addonFromSubscription(sub);
+      const isTraining = (pt && pt.training) || ad;
+      if (!isTraining) continue;
+      const live = sub.status === 'active' || sub.status === 'trialing';
+      if (!live) continue;
+      let email = emails.get(sub.customer);
+      if (email === undefined) { email = await stripeCustomerEmail(env, sub.customer); emails.set(sub.customer, email); }
+      const userId = await resolveUserId(env, { subscriptionId: sub.id, email });
+      if (!userId) { lines.push('Paid training with NO matching account: ' + (email || sub.customer) + ' (' + sub.id + ').'); continue; }
+      liveByUser.add(userId);
+      if (!(Number.isFinite(since) && sub.created >= since)) { legacy++; continue; }
+      const prof = await accountCheckoutState(env, userId);
+      if (!prof || !prof.trainingIncluded) {
+        lines.push('Paid, but the account is not marked as having training (webhook missed?): ' + (email || userId) + ' (' + sub.id + ').');
+        continue;
+      }
+      if (registered.get(userId) !== 'active') {
+        const note = await kickAutoTraining(env, { userId, source: ad && !(pt && pt.training) ? 'addon' : 'package', subscriptionId: sub.id });
+        lines.push(note ? 'Could not start ' + (email || userId) + ': ' + note : 'Started automatic training that the payment hook had missed: ' + (email || userId) + '.');
+      }
+    }
+    if (legacy) lines.push(legacy + ' older paying account(s) were not started automatically (created before AUTO_TRAINING_SINCE).');
+
+    // 3. Accounts running automatic training with no live subscription left.
+    if (complete) {
+      for (const [uid, state] of registered) {
+        if (state === 'active' && !liveByUser.has(uid)) {
+          const note = await kickAutoTraining(env, { userId: uid, mode: 'end', reason: 'cancelled' });
+          lines.push(note ? 'Could not end training for ' + uid + ': ' + note : 'Stopped new enrollments for ' + uid + ': no live training subscription.');
+        }
+      }
+    }
+
+    // 4. Assignments that are stuck.
+    const ar = await fetch(env.SUPABASE_URL + '/rest/v1/title22_training_assignments?select=owner_id,status,attempts&or=(status.eq.failed,status.eq.needs_choice)&limit=500', { headers: sbHeaders(env) });
+    if (ar.ok) {
+      const rows = await ar.json().catch(() => []);
+      const failed = rows.filter(r => r.status === 'failed').length;
+      const choice = rows.filter(r => r.status === 'needs_choice').length;
+      if (failed) lines.push(failed + ' staff enrollment(s) are failing. Open Partners, Paid training, and press Retry.');
+      if (choice) lines.push(choice + ' ARF home(s) have not chosen 8 or 12 hours yet.');
+    }
+  }
+  if (!lines.length) return { sent: false };
+  const day = new Date().toISOString().slice(0, 10);
+  await postToEmailWorker(env, '/notify-training', {
+    template: 'training_owner_note', dedupe_key: 'training_reconcile:' + day,
+    subject: 'Title22 paid training: daily check', lines,
+  }).catch(() => null);
+  return { sent: true, lines };
+}
 
 // Named exports for the test suite (test.mjs), following the convention of
 // the other Workers in this repo: the default export above is the Worker
 // itself; these are the pure pieces a test can check without a network.
-export { PRICE_PLANS, ADDON_PRICES, ADDON_TIERS, addonFromSubscription, AGREEMENT_ADDON_PRICES, agreementAddonFromSubscription, STAFF_PRICES, staffFromSubscription, CHECKOUT_PRICES, computeCheckoutLines, normaliseCheckoutCart, hasFiledBinderAgreement, hasFiledPackageAgreement, recordsOnlyFromSubscription, checkoutAccountEmail, portionForBeds, cappedPortion, splitAmounts, checkoutOriginFor, checkoutReturnUrls };
+export { reconcileTraining, kickAutoTraining, PRICE_PLANS, ADDON_PRICES, ADDON_TIERS, addonFromSubscription, AGREEMENT_ADDON_PRICES, agreementAddonFromSubscription, STAFF_PRICES, staffFromSubscription, CHECKOUT_PRICES, computeCheckoutLines, normaliseCheckoutCart, hasFiledBinderAgreement, hasFiledPackageAgreement, recordsOnlyFromSubscription, checkoutAccountEmail, portionForBeds, cappedPortion, splitAmounts, checkoutOriginFor, checkoutReturnUrls };

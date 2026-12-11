@@ -125,6 +125,17 @@ compatibility_date = "2026-09-07"
 binding = "EMAIL_WORKER"
 service = "title22-email"
 
+# AUTOMATIC TRAINING (2026-12-11): how this Worker starts a paid account's
+# training. Same reasoning as the EMAIL_WORKER binding above. Needs the SAME
+# EMAIL_SERVICE_SECRET value on title22-learnupon.
+[[services]]
+binding = "LEARNUPON_WORKER"
+service = "title22-learnupon"
+
+# Daily reconcile of Stripe against accounts (see reconcileTraining in index.js).
+[triggers]
+crons = ["17 14 * * *"]
+
 # Keep this table last. Everything above it is a comment or a top-level key;
 # anything written below it belongs to [vars] whether that was meant or not.
 [vars]
@@ -150,3 +161,8 @@ EMAIL_WORKER_URL = "https://title22-email.infomomtelo.workers.dev"
 # REFUND PRICE SWAP FAILED warning, the owner alert names it, and the
 # buyer email does not promise the $9 renewal.
 RECORDS_ONLY_PRICE_ID = "price_1Uf1jBAH9qPFLg894lhjOCBw"
+# AUTOMATIC TRAINING (2026-12-11). Only subscriptions created on or after this
+# moment are started automatically; older paying customers are reported, never
+# enrolled or emailed. Eli's decision; set it to the day this goes live.
+AUTO_TRAINING_SINCE = "2026-12-12T00:00:00Z"
+LEARNUPON_WORKER_URL = "https://title22-learnupon.infomomtelo.workers.dev"

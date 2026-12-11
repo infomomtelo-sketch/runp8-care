@@ -23,6 +23,9 @@
 //                                 the portal, each with its status
 //   POST /api/learnupon/my-launch a signed sign-on link that opens one of
 //                                 the person's own courses (redirect_uri)
+//   POST /api/learnupon/auto-train  automatic training after a paid plan: called by
+//                                 stripe-webhook (service secret) and by the owner's
+//                                 Retry button; a cron runs every active account
 //   POST /api/staff/upsert-login  the administrator makes (or resets) a
 //                                 username + code for one staff member; the
 //                                 Worker creates the auth user confirmed
@@ -56,6 +59,7 @@
 // Web Crypto has no MD5 in Node, and the test runs the real file under Node.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { runOwner, runAllActive, startAccount, endAccount } from './auto-training.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -724,7 +728,10 @@ async function portalCourses(env, steps) {
   return list;
 }
 
-export async function joinStaffGroup(env, inv) {
+// `courseIds` is optional: the automatic training flow names the courses for a
+// paid home (its bundle plus the samples). Every older caller passes nothing and
+// gets the configured sample list exactly as before.
+export async function joinStaffGroup(env, inv, courseIds) {
   if (!staffGroupReady(env)) return { status: 'off', steps: [] };
   const steps = [];
   const fail = (note) => ({ status: 'failed', note, steps });
@@ -758,7 +765,7 @@ export async function joinStaffGroup(env, inv) {
     const g = staffGroupId(env);
     const results = await Promise.all([
       g ? addOnce(env, 'group_memberships', { GroupMembership: { user_id: userId, group_id: g } }, 'group membership', steps) : null,
-      ...staffCourseIds(env).map(c => enrollOnce(env, inv.learner_email, c, steps)),
+      ...((Array.isArray(courseIds) && courseIds.length ? courseIds : staffCourseIds(env))).map(c => enrollOnce(env, inv.learner_email, c, steps)),
     ].map(p => p && p.catch(err => String((err && err.name === 'TimeoutError') ? 'timeout' : (err && err.message) || err))));
     const problems = results.filter(Boolean);
     if (problems.length) {
@@ -786,17 +793,18 @@ async function logStaffJoin(env, inv, g, webhookType = 'title22_staff_join') {
   }).catch(() => null);
 }
 
-// The latest of those rows for /health: when, the outcome, and each step's
-// HTTP status and (email-free) words. Never the learner's address.
+// The latest of those rows for /health: when it happened and the outcome, and
+// nothing else. It used to return each step's words and the course list, which
+// carry what the portal said about a learner (names, portal ids). /health is
+// public; the full detail stays in learnupon_events, which only the service
+// key can read.
 async function lastStaffJoin(env) {
   try {
-    const r = await REST(env, 'learnupon_events?webhook_type=eq.title22_staff_join&select=received_at,training_status,training_note,payload&order=received_at.desc&limit=1');
+    const r = await REST(env, 'learnupon_events?webhook_type=eq.title22_staff_join&select=received_at,training_status&order=received_at.desc&limit=1');
     if (!r.ok) return null;
     const row = (await r.json())[0];
     if (!row) return null;
-    return { at: row.received_at, status: row.training_status, note: row.training_note,
-      steps: ((row.payload && row.payload.steps) || []).map(x => ({ step: x.step, http: x.http, says: portalSays(x.says) })),
-      courses: (row.payload && row.payload.courses) || null };
+    return { at: row.received_at, status: row.training_status };
   } catch { return null; }
 }
 
@@ -1561,6 +1569,84 @@ async function insertRows(env, rows) {
   return res.ok;
 }
 
+// ---- Automatic training (auto-training.js) ----------------------------------
+// POST /api/learnupon/auto-train
+//   Called two ways:
+//   1. By stripe-webhook, with X-Title22-Service-Secret (the same EMAIL_SERVICE_SECRET
+//      the email Worker uses), when a training package or add-on activates:
+//        { user_id, source, subscription_id }          register the account and run it now
+//        { user_id, mode: 'end', reason }              cancelled or refunded: stop new enrollments
+//   2. By the app owner's Retry button (a signed-in partner admin):
+//        { owner_id }                                  run that account again, retrying failures
+// A cron (every 15 minutes, see wrangler.toml) runs every active account, which is
+// what picks up staff added later and retries anything that failed.
+function secretMatches(given, expected) {
+  const a = Buffer.from(String(given || '')), b = Buffer.from(String(expected || ''));
+  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b);
+}
+
+// title22-email /notify-training. Resolves { ok } so the flow can tell a sent
+// (or already-sent) email from a failed one; a failed one is retried next run.
+async function postTraining(env, payload) {
+  if (!env.EMAIL_SERVICE_SECRET || ((!env.EMAIL_WORKER || typeof env.EMAIL_WORKER.fetch !== 'function') && !env.EMAIL_WORKER_URL)) {
+    return { ok: false, status: 0, error: 'email worker not configured' };
+  }
+  const init = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Title22-Service-Secret': env.EMAIL_SERVICE_SECRET },
+    body: JSON.stringify(payload),
+  };
+  const res = (env.EMAIL_WORKER && typeof env.EMAIL_WORKER.fetch === 'function')
+    ? await env.EMAIL_WORKER.fetch('https://title22-email/notify-training', init)
+    : await fetch(String(env.EMAIL_WORKER_URL).replace(/\/$/, '') + '/notify-training', init);
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, skipped: data.skipped || null };
+}
+
+export const autoDeps = {
+  rest: REST, makeInvite: makeStaffInvite, enroll: joinStaffGroup, email: postTraining,
+  sampleIds: staffCourseIds, splitName,
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function handleAutoTrain(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const noStore = { ...cors, 'Cache-Control': 'no-store' };
+
+  try {
+    if (secretMatches(request.headers.get('X-Title22-Service-Secret'), env.EMAIL_SERVICE_SECRET)) {
+      const uid = body && body.user_id;
+      if (!UUID.test(String(uid || ''))) return json({ error: 'bad_user_id' }, 400, cors);
+      if (body.mode === 'end') {
+        const ended = await endAccount(env, autoDeps, uid, String(body.reason || 'ended').slice(0, 60));
+        return json({ ok: true, ended }, 200, noStore);
+      }
+      // Registered even when enrollment is not set up yet, so the cron picks the
+      // account up the moment it is.
+      await startAccount(env, autoDeps, uid, { source: String(body.source || 'package').slice(0, 30), subscriptionId: body.subscription_id ? String(body.subscription_id).slice(0, 80) : null });
+      if (!staffGroupReady(env)) return json({ ok: true, registered: true, run: null, note: 'enrollment not configured' }, 200, noStore);
+      return json({ ok: true, run: await runOwner(env, autoDeps, uid) }, 200, noStore);
+    }
+
+    const user = await signedInUser(request, env);
+    if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+    if (!(await isPartnerAdmin(user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
+    const owner = body && body.owner_id;
+    if (!UUID.test(String(owner || ''))) return json({ error: 'bad_owner_id' }, 400, cors);
+    if (!staffGroupReady(env)) return json({ error: 'not_configured' }, 503, cors);
+    return json({ ok: true, run: await runOwner(env, autoDeps, owner, { force: true }) }, 200, noStore);
+  } catch (e) {
+    console.error('title22-learnupon: auto-train failed:', (e && e.message) || e);
+    return json({ error: 'auto_train_failed' }, 500, cors);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1595,6 +1681,7 @@ export default {
     if (url.pathname === '/api/learnupon/staff-link') return handleStaffLink(request, env);
     if (url.pathname === '/api/learnupon/staff-enroll-all') return handleStaffEnrollAll(request, env);
     if (url.pathname === '/api/learnupon/staff-joined') return handleStaffJoined(request, env);
+    if (url.pathname === '/api/learnupon/auto-train') return handleAutoTrain(request, env);
     if (url.pathname === '/api/staff/upsert-login') return handleStaffUpsertLogin(request, env);
     if (url.pathname === '/api/staff/remove-login') return handleStaffRemoveLogin(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
@@ -1642,5 +1729,13 @@ export default {
     // vanishing; the dedupe key makes the retry safe.
     if (!(await insertRows(env, rows))) return json({ error: 'store_failed' }, 500);
     return json({ ok: true, stored: rows.length, training: rows.filter(isCourseCompletion).map(r => r.training_status) });
+  },
+
+  // Every 15 minutes: every account the automatic training flow looks after.
+  // Enrolls staff added since the last run and retries failed enrollments and
+  // unsent emails. Does nothing until enrollment is configured.
+  async scheduled(event, env, ctx) {
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !staffGroupReady(env)) return;
+    ctx.waitUntil(runAllActive(env, autoDeps, 10).then(r => console.log('title22-learnupon: auto training ran for', r.length, 'account(s)')));
   },
 };
