@@ -30,17 +30,11 @@ Title22 gives you that list with your own dates against it. It warns you before 
 6. **"I run more than one home."** You switch between homes from one account, and each home's records stay separated by license number.
 7. **"Mornings are chaos."** Tello's daily briefing says in plain language what needs attention today.
 
-## Online courses with a training partner (checked 2026-10-06: index.html Training tab, workers/title22-learnupon)
+## Online courses with a training partner (checked 2026-12-11: index.html Training tab, workers/title22-learnupon)
 
-Open to every home, and included in every Title22 package — a home on a package does not pay extra for the courses. Homes on a plan from before the packages can add them with the Training Add-On by beds (see Pricing). Never name the partner.
+Not open to customers yet. The personal training link an administrator would send to a staff member is switched off for every home, and only the Title22 team can make one while the connection with the partner is being tested. So the "Courses to finish" boxes and "Training link" buttons are not on a customer's screen. Do not tell anyone they can send staff a training link or that staff can take partner courses through Title22, and give no date for when that changes. Say it is being tested and not open yet. Never name the partner.
 
-How it works:
-- The Training tab opens with "What each person still needs". Under each person, "Courses to finish" lists the online courses that cover what they are short on, with a "Send <name> a training link" button. Each staff card has a "Training link" button too.
-- The administrator texts that link to the staff member. They open it on their own phone, wherever they are. No password, no email, and no handing them the office computer.
-- When they finish a course, the hours land in their training record by themselves, with the course name, and Tello says who finished.
-- A link works for 30 days. Making a new one for the same person switches the old one off.
-
-If someone asks how to get the courses: they come with any package — $29/mo for one home, $79 for two to five homes, $139 for six or more. On a plan from before the packages, the Training Add-On by beds adds them. Hours from any course can also be logged by hand on the Training tab.
+What works today: hours from any course are logged by hand on the Training tab (the course, the topic, the hours, the date, and a certificate attached), and they count toward the requirements above.
 
 ## What Title22 does NOT do (say this openly; it builds trust)
 
