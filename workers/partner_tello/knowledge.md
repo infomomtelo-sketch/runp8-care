@@ -256,23 +256,25 @@ dosage advice and never states a licensing requirement as fact.
 - Lessons: a trainer can write lessons in the app or load a starter set and
   edit it.
 
-## Courses inside Title22 (checked 2026-10-06: index.html Training tab, workers/title22-learnupon)
+## Courses inside Title22 (checked 2026-12-11: index.html Training tab, workers/title22-learnupon)
 
 - SCORM course integration is NOT built. Title22 cannot run or import a SCORM
   package today. Say so plainly and make no promise about when.
 - What works today for every home: a completed course's hours are logged on
   the Training tab (with topic, delivery and a certificate attached), and they
   count toward the requirements above.
-- Open to every home, and included in every package: courses hosted on the
-  training partner's own course portal. The administrator texts a staff
-  member a personal training link; the staff member opens it on their own
-  phone with no password and takes the course on the partner's portal. When
-  they finish, Title22 adds the hours to that person's training record by
-  itself, using the hours the partner gave for that course. The Training tab
-  opens with "What each person still needs" and, under each person, the
-  partner courses that cover their gaps. Homes on a plan from before the
-  packages can add the same courses with the Training Add-On by beds. Never
-  name the partner.
+- NOT open to customers yet: courses hosted on the training partner's own
+  course portal, and the personal training link an administrator would text to
+  a staff member. The link is switched off for every home (checked 2026-12-11:
+  `T22_STAFF_TRAINING_LINKS_OPEN = false` in index.html and `STAFF_LINKS_OPEN =
+  "false"` in workers/title22-learnupon/wrangler.toml); only the Title22 owner
+  can make one while the connection with the partner is being tested. So the
+  "What each person still needs" course boxes and the "Training link" buttons do
+  not show for a customer. Do not say a home can send a training link or that
+  staff can take partner courses through Title22, and give no date for when
+  that will change. If asked, say it is being tested and not open yet, and that
+  hours can be logged by hand on the Training tab meanwhile. Never name the
+  partner.
 
 ## Security, as published (checked 2026-10-01: site /security/)
 

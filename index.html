@@ -2804,7 +2804,29 @@ function t22BinderHome(){
     return t22BinderGateState.fid===currentFacility.id&&t22BinderGateState.passed===true;
   }catch(e){return false;}
 }
+// MAR + ADL and the team (Dec 11, 2026). Team access stays as it is; what
+// follows the home's lock is what a team member is shown about MAR + ADL.
+// The administrator always has the menu, because signing and checkout are
+// theirs. Everyone else sees it only once the home is open. The role cards
+// name the MAR only for a home where it is open. Display only: the real
+// gate stays where it is, at the door and in the corner.
+function t22RenderMarTeamUI(){
+  const open=showMAR||t22BinderHome();
+  const see=open||demoMode||currentUserRole==='administrator';
+  const nav=document.getElementById('nav-binders');
+  if(nav)nav.style.display=see?'':'none';
+  const item=document.getElementById('menu-binders');
+  if(item)item.style.display=see?'flex':'none';
+  document.querySelectorAll('.role-card-desc[data-full]').forEach(el=>{
+    if(el.dataset.lite===undefined)el.dataset.lite=el.textContent;
+    el.textContent=open?el.dataset.full:el.dataset.lite;
+  });
+}
 async function refreshT22BinderGate(){
+  try{await t22ReadBinderGate();}
+  finally{try{t22RenderMarTeamUI();hideEmptyMenuGroups();}catch(e){}}
+}
+async function t22ReadBinderGate(){
   const fac=(typeof currentFacility!=='undefined')?currentFacility:null;
   if(!fac||fac.is_demo||fac.is_practice){
     t22BinderGateState={fid:fac?fac.id:null,passed:false,known:false,agreement:false,addon:false};
@@ -6894,9 +6916,8 @@ function applyLiteMode(){
   // honest before any script runs; the full wording waits in data-full and is
   // put back only if showMAR returns. Above the early return on purpose: this
   // is the one thing here that has to happen in the showMAR case too.
-  document.querySelectorAll('.role-card-desc[data-full]').forEach(el=>{
-    if(showMAR)el.textContent=el.dataset.full;
-  });
+  // Which wording is true follows the home, so one function decides it.
+  t22RenderMarTeamUI();
   // The Start Your Home photo notice ships with the Lite claim in its
   // markup — that page's customer is the home that has not opened yet,
   // so the page is honest before any script runs. A home whose MAR + ADL
