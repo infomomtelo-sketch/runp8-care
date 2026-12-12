@@ -1860,6 +1860,11 @@
       <!-- LESSONS -->
       <div id="tab-lessons" style="display:none">
         <div class="page-header"><h1>Lessons</h1><button class="btn btn-primary" id="lesson-new-btn" style="font-size:13px;display:none" onclick="showLessonModal()">+ New Lesson</button></div>
+        <!-- Staff whose role has no Training tab (a caregiver signed in with a
+             staff login) still need their own courses. The My courses card
+             is moved here for them by t22PlaceMyCourses; everyone else keeps
+             it on the Training tab. -->
+        <div id="lessons-my-courses-slot"></div>
         <!-- Said plainly and up front, because the rest of this app is the
              compliance record and this is not part of it. -->
         <div style="font-size:13px;color:var(--text2);background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px">Reading and knowledge checks written by your trainer, for practice in class. Answers are not a training record and are not part of the compliance file.</div>
@@ -2620,6 +2625,19 @@ async function requestStaffSyncCompletions(){
 // rendering here only says out loud what it will do.
 let t22MyCoursesKey = null;
 let t22MyCoursesList = [];
+// A role without the Training tab (the default caregiver) never opens the
+// card that lives there, so it is moved to the Lessons tab for them. The
+// card's own ids and handlers are unchanged, and the Worker still returns
+// only the signed-in person's own courses. Roles that have Training keep it
+// there. Nothing else from the Training tab is shown.
+function t22PlaceMyCourses(){
+  const card=document.getElementById('training-my-courses-card');
+  const slot=document.getElementById('lessons-my-courses-slot');
+  if(!card||!slot)return;
+  let hasTraining=false;
+  try{hasTraining=allowedTabs().includes('training');}catch(e){}
+  if(!hasTraining&&card.parentNode!==slot)slot.appendChild(card);
+}
 async function loadMyCourses(){
   const card = document.getElementById('training-my-courses-card');
   const out = document.getElementById('training-my-courses-out');
@@ -3696,7 +3714,7 @@ function switchTab(name){
   if(name==='medications')loadMedications();
   if(name==='mar')loadMAR();
   if(name==='team')loadTeam();
-  if(name==='lessons')loadLessons();
+  if(name==='lessons'){t22PlaceMyCourses();loadMyCourses();loadLessons();}
   if(name==='facility')renderFollowRows(document.getElementById('about-title22-card'));
   // The voice belongs to the dashboard card; leaving it stops the voice rather
   // than leaving it talking with its Stop button out of sight.
