@@ -8326,6 +8326,29 @@ function closeStaffModal(){
 }
 function deleteStaffFromModal(){if(!currentStaffId)return;const s=staffList.find(x=>x.id===currentStaffId);closeStaffModal();deleteStaff(currentStaffId,s?.full_name||s?.name||'this staff member');}
 
+// A staff member's email must not be the email of an administrator or of the
+// home's owner. The training match and "My courses" find a person by that
+// email, so a staff record carrying an administrator's email would land on the
+// administrator's own courses and training record. Checked on save only, and
+// only when the email is new or changed, so existing records are left alone.
+// This is a page check: it reads the administrators the signed-in person is
+// allowed to see, and says nothing about an account it cannot read.
+async function t22StaffEmailIsAdmin(email){
+  const e=String(email||'').trim().toLowerCase();
+  if(!e||!currentFacility)return false;
+  if(currentUser&&String(currentUser.email||'').toLowerCase()===e&&currentUserRole==='administrator')return true;
+  try{
+    const{data:members}=await sb.from('facility_members').select('role, profiles(email)').eq('facility_id',currentFacility.id).eq('role','administrator');
+    if((members||[]).some(m=>String((m.profiles&&m.profiles.email)||'').toLowerCase()===e))return true;
+  }catch(x){}
+  try{
+    if(currentFacility.user_id){
+      const{data:owner}=await sb.from('profiles').select('email').eq('id',currentFacility.user_id).maybeSingle();
+      if(owner&&String(owner.email||'').toLowerCase()===e)return true;
+    }
+  }catch(x){}
+  return false;
+}
 async function saveStaff(andAddAnother){
   const nameVal=document.getElementById('staff-name').value.trim();
   const err=document.getElementById('staff-modal-error');
@@ -8360,6 +8383,14 @@ async function saveStaff(andAddAnother){
     status:isActive?'active':'inactive',
     assists_with_medication:document.getElementById('staff-assists-med').checked,
   };
+  if(!demoMode&&payload.email){
+    const before=currentStaffId?(staffList.find(s=>s.id===currentStaffId)||{}):{};
+    if(String(before.email||'').toLowerCase()!==payload.email&&await t22StaffEmailIsAdmin(payload.email)){
+      err.className='error-msg show';
+      err.textContent='This email belongs to an administrator account. Use the staff member’s own email, or leave it blank.';
+      return;
+    }
+  }
   if(demoMode){
     // Practice save: the record lives in this browser only (see the demo
     // practice layer above). The database is never called, and a scanned
