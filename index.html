@@ -1420,10 +1420,10 @@
           <div class="card-title">Quick actions</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
             <button id="qa-add-resident" class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('residents');setTimeout(()=>openResidentModal(),200)">+ Add resident</button>
-            <button class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('staff');setTimeout(()=>openStaffModal(),200)">+ Add staff member</button>
+            <button id="qa-add-staff" class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('staff');setTimeout(()=>openStaffModal(),200)">+ Add staff member</button>
             <button class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('incidents');setTimeout(()=>openIncidentModal(),200)">+ Report incident</button>
-            <button class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('checklist');setTimeout(()=>addCustomTask(),200)">+ Add checklist task</button>
-            <button class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="exportDSSAudit()"><svg class="ic"><use href="#i-file"/></svg> DSS Audit Export (90 days)</button>
+            <button id="qa-add-task" class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="switchTab('checklist');setTimeout(()=>addCustomTask(),200)">+ Add checklist task</button>
+            <button id="qa-dss-export" class="btn btn-outline" style="font-size:13px;padding:10px 14px;text-align:left" onclick="exportDSSAudit()"><svg class="ic"><use href="#i-file"/></svg> DSS Audit Export (90 days)</button>
           </div>
         </div>
       </div>
@@ -6878,6 +6878,8 @@ async function switchFacility(facilityId){
   switchTab('dashboard');
 }
 
+// Administrator and supervisor manage the home; everyone else gets the shift view.
+function t22DashManager(){return demoMode||currentUserRole==='administrator'||currentUserRole==='supervisor';}
 function applyRoleUI(){
   const allowed=allowedTabs();
   ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','documents'].forEach(t=>{
@@ -6902,6 +6904,12 @@ function applyRoleUI(){
   // In-service opens the administrator's own page (add staff, log a training
   // session). It had no role rule, so a caregiver saw it.
   const inSvc=demoMode||currentUserRole==='administrator'||currentUserRole==='supervisor';
+  // Dashboard cards that sell or manage: administrator and supervisor only
+  // (and the sandbox). A caregiver's dashboard is for the shift, not the account.
+  const mgr=t22DashManager();
+  ['dash-tello-staff-card','dash-ai-briefing-card','qa-add-staff','qa-add-task','qa-dss-export'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.style.display=mgr?'':'none';
+  });
   const niS=document.getElementById('nav-inservice');if(niS)niS.style.display=inSvc?'':'none';
   const miS=document.getElementById('menu-inservice');if(miS)miS.style.display=inSvc?'flex':'none';
   applyLiteMode();
@@ -7137,7 +7145,7 @@ function applyTierUI(){
   // plan — offering them the Training Add-On would sell them what they
   // already have. The rows stay for everyone else, exactly as before.
   const dtc=document.getElementById('dash-training-addon-card');
-  if(dtc)dtc.style.display=t22TrainingIncluded?'none':'';
+  if(dtc)dtc.style.display=(t22TrainingIncluded||!t22DashManager())?'none':'';
   const btr=document.getElementById('billing-training-addon-row');
   if(btr)btr.style.display=t22TrainingIncluded?'none':'';
   // The Training tab reads the same flag, so its state can never disagree
@@ -13077,20 +13085,39 @@ function refreshDocSlots(kind,recordId){
 // ===== TEAM =====
 async function loadTeam(){
   if(!currentFacility)return;
-  const{data:members}=await sb.from('facility_members').select('*, profiles(email)').eq('facility_id',currentFacility.id);
+  // Members are read on their own: the old one-call join to profiles failed as
+  // a whole, and the error was dropped, so a home with members read "No team
+  // members yet". The email is added afterwards, best effort.
+  const{data:rawMembers,error:memErr}=await sb.from('facility_members').select('*').eq('facility_id',currentFacility.id);
+  let members=rawMembers||[];
+  if(members.length){
+    try{
+      const{data:profs}=await sb.from('profiles').select('id,email').in('id',members.map(m=>m.user_id));
+      const pm={};(profs||[]).forEach(pr=>{pm[pr.id]=pr;});
+      members=members.map(m=>({...m,profiles:pm[m.user_id]||null}));
+    }catch(e){}
+  }
+  const{data:logins}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
   const{data:invites}=await sb.from('facility_invites').select('*').eq('facility_id',currentFacility.id).eq('status','pending');
   const membersList=document.getElementById('team-members-list');
   const invitesList=document.getElementById('pending-invites-list');
   if(!membersList)return;
   const teamMembers=members||[];const pendingInvites=invites||[];
-  if(!teamMembers.length){membersList.innerHTML='<div class="empty">No team members yet.</div>';}
-  else{membersList.innerHTML='<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:10px">Active Members</div>'+teamMembers.map(m=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(m.profiles?.email||'Unknown')}</div><div style="font-size:12px;color:var(--text2)">${esc((ACCESS_LABEL[m.role])||m.role)}</div></div><div style="display:flex;gap:8px"><select onchange="updateMemberRole('${esc(m.id)}',this.value)" style="padding:5px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px"><option value="caregiver" ${m.role==='caregiver'?'selected':''}>Caregiver</option><option value="in_house_caregiver" ${m.role==='in_house_caregiver'?'selected':''}>In-House Caregiver</option><option value="supervisor" ${m.role==='supervisor'?'selected':''}>Supervisor</option><option value="readonly" ${m.role==='readonly'?'selected':''}>Read Only</option></select><button onclick="removeMember('${esc(m.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove</button></div></div>`).join('');}
+  // A staff login's address is staff-<staff id>@staff.title22.app: name it by the person.
+  teamMembers.forEach(m=>{
+    const em=(m.profiles&&m.profiles.email)||'';
+    const sm=em.match(/^staff-([0-9a-f-]{36})@staff\.title22\.app$/i);
+    const lg=sm?(logins||[]).find(l=>String(l.staff_id)===sm[1]):null;
+    m._label=lg?(lg.staff_name||'Staff member')+' (@'+lg.username+')':(em||(sm?'Staff login':'Team member'));
+  });
+  if(memErr){membersList.innerHTML='<div class="empty">Could not load the team ('+esc(memErr.message||'error')+'). Reload and try again.</div>';}
+  else if(!teamMembers.length){membersList.innerHTML='<div class="empty">No team members yet.</div>';}
+  else{membersList.innerHTML='<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:10px">Active Members</div>'+teamMembers.map(m=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(m._label)}</div><div style="font-size:12px;color:var(--text2)">${esc((ACCESS_LABEL[m.role])||m.role)}</div></div><div style="display:flex;gap:8px"><select onchange="updateMemberRole('${esc(m.id)}',this.value)" style="padding:5px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px"><option value="caregiver" ${m.role==='caregiver'?'selected':''}>Caregiver</option><option value="in_house_caregiver" ${m.role==='in_house_caregiver'?'selected':''}>In-House Caregiver</option><option value="supervisor" ${m.role==='supervisor'?'selected':''}>Supervisor</option><option value="readonly" ${m.role==='readonly'?'selected':''}>Read Only</option></select><button onclick="removeMember('${esc(m.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove</button></div></div>`).join('');}
   if(invitesList)invitesList.innerHTML=pendingInvites.length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Pending Invites</div>'+pendingInvites.map(inv=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(inv.email)}</div><div style="font-size:12px;color:var(--text2);text-transform:capitalize">${esc(inv.role)} · Pending</div></div><div style="display:flex;gap:8px"><button onclick="navigator.clipboard.writeText('https://title22.app/?invite='+encodeURIComponent('${esc(inv.token)}')).then(()=>alert('Copied!'))" class="btn btn-outline" style="font-size:12px;padding:4px 8px">Copy link</button><button onclick="cancelInvite('${esc(inv.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Cancel</button></div></div>`).join(''):'';
   // Staff logins for this facility: who has a username + code, and whether
   // the login is locked (five wrong tries). The table itself is closed to
   // every client role, so the list comes through the list function, which
   // answers only to the owner or an administrator. The code is never shown.
-  const{data:logins}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
   const loginsList=document.getElementById('staff-logins-list');
   if(loginsList)loginsList.innerHTML=(logins||[]).length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Staff Logins</div>'+(logins||[]).map(l=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(l.staff_name||'Staff member')}</div><div style="font-size:12px;color:var(--text2)">@${esc(l.username)}${(l.attempts||0)>=5?' · <span style="color:var(--red)">locked — reset the code</span>':''}</div></div><div style="display:flex;gap:8px"><button onclick="showStaffLoginModal('${esc(l.staff_id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px">Reset code</button><button onclick="removeStaffLogin('${esc(l.staff_id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove login</button></div></div>`).join(''):'';
 }
