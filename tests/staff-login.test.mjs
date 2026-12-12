@@ -55,11 +55,11 @@ ok(t22StaffLoginSuggestUsername('Cher') === 'cher', 'suggest: one name alone');
 ok(t22StaffLoginSuggestUsername("O'Brien-Smith") === 'obriensmith', 'suggest: punctuation stripped');
 ok(t22StaffLoginSuggestUsername('') === '' && t22StaffLoginSuggestUsername(null) === '', 'suggest: no name, no suggestion');
 
-// Generated codes: 8 characters from the readable set — no 0/O, no 1/l.
+// Generated codes: 8 readable characters (no 0/O, no 1/l/I) with a capital, a small letter and a digit.
 const seen = new Set(); let bad = null;
 for (let i = 0; i < 1000; i++) {
   const c = t22StaffLoginRandomCode();
-  if (!/^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/.test(c)) { bad = c; break; }
+  if (!/^[abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(c) || !/[a-z]/.test(c) || !/[A-Z]/.test(c) || !/[0-9]/.test(c)) { bad = c; break; }
   seen.add(c);
 }
 ok(!bad, '1000 generated codes are all 8 readable characters');
