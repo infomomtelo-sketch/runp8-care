@@ -13124,7 +13124,8 @@ async function cancelInvite(id){await sb.from('facility_invites').update({status
 // === STAFF LOGIN LOGIC (pure — extracted by tests/staff-login.test.mjs) ===
 // A username is 3–30 lowercase letters or digits, no spaces: short enough
 // to say out loud, and one name cannot belong to two people anywhere.
-function t22StaffLoginNormalizeUsername(u){return String(u||'').trim().toLowerCase();}
+// The Team list shows a username as @name, so people type the @. It is not part of the name.
+function t22StaffLoginNormalizeUsername(u){return String(u||'').trim().replace(/^@+/,'').trim().toLowerCase();}
 function t22StaffLoginValidUsername(u){return /^[a-z0-9]{3,30}$/.test(t22StaffLoginNormalizeUsername(u));}
 // The code is a password now, not 8 digits: at least 6 characters (the
 // Supabase password minimum), at most 64 — anything else in it is allowed.
