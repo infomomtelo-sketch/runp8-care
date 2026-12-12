@@ -8303,6 +8303,7 @@ function openStaffModal(staffId){
   const s=staffId?staffList.find(x=>x.id===staffId):null;
   document.getElementById('staff-modal-title').textContent=s?'Edit staff member':'Add staff member';
   if(demoMode)document.getElementById('staff-modal-title').textContent+=(s?'':' — practice');
+  { const rq=document.getElementById('staff-email-req'); if(rq)rq.style.display=(s||demoMode)?'none':''; }
   document.getElementById('staff-name').value=s?.full_name||s?.name||'';
   const roleVal=s?.role||'caregiver';
   document.getElementById('staff-role').value=roleVal;
@@ -8372,6 +8373,13 @@ async function saveStaff(andAddAnother){
   const err=document.getElementById('staff-modal-error');
   const wasNew=!currentStaffId;
   if(!nameVal){err.className='error-msg show';err.textContent='Name is required.';return;}
+  // A new staff member needs an email: a finished course is filed to the staff
+  // record by the email on it. Editing an older record without one is still
+  // allowed, and the practice sandbox is not held to this.
+  if(wasNew&&!demoMode){
+    const em=document.getElementById('staff-email').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){err.className='error-msg show';err.textContent='Email is required for a new staff member, so their finished training can be filed to this record.';return;}
+  }
   const isActive=document.getElementById('staff-active').value==='true';
   const livescanCleared=document.getElementById('staff-livescan').value==='true';
   const mandatedDone=document.getElementById('staff-mandated').value==='true';
@@ -16647,7 +16655,7 @@ function renderRefNote(){
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:-4px 0 12px;cursor:pointer"><input type="checkbox" id="staff-assists-med" style="width:16px;height:16px;accent-color:var(--teal)"/> Assists residents with their medication (adds the medication training check)</label>
       <div class="form-group"><label>Hire date</label><input type="date" id="staff-hire-date"/></div>
       <div class="form-group"><label>Phone</label><input type="text" id="staff-phone" placeholder="(559) 555-0100"/></div>
-      <div class="form-group"><label>Email</label><input type="email" id="staff-email" placeholder="name@example.com"/><div class="field-hint">Training completions file to this record by email. No email — completions can't land here.</div></div>
+      <div class="form-group"><label>Email <span id="staff-email-req" style="color:var(--red)">*</span></label><input type="email" id="staff-email" placeholder="name@example.com"/><div class="field-hint">Required for a new staff member. Finished training files to this record by email — with no email, completions can't land here.</div></div>
       <div class="form-group"><label>Status</label><select id="staff-active"><option value="true">Active</option><option value="false">Inactive / Terminated</option></select></div>
     </div>
     <div style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--border)">TB Test</div>
