@@ -3182,6 +3182,7 @@ function openStripe(plan){
     return;
   }
   track('checkout_started',{plan:planName});
+  try{ sessionStorage.setItem('title22_pay_watch',String(Date.now())); }catch(e){}
   // Stripe cannot hand the address back on redirect, so remember who is
   // buying. handleWelcome() reads this when the checkout returns.
   try{ if(currentUser?.email)localStorage.setItem(CHECKOUT_EMAIL_KEY,currentUser.email.toLowerCase()); }catch(e){}
@@ -3346,7 +3347,7 @@ function track(eventName,metadata){
 // Re-check entitlement when the user returns to the tab (e.g. after completing a
 // Stripe checkout in another tab), so access unlocks without a manual reload.
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&currentUser){refreshAccess();}
+  if(document.visibilityState==='visible'&&currentUser){refreshAccess();t22MaybeWatchPayment();}
 });
 
 // Capture referral code and marketing-funnel params from the URL, once per
@@ -3362,6 +3363,11 @@ document.addEventListener('visibilitychange',()=>{
   const checkoutRet = params.get('checkout');
   if (checkoutRet === 'success' || checkoutRet === 'cancel') {
     try { sessionStorage.setItem('title22_checkout_return', checkoutRet); } catch (e) {}
+    if (checkoutRet === 'success') {
+      try { sessionStorage.setItem('title22_pay_watch', String(Date.now())); } catch (e) {}
+      let n = 0;
+      (function waitSignedIn() { if (currentUser && !demoMode) t22MaybeWatchPayment(); else if (++n < 30) setTimeout(waitSignedIn, 2000); })();
+    }
   }
   // Normalised to what title22_create_trainer stores (lowercase; letters,
   // digits, hyphens). title22_check_trainer_code lowercases its input, so a
@@ -6074,6 +6080,7 @@ async function t22CartCheckout(btn) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.url) throw new Error(data.error || 'Checkout could not be opened — nothing was charged.');
     track('checkout_started', { plan: 'cart:' + r.lines.map(l => l.kind).join('+') });
+    try { sessionStorage.setItem('title22_pay_watch', String(Date.now())); } catch (e) {}
     try { if (currentUser?.email) localStorage.setItem(CHECKOUT_EMAIL_KEY, currentUser.email.toLowerCase()); } catch (e) {}
     window.location.href = data.url;
   } catch (e) {
@@ -7262,6 +7269,34 @@ function addFacilityGuard(){
 // Re-check entitlement after returning from Stripe checkout. Upgrade-only: it
 // unlocks or raises tier but never locks mid-session (a real cancel/expiry is
 // caught on the next full load), so a transient read can't yank a working user.
+// After a checkout, Stripe's webhook needs a few seconds to write the plan.
+// refreshAccess used to run once on return; if the webhook had not landed yet
+// the account stayed on Free/Trial until the person logged out and in. Watch
+// for up to ~80s after a checkout starts or returns, and stop the moment the
+// plan, package or training flag changes. Also refreshes Tello's briefing then.
+let t22PayWatch=null;
+function t22MaybeWatchPayment(){
+  if(demoMode||!currentUser||t22PayWatch)return;
+  let t0=0;
+  try{ t0=Number(sessionStorage.getItem('title22_pay_watch')||0); }catch(e){}
+  if(!t0||Date.now()-t0>20*60*1000){ try{ sessionStorage.removeItem('title22_pay_watch'); }catch(e){} return; }
+  const snap=()=>[t22Plan,t22Package,t22TrainingIncluded,t22Entitled].join('|');
+  const start=snap();
+  let tries=0;
+  const stop=()=>{ clearInterval(t22PayWatch); t22PayWatch=null; };
+  t22PayWatch=setInterval(async()=>{
+    tries++;
+    try{ await refreshAccess(); }catch(e){}
+    if(snap()!==start){
+      stop();
+      try{ sessionStorage.removeItem('title22_pay_watch'); }catch(e){}
+      t22Toast('Your payment is confirmed and your account is updated.');
+      try{ loadDashboardAIBriefing(true); }catch(e){}
+      return;
+    }
+    if(tries>=20)stop();   // about 80 seconds; the manual refresh button still works
+  },4000);
+}
 async function refreshAccess(manual){
   if(demoMode)return;
   const was=t22Entitled;
