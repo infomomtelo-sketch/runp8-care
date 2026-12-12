@@ -13407,6 +13407,15 @@ async function handleStaffLogin(){
   if(demoMode){fail('Staff sign-in does not work in the practice home.');return;}
   if(!t22StaffLoginValidUsername(username)||!t22StaffLoginValidCode(code)){fail("That username or code didn't work. Check them and try again.");return;}
   if(btn){btn.disabled=true;btn.textContent='Signing in\u2026';}
+  // The auth listener below loads the app the moment the password is accepted,
+  // which is BEFORE this person is joined to the home: it finds no home and
+  // paints onboarding. While this flag is up the listener stands down and this
+  // function loads the app itself once the join is done.
+  window.__t22StaffLoginBusy=true;
+  try{await t22StaffLoginRun(username,code,btn,fail);}
+  finally{window.__t22StaffLoginBusy=false;}
+}
+async function t22StaffLoginRun(username,code,btn,fail){
   let r;
   try{r=await sb.rpc('title22_staff_login_check',{p_username:username,p_code:code});}
   catch(e){r={error:e};}
@@ -15927,7 +15936,7 @@ sb.auth.onAuthStateChange(async(event,session)=>{
     document.getElementById('reset-newpass').style.display='block';
     return;
   }
-  if(event==='SIGNED_IN'&&session&&!currentUser&&!window.location.hash.includes('type=recovery')){
+  if(event==='SIGNED_IN'&&session&&!currentUser&&!window.__t22StaffLoginBusy&&!window.location.hash.includes('type=recovery')){
     // Stand the boot fallback down and paint. Without this the page stayed
     // hidden behind the fallback's timer for its full delay after an already
     // successful Google sign-in or email confirmation.
