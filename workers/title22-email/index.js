@@ -991,7 +991,20 @@ async function notifySignup(request, env) {
     return json({ ok: true, skipped: 'not a Title22 signup or conversion' });
   }
 
-  const message = signupEmail(event, record);
+  // profiles has no email column, so the alert printed "(not on the profile
+  // row)" for every signup. The email lives on the auth user; look it up by
+  // id when the row lacks it. Best effort: the alert must still send if the
+  // lookup bindings are absent or Supabase is slow, so a failure here leaves
+  // the old placeholder rather than blocking the owner's notification.
+  let shown = record;
+  if (!record.email && record.id && env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
+    try {
+      const user = await lookupAuthUser(env, record.id);
+      if (user && user.email) shown = { ...record, email: user.email };
+    } catch { /* keep the placeholder */ }
+  }
+
+  const message = signupEmail(event, shown);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
