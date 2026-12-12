@@ -521,7 +521,12 @@ async function handleStaffUpsertLogin(request, env) {
   }
   if (!authUserId) {
     const created = await authAdmin(env, 'users', { method: 'POST', body: JSON.stringify({ email: loginEmail, password: code, email_confirm: true, user_metadata: { staff_login: true, facility_id: facilityId, staff_id: staffId } }) });
-    if (!created.ok) return json({ error: 'auth_user_failed' }, 500, cors);
+    if (!created.ok) {
+      // Say WHY in the body: the app shows it, and a bare auth_user_failed hid the cause.
+      const why = await created.text().catch(() => '');
+      console.error('title22-learnupon: staff login auth create failed', created.status, why.slice(0, 300));
+      return json({ error: 'auth_user_failed', detail: `${created.status} ${why.slice(0, 160)}` }, 500, cors);
+    }
     const made = await created.json().catch(() => ({}));
     authUserId = made.id || null;
     if (!authUserId) return json({ error: 'auth_user_failed' }, 500, cors);

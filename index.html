@@ -13166,7 +13166,7 @@ async function saveStaffLogin(){
     else if(data&&data.error==='invalid_code')fail('The code must be at least 6 characters.');
     else if(data&&data.error==='facility_not_found')fail('This home could not be found. Reload and try again.');
     else if(data&&data.error==='not_configured')fail('Staff logins are not set up yet \u2014 deploy the LearnUpon Worker, then try again.');
-    else fail('Could not save that login ('+(data&&data.error||'unknown error')+'). Try again.');
+    else fail('Could not save that login ('+(data&&data.error||'unknown error')+(data&&data.detail?': '+String(data.detail).slice(0,160):'')+'). Try again.');
     return;
   }
   closeStaffLoginModal();
