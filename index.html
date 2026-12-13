@@ -5191,6 +5191,10 @@ async function refreshBinderAddonRows(){
 }
 
 function openBinderAgreement(){
+  // Only the owner, who pays, can sign: no sign form for anyone else.
+  if(currentFacility&&currentUser&&currentFacility.user_id!==currentUser.id){
+    alert('Only the home\u2019s owner, who pays for MAR + ADL, can sign the agreement. Ask the owner.');return;
+  }
   const m=document.getElementById('binder-agreement-modal');if(!m)return;
   const signView=document.getElementById('binder-agreement-signview');
   const filedView=document.getElementById('binder-agreement-filedview');
@@ -5258,6 +5262,7 @@ async function signBinderAgreement(){
   const btn=document.getElementById('binder-sign-btn');
   if(!binderSigDrawn||!name||!document.getElementById('binder-auth-check')?.checked)return;
   if(!currentFacility||!currentUser)return;
+  if(currentFacility.user_id!==currentUser.id)return;
   btn.disabled=true;btn.textContent='Signing\u2026';
   try{
     const pad=document.getElementById('binder-sig-pad');
@@ -5629,10 +5634,35 @@ async function readHomeAddonAccess() {
     if (_homeAccessMemo.fid === currentFacility.id && now - _homeAccessMemo.at < 30000) return _homeAccessMemo.val;
     const { data, error } = await sb.rpc('home_addon_access', { p_facility_id: currentFacility.id });
     let val = null;
-    if (!error && data && data.member === true) val = { binder: data.binder === true, staff: data.staff === true };
+    if (!error && data && data.member === true) val = {
+      binder: data.binder === true, staff: data.staff === true,
+      // Levels (Dec 12, 2026): present once the levels migration is in. 'levels'
+      // false = an older answer, so nothing below hides anything on a guess.
+      levels: typeof data.role === 'string',
+      role: data.role || null, manager: data.manager === true, lead: data.lead === true,
+      mar: data.mar === true, adl: data.adl === true
+    };
     _homeAccessMemo = { fid: currentFacility.id, at: now, val: val };
     return val;
   } catch (e) { return null; }
+}
+
+/* MAR + ADL in the menu follows the seat (Dec 12, 2026). A team member with
+   neither level switched on, who is not a manager or lead, does not see the
+   entry at all; the door refuses them on the server in any case. The owner
+   (readHomeAddonAccess answers null for the owner) and any answer without
+   levels keep what applyRoleUI set. */
+async function t22ApplyBinderLevelUI() {
+  try {
+    const home = await readHomeAddonAccess();
+    if (!home || !home.levels) return;
+    const open = home.manager || home.lead || home.mar || home.adl;
+    if (open) return;
+    ['nav-binders', 'menu-binders'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  } catch (e) { /* leave the menu as it is */ }
 }
 
 async function readBinderAddonActive() {
@@ -5767,6 +5797,24 @@ async function renderBindersDoor() {
         <button class="btn btn-primary" style="font-size:14px" onclick="openBinderAgreement()">1 &middot; Read &amp; sign the agreement</button>
         <button class="btn btn-outline" style="font-size:14px" onclick="switchTab('billing')">2 &middot; Go to Your checkout</button>
       </div></div>`;
+  }
+  // A team member never signs or buys: the home does (Eli, Dec 12, 2026).
+  // Payment and signing go together (Eli, Dec 12, 2026): only the owner, who
+  // pays, signs. Everyone else is told who can, instead of being shown buttons.
+  const isOwnerHere = currentFacility.user_id === currentUser.id;
+  const canSignHere = isOwnerHere;
+  if (!canSignHere) {
+    const seat = await readHomeAddonAccess();
+    if (subscribed && signed) {
+      if (seat && seat.levels && !(seat.manager || seat.lead || seat.mar || seat.adl)) {
+        html = `<div style="font-size:14px"><div style="font-weight:700;font-size:15px;margin-bottom:6px">MAR + ADL is open for ${home}, but not switched on for you</div>
+          <div style="color:var(--text2)">Ask your administrator to switch on MAR or ADL for your login.</div></div>`;
+      }
+    } else {
+      html = `<div style="font-size:14px"><div style="font-weight:700;font-size:15px;margin-bottom:6px">MAR + ADL is not open for ${home} yet</div>
+        <div style="color:var(--text2)">The home\u2019s owner pays for it and signs the agreement, once for the whole home. Ask the owner.</div></div>`;
+      freeTry = false;
+    }
   }
   el.innerHTML = html;
   if (freeTry) {
@@ -6942,6 +6990,7 @@ function applyRoleUI(){
   const niS=document.getElementById('nav-inservice');if(niS)niS.style.display=inSvc?'':'none';
   const miS=document.getElementById('menu-inservice');if(miS)miS.style.display=inSvc?'flex':'none';
   applyLiteMode();
+  t22ApplyBinderLevelUI();
   hideEmptyMenuGroups();
   renderRoleUI();
 }
@@ -13191,7 +13240,7 @@ async function loadTeam(){
   });
   if(memErr){membersList.innerHTML='<div class="empty">Could not load the team ('+esc(memErr.message||'error')+'). Reload and try again.</div>';}
   else if(!teamMembers.length){membersList.innerHTML='<div class="empty">No team members yet.</div>';}
-  else{membersList.innerHTML='<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:10px">Active Members</div>'+teamMembers.map(m=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(m._label)}</div><div style="font-size:12px;color:var(--text2)">${esc((ACCESS_LABEL[m.role])||m.role)}</div></div><div style="display:flex;gap:8px"><select onchange="updateMemberRole('${esc(m.id)}',this.value)" style="padding:5px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px"><option value="caregiver" ${m.role==='caregiver'?'selected':''}>Caregiver</option><option value="in_house_caregiver" ${m.role==='in_house_caregiver'?'selected':''}>In-House Caregiver</option><option value="supervisor" ${m.role==='supervisor'?'selected':''}>Supervisor</option><option value="readonly" ${m.role==='readonly'?'selected':''}>Read Only</option></select><button onclick="removeMember('${esc(m.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove</button></div></div>`).join('');}
+  else{membersList.innerHTML='<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:10px">Active Members</div>'+teamMembers.map(m=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(m._label)}</div><div style="font-size:12px;color:var(--text2)">${esc((ACCESS_LABEL[m.role])||m.role)}</div>${t22MemberLevelsHTML(m)}</div><div style="display:flex;gap:8px"><select onchange="updateMemberRole('${esc(m.id)}',this.value)" style="padding:5px 8px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:12px"><option value="caregiver" ${m.role==='caregiver'?'selected':''}>Caregiver</option><option value="in_house_caregiver" ${m.role==='in_house_caregiver'?'selected':''}>In-House Caregiver</option><option value="supervisor" ${m.role==='supervisor'?'selected':''}>Supervisor</option><option value="readonly" ${m.role==='readonly'?'selected':''}>Read Only</option></select><button onclick="removeMember('${esc(m.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Remove</button></div></div>`).join('');}
   if(invitesList)invitesList.innerHTML=pendingInvites.length?'<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin:16px 0 10px">Pending Invites</div>'+pendingInvites.map(inv=>`<div class="card" style="margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${esc(inv.email)}</div><div style="font-size:12px;color:var(--text2);text-transform:capitalize">${esc(inv.role)} · Pending</div></div><div style="display:flex;gap:8px"><button onclick="navigator.clipboard.writeText('https://title22.app/?invite='+encodeURIComponent('${esc(inv.token)}')).then(()=>alert('Copied!'))" class="btn btn-outline" style="font-size:12px;padding:4px 8px">Copy link</button><button onclick="cancelInvite('${esc(inv.id)}')" class="btn btn-outline" style="font-size:12px;padding:4px 8px;color:var(--red);border-color:var(--red-light)">Cancel</button></div></div>`).join(''):'';
   // Staff logins for this facility: who has a username + code, and whether
   // the login is locked (five wrong tries). The table itself is closed to
@@ -13215,6 +13264,28 @@ async function sendInvite(){
   loadTeam();
 }
 function copyInviteLink(){navigator.clipboard.writeText(document.getElementById('invite-link-text').textContent).then(()=>alert('Link copied!'));}
+// MAR + ADL levels per person (Dec 12, 2026). Managers and the lead caregiver
+// always have both; everyone else has them only when switched on here. The
+// switches are the administrator's alone, and the database enforces it: the
+// function checks the caller, and a trigger refuses any other way in.
+function t22MemberLevelsHTML(m){
+  if(['administrator','supervisor','in_house_caregiver'].includes(m.role))
+    return '<div style="font-size:12px;color:var(--text2);margin-top:4px">MAR + ADL: on for this role</div>';
+  if(!canTeam())
+    return '<div style="font-size:12px;color:var(--text2);margin-top:4px">MAR '+(m.binder_mar?'on':'off')+' &middot; ADL '+(m.binder_adl?'on':'off')+'</div>';
+  const id=esc(m.id),uid=esc(m.user_id);
+  return '<div style="display:flex;gap:14px;margin-top:6px;font-size:13px">'
+    +'<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lv-mar-'+id+'" '+(m.binder_mar?'checked':'')+' onchange="setMemberLevels(\''+id+'\',\''+uid+'\')"> MAR</label>'
+    +'<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lv-adl-'+id+'" '+(m.binder_adl?'checked':'')+' onchange="setMemberLevels(\''+id+'\',\''+uid+'\')"> ADL</label></div>';
+}
+async function setMemberLevels(memberId,userId){
+  if(!canTeam()){alert('Only the Administrator can change MAR and ADL levels.');loadTeam();return;}
+  const mar=document.getElementById('lv-mar-'+memberId),adl=document.getElementById('lv-adl-'+memberId);
+  if(!mar||!adl)return;
+  const{data,error}=await sb.rpc('title22_set_binder_levels',{p_facility_id:currentFacility.id,p_user_id:userId,p_mar:mar.checked,p_adl:adl.checked});
+  if(error||data!=='ok'){alert('Could not change the level'+(error&&error.message?' ('+error.message+')':data?' ('+data+')':'')+'.');}
+  loadTeam();
+}
 async function updateMemberRole(id,role){await sb.from('facility_members').update({role}).eq('id',id);loadTeam();}
 async function removeMember(id){if(!confirm('Remove this team member?'))return;await sb.from('facility_members').delete().eq('id',id);loadTeam();}
 async function cancelInvite(id){await sb.from('facility_invites').update({status:'cancelled'}).eq('id',id);loadTeam();}

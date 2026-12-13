@@ -3286,6 +3286,8 @@ async function t22bEnsureState(force){
     const now=new Date();t22bMarY=now.getFullYear();t22bMarM=now.getMonth();
   }
   if(!force&&t22bState&&t22bStateFid===fid)return t22bState;
+  if(force)t22bAccess=null;
+  await t22bLoadAccess(fid);
   const j=await t22BinderFetch('/binder/state');
   if(!currentFacility||currentFacility.id!==fid)throw new Error('The home changed while the binder record was loading.');
   t22bState=j||{};t22bStateFid=fid;
@@ -3841,6 +3843,50 @@ const T22B_PAGES=[
   ['visitors','Visitors','Visitors',false],
   ['history','History','History',true]
 ];
+/* ===== LEVELS (Dec 12, 2026) =====
+   Which binder pages a person sees follows their seat, the same rule the
+   door enforces on the server (the door is the lock; this only keeps the
+   menu honest). manager = owner, administrator, supervisor. lead = the
+   lead caregiver. mar / adl = the two levels the administrator switches on
+   per person. open = any team member. Unknown or unread = nothing beyond
+   the open pages, never a guess. */
+const T22B_PAGE_NEED={roster:'manager',mar:'mar',prn:'mar',meds622:'manager',prnmon:'mar',received:'mar',
+  delivered:'mar',vitals:'adl',shower:'adl',adl:'adl',toileting:'adl',food:'adl',hygiene:'adl',fall:'adl',
+  checks247:'adl',behavior:'adl',elopement:'adl',cycle:'adl',outings:'adl',seizure:'adl',skin:'adl',sleep:'adl',
+  cash:'lead',property:'lead',history:'manager',notes:'open',visits:'open',breaks:'open',drills:'open',
+  cleaning:'open',qrchecks:'open',visitors:'open'};
+let t22bAccess=null,t22bAccessFid=null;
+async function t22bLoadAccess(fid){
+  if(t22bAccess&&t22bAccessFid===fid)return t22bAccess;
+  let a={role:'unknown',manager:false,lead:false,read_only:true,mar:false,adl:false};
+  try{
+    if(currentFacility&&currentUser&&currentFacility.user_id===currentUser.id){
+      a={role:'owner',manager:true,lead:false,read_only:false,mar:true,adl:true};
+    }else{
+      const r=await sb.rpc('home_addon_access',{p_facility_id:fid});
+      if(!r.error&&r.data&&r.data.member===true&&r.data.role)a=r.data;
+    }
+  }catch(e){}
+  t22bAccess=a;t22bAccessFid=fid;return a;
+}
+function t22bPageAllowed(k){
+  const a=t22bAccess;if(!a)return false;
+  const need=T22B_PAGE_NEED[k]||'manager';
+  if(need==='open')return true;
+  if(need==='manager')return a.manager===true;
+  if(need==='lead')return a.manager===true||a.lead===true;
+  if(need==='mar')return a.manager===true||a.mar===true;
+  if(need==='adl')return a.manager===true||a.adl===true;
+  return false;
+}
+function t22bFixPage(res){
+  const m=t22bPageMeta(t22bPage);
+  if(t22bPageAllowed(t22bPage)&&!(m[3]&&!res))return;
+  for(let i=0;i<T22B_PAGES.length;i++){
+    const p=T22B_PAGES[i];
+    if(t22bPageAllowed(p[0])&&!(p[3]&&!res)){t22bPage=p[0];return;}
+  }
+}
 function t22bPageMeta(k){
   for(let i=0;i<T22B_PAGES.length;i++)if(T22B_PAGES[i][0]===k)return T22B_PAGES[i];
   return T22B_PAGES[1];
@@ -3857,7 +3903,7 @@ function t22bSelRes(){
 }
 function t22bPageNavHTML(res){
   return '<div class="pagenav" role="tablist" aria-label="Binder pages">'
-    +T22B_PAGES.filter(function(p){return !p[3]||res;}).map(function(p){
+    +T22B_PAGES.filter(function(p){return (!p[3]||res)&&t22bPageAllowed(p[0]);}).map(function(p){
       return '<button type="button" class="t22b-btn t22b-pick'+(p[0]===t22bPage?' active':'')+'" data-t22b-page="'+p[0]+'">'+esc(p[1])+'</button>';
     }).join('')+'</div>';
 }
@@ -5882,6 +5928,7 @@ function t22bRenderBinder(){
   const el=document.getElementById(info.el);if(!el)return;
   const res=t22bSelRes();
   if(t22bPageMeta(t22bPage)[3]&&!res)t22bPage='roster';
+  t22bFixPage(res);
   let h='<div class="page-header"><h1>'+esc(t22bPageMeta(t22bPage)[2])+'</h1></div><div class="t22b">'
     +t22bPageNavHTML(res);
   if(t22bPage==='roster'){
