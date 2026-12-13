@@ -13901,6 +13901,7 @@ async function loadPaidAccounts(){
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:13px">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${badges.join(' ')}</div>
       <div style="color:var(--text2);margin-top:4px">${esc(r.homes||0)} home(s) · ${esc(r.binder_signed_homes||0)} signed for MAR + ADL · ${esc(r.active_staff||0)} active staff</div>
+      ${r.beds?`<div style="color:var(--text2);margin-top:2px">${esc(r.beds)} licensed beds · beds need Staff Training ${esc(r.size_needed||'')}</div>`:''}
     </div>`;
   }).join('');
 }
