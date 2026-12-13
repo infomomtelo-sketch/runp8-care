@@ -1999,6 +1999,12 @@
         </div>
 
         <div class="card" style="margin-bottom:20px">
+          <div class="card-title">Paid accounts</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:10px">Every account with a paid plan, package or add-on, as recorded in Title22 (not read from Stripe). Red means training is paid and not started yet. Counts only, no staff or resident names.</div>
+          <div id="paid-accounts-list"><div class="empty">Loading...</div></div>
+        </div>
+
+        <div class="card" style="margin-bottom:20px">
           <div class="card-title">Paid training</div>
           <div style="font-size:12px;color:var(--text2);margin-bottom:10px">Every account the automatic training flow is running for. Nothing here moves money. Retry runs one account again right now.</div>
           <div id="paid-training-list"><div class="empty">Loading...</div></div>
@@ -13850,6 +13856,7 @@ async function loadAuditLog(){
 // ===== PARTNERS (trainer codes) =====
 async function loadPartners(){
   fillPartnerStaffPick();
+  loadPaidAccounts();
   loadPaidTraining();
   const el=document.getElementById('partner-list');if(!el)return;
   el.innerHTML='<div class="empty">Loading...</div>';
@@ -13873,6 +13880,29 @@ async function loadPartners(){
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="openFollowSheet()">Follow Title22</button>
     </div>
   </div>`).join('');
+}
+
+// Paid accounts list (owner only, 2026-12-13). Read through a security-definer
+// function that checks title22_is_partner_admin itself. Recorded flags, not Stripe.
+async function loadPaidAccounts(){
+  const el=document.getElementById('paid-accounts-list');if(!el)return;
+  const{data,error}=await sb.rpc('title22_paid_accounts_list');
+  if(error){el.innerHTML=`<div class="empty">Paid accounts list unavailable (${esc(error.message)}).<br/>Run migrations/2026-12-13_title22_paid_accounts_list.sql in the Supabase SQL editor to enable it.</div>`;return;}
+  if(!data||!data.length){el.innerHTML='<div class="empty">No paid accounts recorded yet.</div>';return;}
+  const b=(cls,t)=>`<span class="badge ${cls}">${esc(t)}</span>`;
+  const trainBadge={started:b('badge-green','Training started'),ended:b('badge-red','Training ended'),not_started:b('badge-red','Training paid, NOT started')};
+  el.innerHTML=data.map(r=>{
+    const badges=[];
+    if(r.plan)badges.push(b('badge-gray',String(r.plan)));
+    if(r.package)badges.push(b('badge-gray','package '+r.package));
+    if(trainBadge[r.training_state])badges.push(trainBadge[r.training_state]);
+    if(r.binder_addon)badges.push(b('badge-green','MAR + ADL'));
+    if(r.staff_addon)badges.push(b('badge-green','Tello Staff'));
+    return `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:13px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${badges.join(' ')}</div>
+      <div style="color:var(--text2);margin-top:4px">${esc(r.homes||0)} home(s) · ${esc(r.binder_signed_homes||0)} signed for MAR + ADL · ${esc(r.active_staff||0)} active staff</div>
+    </div>`;
+  }).join('');
 }
 
 // Paid training list (owner only, 2026-12-11). Read through a security-definer
