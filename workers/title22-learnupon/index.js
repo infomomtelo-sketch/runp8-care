@@ -1277,6 +1277,75 @@ async function handleStaffSyncCompletions(request, env) {
   return json({ results, counts }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
+// ---- Finished courses that did not reach the record ----------------------
+// POST /api/learnupon/unrecorded {facility_id} — the owner or an
+// administrator of the home. Answers with COUNTS and course titles only,
+// never a staff name: how many finished courses in the last 90 days could
+// not be put on a training record, and why in plain words. Before this the
+// reason lived only in learnupon_events (service role), so a finished course
+// with no catalog row, or one that matched no staff record, vanished
+// without anyone being told. A completion that was filed later (by the
+// Sync completions button) leaves the list. It never writes anything.
+const UNRECORDED_REASON = {
+  no_course_hours: 'This course is not set up in Title22 yet, so no hours were added.',
+  no_staff_link: 'It could not be matched to a staff record in this home.',
+};
+async function handleUnrecorded(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const facilityId = body && body.facility_id;
+  if (!facilityId || !(await adminFacility(facilityId, user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
+  const fid = encodeURIComponent(facilityId);
+
+  // The learner addresses that belong to this home: its staff records' own
+  // emails, and the learners that were linked to its staff.
+  const [st, lk] = await Promise.all([
+    REST(env, `staff?facility_id=eq.${fid}&select=email`),
+    REST(env, `learnupon_learner_links?facility_id=eq.${fid}&select=learner_email`),
+  ]);
+  if (!st.ok || !lk.ok) return json({ error: 'lookup_failed' }, 502, cors);
+  const emails = new Set();
+  for (const r of await st.json()) if (r && r.email) emails.add(String(r.email).trim().toLowerCase());
+  for (const r of await lk.json()) if (r && r.learner_email) emails.add(String(r.learner_email).trim().toLowerCase());
+  const list = [...emails].filter(e => e && !/["(),]/.test(e));
+  const none = { count: 0, courses: [] };
+  if (!list.length) return json(none, 200, { ...cors, 'Cache-Control': 'no-store' });
+
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const inList = encodeURIComponent('(' + list.map(e => `"${e}"`).join(',') + ')');
+  const ev = await REST(env, `learnupon_events?learner_email=in.${inList}`
+    + '&training_status=in.(no_course_hours,no_staff_link)&webhook_type=ilike.*completion*'
+    + `&received_at=gte.${encodeURIComponent(since)}&select=enrollment_id,course_name,training_status&limit=500`);
+  if (!ev.ok) return json({ error: 'lookup_failed' }, 502, cors);
+  const rows = (await ev.json()).filter(r => r && r.enrollment_id != null);
+  if (!rows.length) return json(none, 200, { ...cors, 'Cache-Control': 'no-store' });
+
+  // Leave out any that were filed since (the sync files them).
+  const refs = [...new Set(rows.map(r => 'learnupon:' + r.enrollment_id))];
+  const done = await REST(env, `staff_trainings?facility_id=eq.${fid}`
+    + `&source_ref=in.${encodeURIComponent('(' + refs.join(',') + ')')}&select=source_ref`);
+  if (!done.ok) return json({ error: 'lookup_failed' }, 502, cors);
+  const filed = new Set((await done.json()).map(r => r.source_ref));
+  const open = rows.filter(r => !filed.has('learnupon:' + r.enrollment_id));
+  const enrollments = new Set(open.map(r => r.enrollment_id));
+  const seen = new Set(); const courses = [];
+  for (const r of open) {
+    const title = String(r.course_name || 'A course').slice(0, 120);
+    const key = title + '|' + r.training_status;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    courses.push({ course_title: title, reason: UNRECORDED_REASON[r.training_status] || 'It was not filed.' });
+    if (courses.length >= 10) break;
+  }
+  return json({ count: enrollments.size, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
 // ---- Pull completions from the portal ------------------------------------
 // POST /api/learnupon/sync-completions — one tap on the Training tab
 // ("Sync completions"). Reads every active staff member's enrollments
@@ -1793,6 +1862,7 @@ export default {
     if (url.pathname === '/api/staff/remove-login') return handleStaffRemoveLogin(request, env);
     if (url.pathname === '/api/staff/change-code') return handleStaffChangeCode(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
+    if (url.pathname === '/api/learnupon/unrecorded') return handleUnrecorded(request, env);
     if (url.pathname === '/api/learnupon/my-courses') return handleMyCourses(request, env);
     if (url.pathname === '/api/learnupon/my-launch') return handleMyLaunch(request, env);
     if (url.pathname === '/api/learnupon/my-samples') return handleMySamples(request, env);

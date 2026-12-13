@@ -220,6 +220,26 @@ function emailTemplate(template, payload) {
       `,
     };
   }
+  if (template === 'expiry_reminder') {
+    // The email copy of the phone alert (2026-12-13). Counts only: no staff
+    // name, no document name. It covers the dates saved in Title22 and
+    // says so; it states no rule about what licensing requires.
+    const n = Number(payload.expiry_count) || 0;
+    const noun = n === 1 ? 'item' : 'items';
+    const verb = n === 1 ? 'expires' : 'expire';
+    const when = payload.expiry_kind === 'expiry_today' ? 'today' : 'within 7 days';
+    return {
+      subject: `Title22: ${n} ${noun} on your home's list ${verb} ${when}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">
+          <h2 style="margin:0 0 12px">${n} ${noun} ${verb} ${when}.</h2>
+          <p>Hi ${esc(name)}, ${n} ${noun} on your home's list in Title22 ${verb} ${when}. Open Title22 to see which ${n === 1 ? 'one' : 'ones'}.</p>
+          <p><a href="${appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
+          <p style="font-size:13px;color:#5b6a63">This reminder covers the dates saved in Title22. If a date is not saved there, Title22 cannot remind you about it.</p>
+        </div>
+      `,
+    };
+  }
   if (template === 'payment_failed') {
     const info = planInfo(payload);
     const amount = payload.amount_due != null && Number.isFinite(Number(payload.amount_due))
@@ -1104,8 +1124,8 @@ async function notifyPayment(request, env) {
   catch { return json({ error: 'Body is not JSON' }, 400); }
 
   const template = body && body.template;
-  if (template !== 'subscription_confirmed' && template !== 'payment_failed' && template !== 'refund_training_removed' && template !== 'binder_confirmed' && template !== 'refund_binder_removed') {
-    return json({ error: 'template must be subscription_confirmed, payment_failed, refund_training_removed, binder_confirmed or refund_binder_removed' }, 400);
+  if (template !== 'expiry_reminder' && template !== 'subscription_confirmed' && template !== 'payment_failed' && template !== 'refund_training_removed' && template !== 'binder_confirmed' && template !== 'refund_binder_removed') {
+    return json({ error: 'template must be expiry_reminder, subscription_confirmed, payment_failed, refund_training_removed, binder_confirmed or refund_binder_removed' }, 400);
   }
   const dedupeKey = String((body && body.dedupe_key) || '');
   if (!dedupeKey || dedupeKey.length > 200) {
@@ -1142,6 +1162,9 @@ async function notifyPayment(request, env) {
         binder: body.binder || null,
         retry_url: body.retry_url || null,
         access_url: body.access_url || null,
+        // Expiry reminder only (2026-12-13): which window and how many items.
+        expiry_kind: body.expiry_kind === 'expiry_today' ? 'expiry_today' : (body.expiry_kind === 'expiry_7d' ? 'expiry_7d' : null),
+        expiry_count: Number.isFinite(Number(body.expiry_count)) ? Math.max(0, Math.floor(Number(body.expiry_count))) : null,
       },
     });
     if (!outcome.sent) return json({ ok: true, skipped: outcome.skipped });
@@ -1505,3 +1528,5 @@ async function scanOffersFollowups(env) {
   return { scanned: rows.length, sent };
 }
 
+
+export { emailTemplate };
