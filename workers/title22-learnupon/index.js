@@ -60,6 +60,7 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { runOwner, runAllActive, startAccount, endAccount } from './auto-training.js';
+import { enrollHome } from './enroll-home.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -1823,6 +1824,30 @@ async function handleAutoTrain(request, env) {
   }
 }
 
+// POST /api/learnupon/enroll-home  { facility_id, resend? }
+// The Title22 owner (a signed-in partner admin) enrolls a paid home for Staff
+// Training. Records the home and emails its owner and administrators. It
+// enrolls no staff and makes no link: see enroll-home.js.
+async function handleEnrollHome(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  if (!(await isPartnerAdmin(user.id, env))) return json({ error: 'not_allowed' }, 403, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  try {
+    const out = await enrollHome(env, autoDeps, { facilityId: body && body.facility_id, actorId: user.id, resend: !!(body && body.resend) });
+    if (!out.ok) return json({ error: out.error }, out.error === 'could_not_record' ? 502 : 400, cors);
+    return json(out, 200, { ...cors, 'Cache-Control': 'no-store' });
+  } catch (e) {
+    console.error('title22-learnupon: enroll-home failed:', (e && e.message) || e);
+    return json({ error: 'enroll_home_failed' }, 500, cors);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1863,6 +1888,7 @@ export default {
     if (url.pathname === '/api/staff/change-code') return handleStaffChangeCode(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname === '/api/learnupon/unrecorded') return handleUnrecorded(request, env);
+    if (url.pathname === '/api/learnupon/enroll-home') return handleEnrollHome(request, env);
     if (url.pathname === '/api/learnupon/my-courses') return handleMyCourses(request, env);
     if (url.pathname === '/api/learnupon/my-launch') return handleMyLaunch(request, env);
     if (url.pathname === '/api/learnupon/my-samples') return handleMySamples(request, env);
