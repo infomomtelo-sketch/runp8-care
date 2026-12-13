@@ -5191,6 +5191,10 @@ async function refreshBinderAddonRows(){
 }
 
 function openBinderAgreement(){
+  // Only the owner, who pays, can sign: no sign form for anyone else.
+  if(currentFacility&&currentUser&&currentFacility.user_id!==currentUser.id){
+    alert('Only the home\u2019s owner, who pays for MAR + ADL, can sign the agreement. Ask the owner.');return;
+  }
   const m=document.getElementById('binder-agreement-modal');if(!m)return;
   const signView=document.getElementById('binder-agreement-signview');
   const filedView=document.getElementById('binder-agreement-filedview');
@@ -5258,6 +5262,7 @@ async function signBinderAgreement(){
   const btn=document.getElementById('binder-sign-btn');
   if(!binderSigDrawn||!name||!document.getElementById('binder-auth-check')?.checked)return;
   if(!currentFacility||!currentUser)return;
+  if(currentFacility.user_id!==currentUser.id)return;
   btn.disabled=true;btn.textContent='Signing\u2026';
   try{
     const pad=document.getElementById('binder-sig-pad');
@@ -5794,9 +5799,10 @@ async function renderBindersDoor() {
       </div></div>`;
   }
   // A team member never signs or buys: the home does (Eli, Dec 12, 2026).
-  // Someone who cannot sign is told who can, instead of being shown buttons.
+  // Payment and signing go together (Eli, Dec 12, 2026): only the owner, who
+  // pays, signs. Everyone else is told who can, instead of being shown buttons.
   const isOwnerHere = currentFacility.user_id === currentUser.id;
-  const canSignHere = isOwnerHere || currentUserRole === 'administrator';
+  const canSignHere = isOwnerHere;
   if (!canSignHere) {
     const seat = await readHomeAddonAccess();
     if (subscribed && signed) {
@@ -5806,7 +5812,7 @@ async function renderBindersDoor() {
       }
     } else {
       html = `<div style="font-size:14px"><div style="font-weight:700;font-size:15px;margin-bottom:6px">MAR + ADL is not open for ${home} yet</div>
-        <div style="color:var(--text2)">The administrator opens it for the whole home. Ask your administrator.</div></div>`;
+        <div style="color:var(--text2)">The home\u2019s owner pays for it and signs the agreement, once for the whole home. Ask the owner.</div></div>`;
       freeTry = false;
     }
   }
