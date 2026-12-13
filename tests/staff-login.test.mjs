@@ -151,8 +151,12 @@ ok(worker.includes("error: 'username_taken'"), 'worker: a taken username is refu
 ok(worker.includes("error: 'invalid_username'") && worker.includes("error: 'invalid_code'"), 'worker: bad username / short code refused');
 ok(worker.includes("POST', body: JSON.stringify({ email: loginEmail, password: code, email_confirm: true"), 'worker: auth user created confirmed');
 ok(worker.includes("method: 'PUT', body: JSON.stringify({ password: code, email_confirm: true })"), 'worker: a reset updates the same auth user');
-ok(worker.includes("method: 'DELETE' })") && worker.includes("authAdmin(env, `users/${encodeURIComponent(existing.auth_user_id)}`"), 'worker: remove deletes the auth user');
+ok(worker.includes("method: 'DELETE' })") && worker.includes("authAdmin(env, `users/${encodeURIComponent(login.auth_user_id)}`"), 'worker: remove deletes the auth user (only when no home is left)');
 ok(worker.includes("createHash('sha256').update(code).digest('hex')"), 'worker: only the hash is stored');
+ok(worker.includes("error: 'shared_login'"), 'worker: a home cannot reset a login that covers other homes');
+ok(worker.includes("async function handleStaffChangeCode") && worker.includes("/api/staff/change-code"), 'worker: a person can change their own code');
+ok(html.includes('title22_staff_login_add_existing') && html.includes('Add existing login'), 'app: Add existing login on the Team page');
+ok(html.includes('changeStaffCode()') && html.includes('LEARNUPON_STAFF_CHANGE_CODE_WORKER'), 'app: a staff login changes its own code in Account settings');
 ok(!worker.includes('signUp') || !/auth\/v1\/signup/.test(worker), 'worker: no client-side sign-up path for staff');
 
 console.log(fails ? `\n${fails} FAILURES` : '\nall passed');

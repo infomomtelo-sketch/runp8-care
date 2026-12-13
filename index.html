@@ -1818,7 +1818,7 @@
 
       <!-- TEAM -->
       <div id="tab-team" style="display:none">
-        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal()">+ Make login</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
+        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal()">+ Make login</button><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal(null,'existing')">+ Add existing login</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
         <!-- One card per role in ROLE_ACCESS. In-House Caregiver was added to
              both role dropdowns and missed here, so this grid described four
              roles while the invite form offered five. -->
@@ -1848,12 +1848,12 @@
         <div class="modal-overlay" id="staff-login-modal">
           <div class="modal">
             <div class="modal-header"><h3 id="staff-login-modal-title">Make a staff login</h3><button class="modal-close" onclick="closeStaffLoginModal()">×</button></div>
-            <p style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
+            <p id="staff-login-help" style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
             <div class="form-group"><label>Staff member</label><select id="staff-login-staff"></select></div>
             <div class="form-group"><label>Username</label><div style="display:flex;gap:8px"><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off" style="flex:1;min-width:0"/><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-username-input',this)">Copy</button></div></div>
-            <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1;min-width:0"><input type="text" id="staff-login-code-input" placeholder="6+ characters, a capital and a small letter" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" onclick="generateStaffLoginCode()">Generate</button><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-code-input',this)">Copy</button></div></div>
+            <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1;min-width:0"><input type="text" id="staff-login-code-input" placeholder="6+ characters, a capital and a small letter" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" id="staff-login-gen-btn" onclick="generateStaffLoginCode()">Generate</button><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-code-input',this)">Copy</button></div></div>
             <div class="error-msg" id="staff-login-modal-error"></div>
-            <div class="modal-footer"><button class="btn btn-outline" onclick="closeStaffLoginModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffLogin()">Save login</button></div>
+            <div class="modal-footer"><button class="btn btn-outline" onclick="closeStaffLoginModal()">Cancel</button><button class="btn btn-primary" id="staff-login-save-btn" onclick="saveStaffLogin()">Save login</button></div>
           </div>
         </div>
       </div>
@@ -2399,6 +2399,7 @@ const LEARNUPON_AUTO_TRAIN_WORKER = 'https://title22-learnupon.infomomtelo.worke
 const LEARNUPON_MY_SAMPLES_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/my-samples';
 const LEARNUPON_STAFF_LOGIN_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/staff/upsert-login';
 const LEARNUPON_STAFF_LOGIN_REMOVE_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/staff/remove-login';
+const LEARNUPON_STAFF_CHANGE_CODE_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/staff/change-code';
 // OPEN since 2026-12-11 (the owner: the training partner agreed). Staff training links go to every home's owner and administrators once the
 // training partner agrees to learners being created on its portal. Until then
 // only the app owner sees the button. The Worker enforces the same switch
@@ -4262,6 +4263,7 @@ function openAccountModal(){
     const pwHead=pwRow.previousElementSibling;if(pwHead)pwHead.style.display=staffLogin?'none':'';
   }
   const pwBtn=document.getElementById('acct-pw-btn');if(pwBtn)pwBtn.style.display=staffLogin?'none':'';
+  const slBlock=document.getElementById('acct-sl-block');if(slBlock){slBlock.style.display=staffLogin&&!demoMode?'':'none';document.getElementById('acct-sl-old').value='';document.getElementById('acct-sl-new').value='';}
   document.getElementById('account-modal').classList.add('open');
 }
 function closeAccountModal(){document.getElementById('account-modal').classList.remove('open');}
@@ -4286,6 +4288,33 @@ async function changeAccountPassword(){
     acctMsg('Password changed. You stay signed in here; use it next time you sign in.',true);
   }catch(e){acctMsg((e&&e.message)||'Could not change the password.');}
   btn.disabled=false;btn.textContent='Change password';
+}
+// A staff login changes its OWN code through the Worker, which sets the
+// account password and the stored hash together. Changing the password from
+// the app alone would leave the two disagreeing and lock the person out.
+async function changeStaffCode(){
+  if(demoMode||!t22IsStaffLogin())return;
+  const oldC=document.getElementById('acct-sl-old').value.trim();
+  const newC=document.getElementById('acct-sl-new').value.trim();
+  if(!oldC){acctMsg('Type the code you use now.');return;}
+  if(!t22StaffLoginValidCode(newC)||!/[a-z]/.test(newC)||!/[A-Z]/.test(newC)||!/[0-9]/.test(newC)){acctMsg('The new code needs 6 or more characters, with a capital letter, a small letter and a number.');return;}
+  if(newC===oldC){acctMsg('The new code is the same as the one you use now.');return;}
+  const session=(await sb.auth.getSession()).data.session;
+  if(!session||!session.access_token){acctMsg('Sign in again, then try again.');return;}
+  const btn=document.getElementById('acct-sl-btn');
+  btn.disabled=true;btn.textContent='Saving\u2026';
+  try{
+    const res=await fetch(LEARNUPON_STAFF_CHANGE_CODE_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({old_code:oldC,new_code:newC})});
+    const data=await res.json().catch(()=>({}));
+    if(res.ok){
+      document.getElementById('acct-sl-old').value='';document.getElementById('acct-sl-new').value='';
+      acctMsg('Code changed. Use the new code next time you sign in, in any of your homes.',true);
+    }else if(data&&data.error==='wrong_code')acctMsg('The code you use now is not right.');
+    else if(data&&data.error==='locked')acctMsg('This login is locked. Ask your administrator to reset it.');
+    else if(data&&data.error==='invalid_code')acctMsg('The new code needs 6 or more characters, with a capital letter, a small letter and a number.');
+    else acctMsg('Could not change the code ('+((data&&data.error)||'error')+'). Try again.');
+  }catch(e){acctMsg('Could not reach Title22. Check your connection and try again.');}
+  btn.disabled=false;btn.textContent='Change my code';
 }
 // A caregiver who left a phone at the facility needs a way to end that
 // session without an administrator. scope:'global' revokes every refresh
@@ -13181,8 +13210,10 @@ function t22StaffLoginRandomCode(){
   }
 }
 // === END STAFF LOGIN LOGIC ===
-async function showStaffLoginModal(staffId){
+async function showStaffLoginModal(staffId,mode){
   if(!canTeam()){alert('Only the Administrator can make staff logins.');return;}
+  // 'existing' = link a staff record in THIS home to a person who already has a login elsewhere.
+  window.__t22SlMode=mode==='existing'?'existing':'make';
   document.getElementById('staff-login-modal').classList.add('open');
   // Active staff of this facility: the login belongs to one of them.
   const{data}=await sb.from('staff').select('id,full_name,email,phone,active,status').eq('facility_id',currentFacility.id).order('full_name');
@@ -13192,7 +13223,7 @@ async function showStaffLoginModal(staffId){
   const uname=document.getElementById('staff-login-username-input');
   const codeEl=document.getElementById('staff-login-code-input');
   const title=document.getElementById('staff-login-modal-title');
-  sel.onchange=()=>{const o=sel.options[sel.selectedIndex];if(o&&o.value&&!uname.value)uname.value=t22StaffLoginSuggestUsername(o.textContent);};
+  sel.onchange=()=>{if(window.__t22SlMode==='existing')return;const o=sel.options[sel.selectedIndex];if(o&&o.value&&!uname.value)uname.value=t22StaffLoginSuggestUsername(o.textContent);};
   // Resetting: the staff member is fixed and their username is filled in;
   // only the code is new.
   if(staffId){
@@ -13205,8 +13236,17 @@ async function showStaffLoginModal(staffId){
   }else{
     sel.disabled=false;
     uname.value='';
-    title.textContent='Make a staff login';
+    title.textContent=window.__t22SlMode==='existing'?'Add an existing login':'Make a staff login';
   }
+  // Add-existing: the person already has a username + code from another home.
+  // Typing them here is how the person agrees to be added; nothing is made.
+  const existingMode=window.__t22SlMode==='existing';
+  const help=document.getElementById('staff-login-help');
+  if(help)help.textContent=existingMode
+    ?'For a person who already has a Title22 login in another home, such as a reliever or a caregiver moving here. Choose their staff record in this home, then type the username and code they already use. Ask them for it: typing it is how they agree to be added. They keep the same username and code, and this home will show in their list of homes. Their role here is the one on this home\u2019s staff record.'
+    :'A username and code for one staff member. Hand them over in person, by text, or by call \u2014 they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.';
+  const gen=document.getElementById('staff-login-gen-btn');if(gen)gen.style.display=existingMode?'none':'';
+  const sbtn=document.getElementById('staff-login-save-btn');if(sbtn)sbtn.textContent=existingMode?'Add login':'Save login';
   codeEl.value='';
   const err=document.getElementById('staff-login-modal-error');err.textContent='';err.style.display='none';
 }
@@ -13244,6 +13284,25 @@ async function saveStaffLogin(){
   if(!staffId){fail('Choose the staff member this login is for.');return;}
   if(!t22StaffLoginValidUsername(username)){fail('The username must be 3\u201330 lowercase letters or numbers, no spaces.');return;}
   if(!t22StaffLoginValidCode(code)){fail('The code must be at least 6 characters.');return;}
+  if(window.__t22SlMode==='existing'){
+    const nm=(document.getElementById('staff-login-staff').selectedOptions[0]||{}).textContent||'';
+    const{data:rows,error:rpcErr}=await sb.rpc('title22_staff_login_add_existing',{p_facility_id:currentFacility.id,p_staff_id:staffId,p_username:username,p_code:code});
+    const row=Array.isArray(rows)?rows[0]:rows;
+    if(rpcErr){fail('Could not add that login ('+(rpcErr.message||'error')+'). Try again.');return;}
+    if(!row||!row.ok){
+      const why=row&&row.reason;
+      if(why==='locked')fail('That login is locked after too many wrong codes. The person can ask the administrator of their first home to reset it.');
+      else if(why==='already_linked')fail('That staff record, or that person, is already linked in this home.');
+      else if(why==='staff_not_found')fail('That staff member could not be found in this home.');
+      else if(why==='not_allowed')fail('Only this home\u2019s administrator can add a login.');
+      else fail('That username and code did not match. Check them with the person and try again.');
+      return;
+    }
+    closeStaffLoginModal();
+    t22Toast(nm+' is linked to their existing login. They keep the same username and code, and this home now shows in their list of homes.');
+    loadTeam();
+    return;
+  }
   if(!/[a-z]/.test(code)||!/[A-Z]/.test(code)){fail('The code needs at least one capital letter and one small letter. Tap Generate for one that works.');return;}
   const staffName=(document.getElementById('staff-login-staff').selectedOptions[0]||{}).textContent||'';
   const session=(await sb.auth.getSession()).data.session;
@@ -13251,7 +13310,8 @@ async function saveStaffLogin(){
   const res=await fetch(LEARNUPON_STAFF_LOGIN_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id,staff_id:staffId,username,code})});
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
-    if(data&&data.error==='username_taken')fail('That username is already used by another staff member. Pick a different one.');
+    if(data&&data.error==='shared_login')fail('This person is in more than one home, so one home cannot reset their code. They change their own code in Account settings.');
+    else if(data&&data.error==='username_taken')fail('That username is already used by another staff member. Pick a different one.');
     else if(data&&data.error==='invalid_username')fail('The username must be 3\u201330 lowercase letters or numbers, no spaces.');
     else if(data&&data.error==='invalid_code')fail('The code must be at least 6 characters.');
     else if(data&&data.error==='facility_not_found')fail('This home could not be found. Reload and try again.');
@@ -16722,6 +16782,12 @@ function renderRefNote(){
     <div><div style="color:var(--text2);font-size:11px;margin-bottom:2px">Signed in as</div><div style="font-weight:500;word-break:break-all" id="acct-email">—</div></div>
     <div><div style="color:var(--text2);font-size:11px;margin-bottom:2px">Plan</div><div style="font-weight:500;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="acct-plan">—</span><button class="btn btn-outline" style="font-size:12px;padding:3px 10px" onclick="closeAccountModal();switchTab('billing')" id="acct-billing-btn">Billing</button></div></div>
     <div><div style="color:var(--text2);font-size:11px;margin-bottom:2px">Your access</div><div style="font-weight:500" id="acct-role">—</div></div>
+  </div>
+  <div id="acct-sl-block" style="display:none">
+    <div style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 10px">Your sign-in code</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">The same username and code open every home you work in. A new code works everywhere at once.</div>
+    <div class="form-row"><div class="form-group"><label>Code you use now</label><div class="pw-field"><input type="password" id="acct-sl-old" autocomplete="current-password"/><button type="button" class="pw-toggle" onclick="togglePasswordField('acct-sl-old',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div></div><div class="form-group"><label>New code</label><div class="pw-field"><input type="password" id="acct-sl-new" autocomplete="new-password" placeholder="6+ characters, a capital, a small letter and a number"/><button type="button" class="pw-toggle" onclick="togglePasswordField('acct-sl-new',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div></div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><button class="btn btn-primary" style="font-size:13px" id="acct-sl-btn" onclick="changeStaffCode()">Change my code</button></div>
   </div>
   <div style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 10px">Password</div>
   <div class="form-row"><div class="form-group"><label>New password</label><div class="pw-field"><input type="password" id="acct-pw1" autocomplete="new-password" placeholder="At least 8 characters"/><button type="button" class="pw-toggle" onclick="togglePasswordField('acct-pw1',this)" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></div></div><div class="form-group"><label>Repeat it</label><div class="pw-field"><input type="password" id="acct-pw2" autocomplete="new-password"/><button type="button" class="pw-toggle" onclick="togglePasswordField('acct-pw2',this)" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></div></div></div>
