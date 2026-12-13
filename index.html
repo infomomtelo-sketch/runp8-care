@@ -13989,24 +13989,27 @@ async function togglePaidAccountHomes(ownerId,btn){
   if(!data||!data.length){box.innerHTML='<div class="empty">No homes.</div>';return;}
   box.innerHTML=data.map(h=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--border)">
       <span style="flex:1;min-width:140px">${esc(h.name||'Home')}${h.capacity?` <span style="color:var(--text2);font-size:12px">· ${esc(h.capacity)} beds</span>`:''}</span>
-      ${h.enrolled_at?`<span class="badge badge-green">Training enrolled ${esc(new Date(h.enrolled_at).toLocaleDateString())}</span>`
+      ${h.enrolled_at?`<span class="badge badge-green">Training enrolled ${esc(new Date(h.enrolled_at).toLocaleDateString())}</span><button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="enrollPaidHome('${esc(h.facility_id)}','${esc(ownerId)}',this,true)">Resend email</button>`
+        :/\((sample|demo)\)/i.test(h.name||'')?`<span style="color:var(--text2);font-size:12px">Sample home</span>`
         :`<button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="enrollPaidHome('${esc(h.facility_id)}','${esc(ownerId)}',this)">Enroll home</button>`}
       <span class="paid-home-msg" style="font-size:12px;width:100%"></span>
     </div>`).join('');
 }
-async function enrollPaidHome(facilityId,ownerId,btn){
+async function enrollPaidHome(facilityId,ownerId,btn,resend){
   const msg=btn&&btn.parentElement.querySelector('.paid-home-msg');
   const say=(t,bad)=>{if(msg){msg.textContent=t;msg.style.color=bad?'var(--red)':'var(--text2)';}};
   if(btn)btn.disabled=true;say('Enrolling...');
   try{
     const{data:{session}}=await sb.auth.getSession();
     if(!session){say('Please sign in again.',true);if(btn)btn.disabled=false;return;}
-    const res=await fetch(LEARNUPON_ENROLL_HOME_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:facilityId})});
+    const res=await fetch(LEARNUPON_ENROLL_HOME_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:facilityId,resend:!!resend})});
     const d=await res.json().catch(()=>({}));
     if(!res.ok){say('Could not enroll this home ('+(d.error||res.status)+').',true);if(btn)btn.disabled=false;return;}
-    say(d.already?'Already enrolled.':`Enrolled. ${d.emailed} of ${d.recipients} email(s) sent${d.failed?` — ${d.failed} failed, press Enroll again later`:''}.`,!!d.failed);
+    say((resend||d.already?'':'Enrolled. ')+`${d.emailed} of ${d.recipients} email(s) sent${d.failed?` — ${d.failed} failed${(d.problems&&d.problems.length)?' ('+d.problems.join('; ')+')':''}. Press Resend email to try again`:''}.`,!!d.failed||!d.recipients);
+    if(btn)btn.disabled=false;
+    if(resend)return;
     track('training_home_enrolled');
-    setTimeout(()=>{const box=document.getElementById('pa-homes-'+ownerId);if(box){box.style.display='none';togglePaidAccountHomes(ownerId);}},1500);
+    setTimeout(()=>{const box=document.getElementById('pa-homes-'+ownerId);if(box){box.style.display='none';togglePaidAccountHomes(ownerId);}},d.failed?6000:1500);
   }catch(e){say('Could not reach the training Worker.',true);if(btn)btn.disabled=false;}
 }
 
