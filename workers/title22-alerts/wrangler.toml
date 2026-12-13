@@ -34,6 +34,17 @@ compatibility_date = "2026-11-05"
 [triggers]
 crons = ["0 15 * * *"]
 
+# The email copy of each expiry alert goes out through title22-email
+# (2026-12-13), over a service binding — a Worker-to-Worker fetch to a
+# workers.dev address is answered with a bare 404, see stripe-webhook's
+# wrangler.toml. Needs the secret EMAIL_SERVICE_SECRET on THIS Worker too,
+# the same value as on title22-email (set in the dashboard, never here).
+# Without it the sweep still sends the push and reports email
+# "not_configured". This table sits above [vars], like [triggers].
+[[services]]
+binding = "EMAIL_WORKER"
+service = "title22-email"
+
 # Keep this table last. Everything above it is a comment or a
 # top-level key; anything written below it belongs to [vars] whether
 # that was meant or not.
@@ -41,3 +52,4 @@ crons = ["0 15 * * *"]
 SUPABASE_URL = "https://nwlhsshvqmbhemhxcran.supabase.co"
 VAPID_PUBLIC = "BEHSBAKrjkcfuwbK13AbXipbpdH-ZGmxbgqvQrpvpzd-KYAriPObSP7fV9RS5UxiJFLJnYzjhnvu9FIU4NT7sn4"
 VAPID_SUBJECT = "mailto:hello@title-22.com"
+EMAIL_WORKER_URL = "https://title22-email.infomomtelo.workers.dev"

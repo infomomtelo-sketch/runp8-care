@@ -1643,6 +1643,13 @@
              administrator again. Finished courses file onto the training
              record the same way the webhook files them; courses still in
              progress are shown, not filed. -->
+        <!-- Finished courses that did not reach the record: shown only when
+             there are some, to the home's administrator. Counts and course
+             titles, never a staff name. -->
+        <div class="card" id="training-unrecorded-card" style="display:none;margin-bottom:16px;border-left:3px solid var(--amber,#d97706)">
+          <div class="card-title">Finished courses not on the record</div>
+          <div id="training-unrecorded-body" style="font-size:13px;color:var(--text2);line-height:1.6"></div>
+        </div>
         <div class="card t22-training-entitlement" id="training-sync-card" style="display:none;margin-bottom:16px">
           <div class="card-title">Who's learning</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6">Pull each staff member's courses from the course platform into Title22: what they finished, and what they're still taking. Finished courses file onto their training record; courses still in progress are shown, not filed.</div>
@@ -2422,6 +2429,33 @@ function canSendTrainingLink(){
 function canSyncCompletions(){
   return !demoMode && canEdit() && currentUserRole==='administrator';
 }
+// Finished courses in the last 90 days that did not get onto a training
+// record (no hours set for the course, or no matching staff record). The
+// Worker answers with counts and course titles only. Quiet on any failure:
+// a warning that cannot load must never block the tab.
+const LEARNUPON_UNRECORDED_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/unrecorded';
+async function loadUnrecordedCourses(){
+  const card=document.getElementById('training-unrecorded-card');
+  const body=document.getElementById('training-unrecorded-body');
+  if(!card||!body)return;
+  card.style.display='none';
+  if(!canSyncCompletions()||!currentFacility||!currentFacility.id)return;
+  const fid=currentFacility.id;
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session)return;
+    const res=await fetch(LEARNUPON_UNRECORDED_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:fid})});
+    if(!res.ok)return;
+    const d=await res.json().catch(()=>null);
+    if(!d||!d.count||!Array.isArray(d.courses))return;
+    if(!currentFacility||currentFacility.id!==fid)return;
+    const n=d.count;
+    body.innerHTML='<div style="color:var(--text);margin-bottom:8px">'+n+' finished course'+(n===1?'':'s')+' in the last 90 days did not get onto a training record:</div>'
+      +'<ul style="margin:0 0 10px 18px;padding:0">'+d.courses.map(c=>'<li><strong>'+esc(c.course_title)+'</strong> \u2014 '+esc(c.reason)+'</li>').join('')+'</ul>'
+      +'<div>\u201cSync completions\u201d below files the ones it can. If a course stays on this list, write to hello@title-22.com and we will look at it.</div>';
+    card.style.display='block';
+  }catch(e){/* quiet: the tab works without it */}
+}
 // === END SYNC CARD VISIBILITY ===
 // A link sent to one staff member, who opens it on their own phone, wherever
 // they are, and lands on the course portal as their own learner. The Worker
@@ -2606,6 +2640,7 @@ async function requestStaffSyncCompletions(){
     out.style.display='block';
     if(typeof loadTrainings==='function')loadTrainings();
     track('staff_training_sync_completions');
+    loadUnrecordedCourses();
     return true;
   }catch(e){show('Could not sync completions. Try again.',true);return false;}
   finally{if(btn){btn.disabled=false;btn.textContent='Sync completions';}}
@@ -7287,6 +7322,7 @@ function renderTrainingTabState(){
   // partner gate — the Worker checks the home's administrator again.
   const sc=document.getElementById('training-sync-card');
   if(sc)sc.style.display=canSyncCompletions()?'':'none';
+  loadUnrecordedCourses();
   // My courses belongs to whoever is signed in, not to a role: the Worker
   // resolves the viewer's own staff record, and the card hides when there
   // is none. Loaded here because loadTrainings() runs this on tab open.

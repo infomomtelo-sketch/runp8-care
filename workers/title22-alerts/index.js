@@ -159,6 +159,9 @@ async function deliver(env, userId, payload) {
 //
 // Mirrors the app's own expiry computation (evaluateCompliance() in
 // index.html) so the phone says the same thing the Dashboard says:
+//   (2026-12-13: the HOME's own dated items join them: the administrator
+//   certificate and filed home documents with an expiry date; and each alert
+//   is also emailed. See evaluateHomeExpiries and sendExpiryEmail.)
 //   - The dated staff requirements are TB test, CPR, First Aid
 //     (COMPLIANCE_REQUIREMENTS, app index.html ~line 4980). LiveScan,
 //     mandated reporter and initial training carry no expiry date in
@@ -273,6 +276,32 @@ function evaluateFacilityExpiries(staff, docs, facType, today, in7) {
   return items;
 }
 
+// The HOME's own dated items (2026-12-13): the administrator's
+// certificate (facilities.administrator_cert_expiry) and every filed
+// home document that carries an expiry date (documents with no staff
+// member and no resident). Like the staff items, the NEWEST document of
+// a type decides, so an old copy after a renewal never raises an alert.
+// A resident document is never read here: the query asks for
+// resident_id null and this function drops any row that carries one.
+function evaluateHomeExpiries(facility, homeDocs, today, in7) {
+  const items = [];
+  const adminExpiry = dateOnly(facility && facility.administrator_cert_expiry);
+  const adminKind = classifyExpiry(adminExpiry, today, in7);
+  if (adminKind) items.push({ identity: 'admin-cert:' + facility.id, expiry: adminExpiry, kind: adminKind });
+  const newest = {};
+  for (const d of homeDocs || []) {
+    if (!d || d.staff_id || d.resident_id || !d.expires_at) continue;
+    const k = d.doc_type ? 'type:' + d.doc_type : 'id:' + d.id;
+    if (!newest[k]) newest[k] = d;
+  }
+  for (const d of Object.values(newest)) {
+    const expiry = dateOnly(d.expires_at);
+    const kind = classifyExpiry(expiry, today, in7);
+    if (kind) items.push({ identity: String(d.id), expiry, kind });
+  }
+  return items;
+}
+
 async function sbGet(env, path) {
   const res = await fetch(env.SUPABASE_URL + '/rest/v1/' + path, {
     headers: { 'apikey': env.SUPABASE_SERVICE_KEY, 'Authorization': 'Bearer ' + env.SUPABASE_SERVICE_KEY },
@@ -315,11 +344,46 @@ async function claimItems(env, facilityId, items, kind, sentOn) {
 }
 
 function expiryPayload(kind, count) {
-  const noun = count === 1 ? 'document' : 'documents';
+  const noun = count === 1 ? 'item' : 'items';
   const body = kind === 'expiry_today'
-    ? count + ' staff ' + noun + ' expires today.'
-    : count + ' staff ' + noun + ' expire within 7 days.';
+    ? count + ' ' + noun + ' on your home\'s list ' + (count === 1 ? 'expires' : 'expire') + ' today.'
+    : count + ' ' + noun + ' on your home\'s list ' + (count === 1 ? 'expires' : 'expire') + ' within 7 days.';
   return { title: 'Tello', body, url: '/', tag: 'title22-expiry' };
+}
+
+// The email copy of the same alert. Counts only, like the push: no staff
+// name, no document name. Sent through title22-email's /notify-payment rail
+// (shared secret, claim-before-send in its own log). The dedupe key is made
+// from the SET of items, not the day, so the same items never email twice;
+// a new item in the set makes a new key. Never throws: an email problem
+// must not stop the push or the sweep.
+async function emailKeyFor(fid, kind, userId, items) {
+  const raw = items.map((i) => itemKeyFor(fid, i)).sort().join(';');
+  const buf = await crypto.subtle.digest('SHA-256', enc.encode(raw));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+  return 'expiry:' + fid + ':' + kind + ':' + userId + ':' + hex;
+}
+
+async function sendExpiryEmail(env, userId, kind, items, fid) {
+  const binding = env.EMAIL_WORKER && typeof env.EMAIL_WORKER.fetch === 'function' ? env.EMAIL_WORKER : null;
+  if ((!binding && !env.EMAIL_WORKER_URL) || !env.EMAIL_SERVICE_SECRET) return 'not_configured';
+  try {
+    const init = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Title22-Service-Secret': env.EMAIL_SERVICE_SECRET },
+      body: JSON.stringify({
+        template: 'expiry_reminder', user_id: userId,
+        dedupe_key: await emailKeyFor(fid, kind, userId, items),
+        expiry_kind: kind, expiry_count: items.length,
+      }),
+    };
+    const res = binding
+      ? await binding.fetch('https://title22-email/notify-payment', init)
+      : await fetch(env.EMAIL_WORKER_URL.replace(/\/$/, '') + '/notify-payment', init);
+    return res.ok ? 'sent_or_already_sent' : 'failed_' + res.status;
+  } catch (e) {
+    return 'failed';
+  }
 }
 
 async function runExpirySweep(env, now) {
@@ -332,19 +396,22 @@ async function runExpirySweep(env, now) {
   // A failed facilities read aborts the whole sweep (throws into the
   // caller's 500 / the scheduled handler's catch). No alerts at all
   // is the correct failure for a broken read.
-  const facilities = await sbGet(env, 'facilities?select=id,user_id,facility_type,is_demo&order=id&limit=1000');
+  const facilities = await sbGet(env, 'facilities?select=id,user_id,facility_type,is_demo,administrator_cert_expiry&order=id&limit=1000');
   for (const facility of facilities) {
     const fid = facility.id;
     if (facility.is_demo) { report.skipped.push({ facility_id: fid, reason: 'demo facility' }); continue; }
     report.facilities_checked++;
     try {
-      const [staff, docs] = await Promise.all([
+      const [staff, docs, homeDocs] = await Promise.all([
         sbGet(env, 'staff?facility_id=eq.' + encodeURIComponent(fid) +
           '&select=id,active,tb_test_due,tb_test_expiry,cpr_cert_expiry,first_aid_cert_expiry&limit=1000'),
         sbGet(env, 'documents?facility_id=eq.' + encodeURIComponent(fid) +
           '&staff_id=not.is.null&select=id,staff_id,doc_type,expires_at,uploaded_at&order=uploaded_at.desc,id.asc&limit=1000'),
+        sbGet(env, 'documents?facility_id=eq.' + encodeURIComponent(fid) +
+          '&staff_id=is.null&resident_id=is.null&expires_at=not.is.null&select=id,staff_id,resident_id,doc_type,expires_at,uploaded_at&order=uploaded_at.desc,id.asc&limit=1000'),
       ]);
-      const items = evaluateFacilityExpiries(staff, docs, facTypeOf(facility), today, in7);
+      const items = evaluateFacilityExpiries(staff, docs, facTypeOf(facility), today, in7)
+        .concat(evaluateHomeExpiries(facility, homeDocs, today, in7));
       const byKind = {
         expiry_today: items.filter((i) => i.kind === 'expiry_today'),
         expiry_7d: items.filter((i) => i.kind === 'expiry_7d'),
@@ -361,13 +428,16 @@ async function runExpirySweep(env, now) {
       if (!recipients.length) { report.skipped.push({ facility_id: fid, reason: 'no admin recipients' }); continue; }
       await claimItems(env, fid, fresh[kind], kind, today);
       let delivered = 0;
+      const email = {};
       for (const userId of recipients) {
         const results = await deliver(env, userId, expiryPayload(kind, fresh[kind].length));
         delivered += results.filter((r) => r.status >= 200 && r.status < 300).length;
+        const outcome = await sendExpiryEmail(env, userId, kind, fresh[kind], fid);
+        email[outcome] = (email[outcome] || 0) + 1;
       }
       report.sent.push({
         facility_id: fid, kind, items: fresh[kind].length,
-        recipients: recipients.length, delivered,
+        recipients: recipients.length, delivered, email,
       });
     } catch (e) {
       report.errors.push({ facility_id: fid, error: 'facility sweep failed' });
@@ -432,4 +502,5 @@ export default {
 export {
   encryptPushPayload, buildVapidJwt,
   laToday, addDays, dateOnly, classifyExpiry, itemKeyFor, evaluateFacilityExpiries,
+  evaluateHomeExpiries, expiryPayload, emailKeyFor, runExpirySweep,
 };

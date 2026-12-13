@@ -76,6 +76,11 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response(JSON.stringify([{ title22_is_partner_admin: pid === 'u-owner', ...fixture }]), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/learnupon_events')) {
+    if ((!init.method || init.method === 'GET') && url.includes('training_status=in.')) {
+      const list = (new URL(url).searchParams.get('learner_email') || '').match(/"([^"]+)"/g) || [];
+      const want = list.map(x => x.replace(/"/g, ''));
+      return new Response(JSON.stringify((db.events || []).filter(e => want.includes(e.learner_email))), { status: 200 });
+    }
     if (!init.method || init.method === 'GET') {
       const last = joins.filter(j => url.includes('webhook_type=eq.title22_staff_join')).slice(-1)
         .map(j => ({ received_at: '2026-10-07T18:00:00Z', training_status: j.training_status, training_note: j.training_note, payload: j.payload }));
@@ -169,6 +174,10 @@ globalThis.fetch = async (url, init = {}) => {
       db.links.push({ ...JSON.parse(init.body), created_at: new Date().toISOString() });
       return new Response('', { status: 201 });
     }
+    if (q.get('facility_id')) {
+      const fac = q.get('facility_id').replace('eq.', '');
+      return new Response(JSON.stringify(db.links.filter(l => l.facility_id === fac)), { status: 200 });
+    }
     const email = q.get('learner_email') ? q.get('learner_email').replace('eq.', '') : null;
     const before = q.get('created_at') ? q.get('created_at').replace('lte.', '') : null;
     const hit = db.links.filter(l => (!email || l.learner_email === email) && (!before || l.created_at <= before))
@@ -182,7 +191,9 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.startsWith('https://db.example/rest/v1/staff_trainings')) {
     if (!init.method || init.method === 'GET') {
       const ref = q.get('source_ref');
-      const rows = ref ? db.trainings.filter(t => t.source_ref === ref.replace('eq.', '')) : db.trainings;
+      const inRefs = ref && ref.startsWith('in.(') ? ref.slice(4, -1).split(',') : null;
+      const rows = inRefs ? db.trainings.filter(t => inRefs.includes(t.source_ref))
+        : ref ? db.trainings.filter(t => t.source_ref === ref.replace('eq.', '')) : db.trainings;
       return new Response(JSON.stringify(rows), { status: 200 });
     }
     if (db.trainingStatus !== 201) return new Response('nope', { status: db.trainingStatus });
@@ -1293,6 +1304,40 @@ const KEYS = { ...env, LEARNUPON_SQSSO_SECRET: 'sqsso-secret',
   ok(r.status === 401, 'my-samples: no sign-in -> 401');
   r = await samples(hdr('free'), { facility_id: 'fac-1' });
   ok(r.status === 404 && r.data.error === 'facility_not_found', 'my-samples: a home that is not theirs -> 404');
+}
+
+
+// ---- unrecorded: finished courses that did not reach the record ----------
+{
+  const owner = { Origin: 'https://title22.app', Authorization: 'Bearer owner' };
+  const member = { Origin: 'https://title22.app', Authorization: 'Bearer member' };
+  const unrec = (headers, body, method) => call('/api/learnupon/unrecorded', { headers, e: env, body: JSON.stringify(body), method });
+  db.trainings.length = 0; db.links.length = 0;
+  db.staffEmail[STAFF_EMAIL] = 'caregiver@example.com';
+  db.events = [
+    { enrollment_id: 7001, learner_email: 'caregiver@example.com', course_name: 'Brand New Course', training_status: 'no_course_hours' },
+    { enrollment_id: 7002, learner_email: 'caregiver@example.com', course_name: 'Brand New Course', training_status: 'no_course_hours' },
+    { enrollment_id: 7003, learner_email: 'caregiver@example.com', course_name: 'Filed Later', training_status: 'no_course_hours' },
+    { enrollment_id: 7004, learner_email: 'somebody@else.example', course_name: 'Other Home Course', training_status: 'no_course_hours' },
+    { enrollment_id: 7005, learner_email: 'caregiver@example.com', course_name: 'Unmatched One', training_status: 'no_staff_link' },
+  ];
+  db.trainings.push({ source_ref: 'learnupon:7003', topic_area: 'other' });
+  let r = await unrec(owner, { facility_id: 'fac-1' });
+  ok(r.status === 200 && r.data.count === 3, 'unrecorded: counts the finished courses that did not reach the record (filed-later and other-home ones left out)');
+  ok(r.data.courses.length === 2 && r.data.courses.some(c => c.course_title === 'Brand New Course') && r.data.courses.some(c => c.course_title === 'Unmatched One'), 'unrecorded: one line per course and reason, not per person');
+  ok(!JSON.stringify(r.data).includes('Carol Example') && !JSON.stringify(r.data).includes('caregiver@example.com'), 'unrecorded: no staff name or email in the answer');
+  ok(r.data.courses.every(c => typeof c.reason === 'string' && c.reason.length > 10), 'unrecorded: each line says why in plain words');
+  r = await unrec(member, { facility_id: 'fac-1' });
+  ok(r.status === 403, 'unrecorded: a caregiver of the home is refused');
+  r = await unrec({ Origin: 'https://title22.app' }, { facility_id: 'fac-1' });
+  ok(r.status === 401, 'unrecorded: no sign-in -> 401');
+  r = await unrec(owner, {});
+  ok(r.status === 403, 'unrecorded: no home -> refused');
+  r = await call('/api/learnupon/unrecorded', { headers: owner, e: env, method: 'GET' });
+  ok(r.status === 405, 'unrecorded: GET -> 405');
+  db.events = [];
+  r = await unrec(owner, { facility_id: 'fac-1' });
+  ok(r.status === 200 && r.data.count === 0 && r.data.courses.length === 0, 'unrecorded: nothing to report -> count 0');
 }
 
 
