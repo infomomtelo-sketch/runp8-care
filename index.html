@@ -8444,6 +8444,36 @@ function deleteStaffFromModal(){if(!currentStaffId)return;const s=staffList.find
 // only when the email is new or changed, so existing records are left alone.
 // This is a page check: it reads the administrators the signed-in person is
 // allowed to see, and says nothing about an account it cannot read.
+// One email, one person (Eli, Dec 12, 2026). A course is filed to a staff
+// record by the email on it, so the same email on two different people
+// shows one person's finished courses on the other's record. This asks the
+// database what this login is ALLOWED to read: the owner sees their own
+// homes, an administrator sees theirs, nobody sees another company's staff.
+// So a match in someone else's home never shows up here, and nothing about
+// it is revealed. Returns { same: [rows in this home], other: [rows in the
+// owner's other homes] }. A failed read returns nothing found: the check
+// must never stop a save because it could not look.
+async function t22StaffEmailMatches(email,excludeId){
+  const e=String(email||'').trim().toLowerCase();
+  const out={same:[],other:[]};
+  if(!e||!currentFacility)return out;
+  try{
+    const pat=e.replace(/[\\%_]/g,function(c){return '\\'+c;});
+    const{data,error}=await sb.from('staff').select('id,facility_id,full_name,email').ilike('email',pat);
+    if(error||!data)return out;
+    data.forEach(function(r){
+      if(excludeId&&String(r.id)===String(excludeId))return;
+      if(String(r.email||'').trim().toLowerCase()!==e)return;
+      if(String(r.facility_id)===String(currentFacility.id))out.same.push(r);
+      else out.other.push(r);
+    });
+  }catch(x){}
+  return out;
+}
+function t22HomeNameById(fid){
+  const f=(allFacilities||[]).find(function(x){return String(x.id)===String(fid);});
+  return f?(f.name||f.facility_name||'another home'):'another home';
+}
 async function t22StaffEmailIsAdmin(email){
   const e=String(email||'').trim().toLowerCase();
   if(!e||!currentFacility)return false;
@@ -8507,6 +8537,26 @@ async function saveStaff(andAddAnother){
       err.className='error-msg show';
       err.textContent='This email belongs to an administrator account. Use the staff member’s own email, or leave it blank.';
       return;
+    }
+    // Same email on another staff record: refuse inside this home, ask across
+    // the owner's own homes (one person can work in two of them). A different
+    // owner's records are invisible to this login, so they never reach here.
+    const beforeE=String(before.email||'').trim().toLowerCase();
+    if(beforeE!==String(payload.email).trim().toLowerCase()){
+      const dup=await t22StaffEmailMatches(payload.email,currentStaffId);
+      if(dup.same.length){
+        err.className='error-msg show';
+        err.textContent='This email is already in use for another staff member in this home.';
+        return;
+      }
+      if(dup.other.length){
+        const names=Array.from(new Set(dup.other.map(function(r){return t22HomeNameById(r.facility_id);}))).join(', ');
+        if(!confirm('This email is already used by a staff member in another of your homes ('+names+'). Is this the same person?\n\nOK = same person. Cancel = go back and change the email.')){
+          err.className='error-msg show';
+          err.textContent='Not saved. Use this staff member\u2019s own email, or leave it blank.';
+          return;
+        }
+      }
     }
   }
   if(demoMode){
