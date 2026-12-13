@@ -17025,5 +17025,73 @@ function renderRefNote(){
   </div>
 </div>
 
-<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script></body>
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script id="t22-version-watch">
+/* New-version watch (Eli, Dec 12, 2026: "the auto refresh should activate").
+   A deploy does not reach a tab that is already open, so people kept running
+   the old page until they refreshed by hand. This asks the host, no-store,
+   whether this page changed since it loaded: when the tab comes back into
+   view and every 10 minutes. It reads nothing and sends nothing.
+   AUTO pages reload by themselves, but ONLY when nothing is in progress: no
+   open modal, no field being edited, no tour, no tap or key in the last 30
+   seconds. Otherwise (and always on the MAR + ADL page, where forms sit
+   inline on the page) a small bar offers "Refresh" and never reloads for
+   them. A failed check does nothing. */
+(function(){
+  var AUTO=true;
+  var baseline=null,newer=false,lastInput=Date.now(),lastCheck=0,hiddenUntil=0,bar=null;
+  ['keydown','pointerdown','touchstart'].forEach(function(ev){
+    window.addEventListener(ev,function(){lastInput=Date.now();},true);
+  });
+  function fingerprint(r){
+    var t=r.headers.get('etag')||r.headers.get('last-modified');
+    if(t)return Promise.resolve(t);
+    return r.text().then(function(x){return 'len:'+x.length;});
+  }
+  function quiet(){
+    if(document.querySelector('.modal-overlay.open'))return false;
+    var a=document.activeElement;
+    if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||(a&&a.isContentEditable))return false;
+    try{if(typeof tourIdx!=='undefined'&&tourIdx>=0)return false;}catch(e){}
+    return Date.now()-lastInput>30000;
+  }
+  function showBar(){
+    if(bar||Date.now()<hiddenUntil)return;
+    bar=document.createElement('div');
+    bar.setAttribute('role','status');
+    bar.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:3000;background:#1f4d3a;color:#fff;border-radius:10px;padding:10px 14px;font:14px/1.3 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;max-width:92vw';
+    var s=document.createElement('span');s.textContent='A new version of Title22 is ready.';
+    var go=document.createElement('button');go.type='button';go.textContent='Refresh';
+    go.style.cssText='background:#fff;color:#1f4d3a;border:0;border-radius:7px;padding:6px 12px;font-weight:700;cursor:pointer';
+    go.onclick=function(){location.reload();};
+    var later=document.createElement('button');later.type='button';later.textContent='Later';
+    later.style.cssText='background:transparent;color:#fff;border:0;opacity:.8;cursor:pointer;padding:6px';
+    later.onclick=function(){hiddenUntil=Date.now()+30*60000;if(bar&&bar.parentNode)bar.parentNode.removeChild(bar);bar=null;};
+    bar.appendChild(s);bar.appendChild(go);bar.appendChild(later);
+    (document.body||document.documentElement).appendChild(bar);
+  }
+  function act(){
+    if(!newer)return;
+    if(AUTO&&quiet()){location.reload();return;}
+    showBar();
+  }
+  function check(){
+    var now=Date.now();
+    if(now-lastCheck<60000&&baseline!==null){act();return;}
+    lastCheck=now;
+    try{
+      fetch(location.pathname,{cache:'no-store',credentials:'omit'}).then(function(r){
+        if(!r.ok)return;
+        return fingerprint(r).then(function(tag){
+          if(baseline===null){baseline=tag;return;}
+          if(tag!==baseline){newer=true;act();}
+        });
+      }).catch(function(){});
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check();});
+  setTimeout(check,5000);
+  setInterval(check,10*60000);
+})();
+</script>
+</body>
 </html>
