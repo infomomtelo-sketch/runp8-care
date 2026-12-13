@@ -47,6 +47,7 @@ export async function enrollHome(env, deps, { facilityId, actorId, resend = fals
   const members = await getJson(deps, env, `facility_members?facility_id=eq.${fid}&role=eq.administrator&select=user_id`);
   const ids = [...new Set([home.user_id, ...members.map(m => m && m.user_id)].filter(x => x && UUID.test(String(x))))];
   let emailed = 0, failed = 0;
+  const problems = [];
   for (const uid of ids) {
     let res = null;
     try {
@@ -57,7 +58,7 @@ export async function enrollHome(env, deps, { facilityId, actorId, resend = fals
         home_name: String(home.name || 'your home').slice(0, 120),
       });
     } catch { res = null; }
-    if (res && res.ok) emailed++; else failed++;
+    if (res && res.ok) emailed++; else { failed++; problems.push(res && res.error ? String(res.error).slice(0, 60) : `status ${res && res.status != null ? res.status : 'none'}`); }
   }
-  return { ok: true, already, home: { id: home.id, name: home.name }, emailed, failed, recipients: ids.length };
+  return { ok: true, already, home: { id: home.id, name: home.name }, emailed, failed, recipients: ids.length, problems: [...new Set(problems)].slice(0, 3) };
 }
