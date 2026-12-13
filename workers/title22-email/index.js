@@ -367,6 +367,7 @@ function emailTemplate(template, payload) {
   if (template === 'staff_training_assigned') return staffTrainingAssignedEmail(payload);
   if (template === 'training_subscriber_summary') return trainingSubscriberSummaryEmail(payload);
   if (template === 'training_owner_note') return trainingOwnerNoteEmail(payload);
+  if (template === 'training_home_ready') return trainingHomeReadyEmail(payload);
   return null;
 }
 
@@ -471,6 +472,21 @@ function trainingSubscriberSummaryEmail(p) {
   return {
     subject: assigned.length ? 'Your staff training is set up' : 'An update on your staff training',
     html: TRAIN_WRAP(`<h2 style="margin:0 0 12px">Staff training update.</h2>${parts.join('') || '<p>There is nothing for you to do.</p>'}${TRAIN_BTN('https://title22.app/', 'Open Title22')}`),
+  };
+}
+
+// Staff Training is ready for a home (2026-12-13): sent to the home's owner and
+// administrators when the Title22 owner enrolls the home. It states no
+// requirement: it says where to send the training links, nothing more.
+function trainingHomeReadyEmail(p) {
+  const home = String(p.home_name || 'your home').slice(0, 120);
+  const subject = `Staff training is ready for ${home}`.slice(0, 150);
+  return {
+    subject,
+    html: TRAIN_WRAP(`<h2 style="margin:0 0 12px">${esc(subject)}</h2>`
+      + `<p style="margin:6px 0">Staff training is now turned on for <strong>${esc(home)}</strong> in Title22.</p>`
+      + '<p style="margin:6px 0">To start your staff: sign in to Title22, open <strong>Training</strong>, and send each person their training link. They open it on their own phone.</p>'
+      + '<p style="margin:6px 0">Finished courses are added to each person\'s training record in Title22. Title22 shows what is recorded; it does not decide whether any requirement is met.</p>'),
   };
 }
 
@@ -828,8 +844,8 @@ async function notifyTraining(request, env) {
   try { body = await request.json(); } catch { return json({ error: 'Body is not JSON' }, 400); }
 
   const template = body && body.template;
-  if (!['staff_training_assigned', 'training_subscriber_summary', 'training_owner_note'].includes(template)) {
-    return json({ error: 'template must be staff_training_assigned, training_subscriber_summary or training_owner_note' }, 400);
+  if (!['staff_training_assigned', 'training_subscriber_summary', 'training_owner_note', 'training_home_ready'].includes(template)) {
+    return json({ error: 'template must be staff_training_assigned, training_subscriber_summary, training_owner_note or training_home_ready' }, 400);
   }
   const dedupeKey = String((body && body.dedupe_key) || '');
   if (!dedupeKey || dedupeKey.length > 200) return json({ error: 'dedupe_key is required (max 200 chars)' }, 400);
@@ -842,7 +858,7 @@ async function notifyTraining(request, env) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.endsWith('@learners.title22.app')) {
         return json({ error: 'A real recipient email is required' }, 422);
       }
-    } else if (template === 'training_subscriber_summary') {
+    } else if (template === 'training_subscriber_summary' || template === 'training_home_ready') {
       const user = body.user_id ? await lookupAuthUser(env, body.user_id) : null;
       to = String((user && user.email) || '').trim().toLowerCase();
       if (!to) return json({ error: 'No account email for user_id' }, 422);

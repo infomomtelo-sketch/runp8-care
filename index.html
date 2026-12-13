@@ -13971,8 +13971,43 @@ async function loadPaidAccounts(){
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${badges.join(' ')}</div>
       <div style="color:var(--text2);margin-top:4px">${esc(r.homes||0)} home(s) · ${esc(r.binder_signed_homes||0)} signed for MAR + ADL · ${esc(r.active_staff||0)} active staff</div>
       ${r.beds?`<div style="color:var(--text2);margin-top:2px">${esc(r.beds)} licensed beds · beds need Staff Training ${esc(r.size_needed||'')}</div>`:''}
+      ${r.homes?`<div style="margin-top:8px"><button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="togglePaidAccountHomes('${esc(r.owner_id)}',this)">Homes</button></div><div id="pa-homes-${esc(r.owner_id)}" style="display:none;margin-top:8px"></div>`:''}
     </div>`;
   }).join('');
+}
+
+// Enroll a paid home for Staff Training (owner only, 2026-12-13). Records the
+// home as enrolled and emails its owner and administrators; the administrator
+// then sends their own staff the training links. Enrolls no staff itself.
+const LEARNUPON_ENROLL_HOME_WORKER = 'https://title22-learnupon.infomomtelo.workers.dev/api/learnupon/enroll-home';
+async function togglePaidAccountHomes(ownerId,btn){
+  const box=document.getElementById('pa-homes-'+ownerId);if(!box)return;
+  if(box.style.display!=='none'){box.style.display='none';return;}
+  box.style.display='block';box.innerHTML='<div class="empty">Loading...</div>';
+  const{data,error}=await sb.rpc('title22_paid_account_homes',{p_owner:ownerId});
+  if(error){box.innerHTML=`<div class="empty">Homes list unavailable (${esc(error.message)}).<br/>Run migrations/2026-12-13b_title22_training_homes.sql in the Supabase SQL editor to enable it.</div>`;return;}
+  if(!data||!data.length){box.innerHTML='<div class="empty">No homes.</div>';return;}
+  box.innerHTML=data.map(h=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--border)">
+      <span style="flex:1;min-width:140px">${esc(h.name||'Home')}${h.capacity?` <span style="color:var(--text2);font-size:12px">· ${esc(h.capacity)} beds</span>`:''}</span>
+      ${h.enrolled_at?`<span class="badge badge-green">Training enrolled ${esc(new Date(h.enrolled_at).toLocaleDateString())}</span>`
+        :`<button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="enrollPaidHome('${esc(h.facility_id)}','${esc(ownerId)}',this)">Enroll home</button>`}
+      <span class="paid-home-msg" style="font-size:12px;width:100%"></span>
+    </div>`).join('');
+}
+async function enrollPaidHome(facilityId,ownerId,btn){
+  const msg=btn&&btn.parentElement.querySelector('.paid-home-msg');
+  const say=(t,bad)=>{if(msg){msg.textContent=t;msg.style.color=bad?'var(--red)':'var(--text2)';}};
+  if(btn)btn.disabled=true;say('Enrolling...');
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session){say('Please sign in again.',true);if(btn)btn.disabled=false;return;}
+    const res=await fetch(LEARNUPON_ENROLL_HOME_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:facilityId})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok){say('Could not enroll this home ('+(d.error||res.status)+').',true);if(btn)btn.disabled=false;return;}
+    say(d.already?'Already enrolled.':`Enrolled. ${d.emailed} of ${d.recipients} email(s) sent${d.failed?` — ${d.failed} failed, press Enroll again later`:''}.`,!!d.failed);
+    track('training_home_enrolled');
+    setTimeout(()=>{const box=document.getElementById('pa-homes-'+ownerId);if(box){box.style.display='none';togglePaidAccountHomes(ownerId);}},1500);
+  }catch(e){say('Could not reach the training Worker.',true);if(btn)btn.disabled=false;}
 }
 
 // Paid training list (owner only, 2026-12-11). Read through a security-definer
