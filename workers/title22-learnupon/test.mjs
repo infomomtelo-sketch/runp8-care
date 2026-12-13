@@ -29,6 +29,7 @@ const db = {
   links: [], catalog: [], trainings: [], trainingWrites: [], trainingStatus: 201, invites: [],
   // One login already made, for a staff member in another home: its username
   // is taken everywhere, and its auth user is a real row to delete.
+  homes: [{ id: 'home-1', login_id: 'login-1', staff_id: OTHER_STAFF, facility_id: 'fac-2' }],
   logins: [{ id: 'login-1', staff_id: OTHER_STAFF, facility_id: 'fac-2', username: 'takenname', code_hash: 'seed-hash', login_email: 'staff-99999999-2222-3333-4444-555555555555@staff.title22.app', auth_user_id: 'u-auth-other', attempts: 0 }],
   // Profile rows by user id, for the entitlement reads (the partner-admin
   // flag still comes from the stub branch below). fac-1's owner carries a
@@ -123,6 +124,20 @@ globalThis.fetch = async (url, init = {}) => {
       && m.user_id === q.get('user_id').replace('eq.', '') && (!role || m.role === role.replace('eq.', '')));
     return new Response(JSON.stringify(hit.map(() => ({ id: 1 }))), { status: 200 });
   }
+  if (url.startsWith('https://db.example/rest/v1/staff_login_homes')) {
+    const hm = (h) => (!q.get('staff_id') || h.staff_id === q.get('staff_id').replace('eq.', ''))
+      && (!q.get('login_id') || h.login_id === q.get('login_id').replace('eq.', ''))
+      && (!q.get('id') || h.id === q.get('id').replace('eq.', ''));
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      if (db.homeInsertFails) return new Response('boom', { status: 500 });
+      if (db.homes.some(h => h.staff_id === b.staff_id)) return new Response('dup', { status: 409 });
+      db.homes.push({ id: 'home-' + (db.homes.length + 1) + '-' + b.staff_id.slice(0, 4), ...b });
+      return new Response('', { status: 201 });
+    }
+    if (init.method === 'DELETE') { db.homes = db.homes.filter(h => !hm(h)); return new Response(null, { status: 204 }); }
+    return new Response(JSON.stringify(db.homes.filter(hm)), { status: 200 });
+  }
   if (url.startsWith('https://db.example/rest/v1/staff_logins')) {
     const match = (l) => (!q.get('staff_id') || l.staff_id === q.get('staff_id').replace('eq.', ''))
       && (!q.get('auth_user_id') || l.auth_user_id === q.get('auth_user_id').replace('eq.', ''))
@@ -137,7 +152,7 @@ globalThis.fetch = async (url, init = {}) => {
     }
     const hits = db.logins.filter(match);
     if (init.method === 'PATCH') { hits.forEach(l => Object.assign(l, JSON.parse(init.body))); return new Response(null, { status: 204 }); }
-    if (init.method === 'DELETE') { db.logins = db.logins.filter(l => !match(l)); return new Response(null, { status: 204 }); }
+    if (init.method === 'DELETE') { const gone = hits.map(l => l.id); db.logins = db.logins.filter(l => !match(l)); db.homes = db.homes.filter(h => !gone.includes(h.login_id)); return new Response(null, { status: 204 }); }
     return new Response(JSON.stringify(hits), { status: 200 });
   }
   if (url.startsWith('https://db.example/rest/v1/learnupon_staff_invites')) {
@@ -999,6 +1014,7 @@ const v2Headers = (body, secret = SECRET) => ({
   const authUser = authUsers.find(u => u.email === loginEmail(STAFF));
   ok(authUser && authUser.password === 'secret1', 'upsert-login: auth user created with the code as password');
   ok(authUser && made && made.auth_user_id === authUser.id, 'upsert-login: login row points at the auth user');
+  ok(db.homes.some(h => h.staff_id === STAFF && h.facility_id === 'fac-1' && h.login_id === made.id), 'upsert-login: the home is linked to the login');
 
   // Reset: the same staff member, a new code — the username may change, the
   // auth user is updated in place, and the attempts count clears.
@@ -1026,6 +1042,67 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(r.status === 200 && r.data.removed === false, 'remove-login: removing again is a no-op');
   r = await remove({ facility_id: 'fac-1', staff_id: STAFF2 });
   ok(r.status === 200 && r.data.removed === false, 'remove-login: staff with no login is a no-op');
+
+  // ---- One login, several homes (migration 2026-12-12b) ----
+  // login-1 (takenname) is OTHER_STAFF's login in fac-2. Link STAFF in fac-1
+  // to it, as "Add existing login" does, and seat the account in both homes.
+  const sharedHash = createHash('sha256').update('Secret1x').digest('hex');
+  const sharedLogin = db.logins.find(l => l.id === 'login-1');
+  sharedLogin.code_hash = sharedHash; sharedLogin.attempts = 0;
+  authUsers.find(u => u.id === 'u-auth-other').password = 'Secret1x';
+  USERS.shared = { id: 'u-auth-other', email: sharedLogin.login_email };
+  const sharedTok = { Origin: 'https://title22.app', Authorization: 'Bearer shared' };
+  db.homes.push({ id: 'home-added', login_id: 'login-1', staff_id: STAFF, facility_id: 'fac-1' });
+  db.members.push({ facility_id: 'fac-1', user_id: 'u-auth-other', role: 'caregiver' }, { facility_id: 'fac-2', user_id: 'u-auth-other', role: 'caregiver' });
+
+  // A home's administrator cannot reset a login that covers other homes.
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF, username: 'takenname', code: 'Another1x' });
+  ok(r.status === 409 && r.data.error === 'shared_login', 'multi-home: home 1 admin cannot reset a shared login');
+  r = await upsert({ facility_id: 'fac-2', staff_id: OTHER_STAFF, username: 'takenname', code: 'Another1x' }, member);
+  ok(r.status === 409 && r.data.error === 'shared_login', 'multi-home: home 2 admin cannot reset it either');
+  ok(authUsers.find(u => u.id === 'u-auth-other').password === 'Secret1x' && sharedLogin.code_hash === sharedHash, 'multi-home: the refused reset changed nothing');
+
+  // The person changes their own code.
+  const change = (b, h) => call('/api/staff/change-code', { headers: h || sharedTok, body: JSON.stringify(b) });
+  r = await change({ old_code: 'Secret1x', new_code: 'alllowercase1' });
+  ok(r.status === 400 && r.data.error === 'invalid_code', 'change-code: new code without a capital -> 400');
+  r = await change({ old_code: 'Secret1x', new_code: 'Short1' });
+  ok(r.status === 200, 'change-code: a 6-character code with all three kinds is allowed');
+  r = await change({ old_code: 'Short1', new_code: 'Short1' });
+  ok(r.status === 400 && r.data.error === 'same_code', 'change-code: same code -> 400');
+  r = await change({ old_code: 'Short1', new_code: 'Brand9New' }, {});
+  ok(r.status === 401, 'change-code: no sign-in -> 401');
+  r = await change({ old_code: 'Short1', new_code: 'Brand9New' }, member);
+  ok(r.status === 404 && r.data.error === 'no_staff_login', 'change-code: someone with no staff login -> 404');
+  r = await change({ old_code: 'Wrong1xx', new_code: 'Brand9New' });
+  ok(r.status === 403 && r.data.error === 'wrong_code' && sharedLogin.attempts === 1, 'change-code: wrong old code -> 403 and counts a try');
+  r = await change({ old_code: 'Short1', new_code: 'Brand9New' });
+  ok(r.status === 200 && r.data.ok === true, 'change-code: right old code -> 200');
+  ok(authUsers.find(u => u.id === 'u-auth-other').password === 'Brand9New', 'change-code: the account password changed');
+  ok(sharedLogin.code_hash === createHash('sha256').update('Brand9New').digest('hex') && sharedLogin.attempts === 0 && !JSON.stringify(sharedLogin).includes('Brand9New'), 'change-code: only the new hash is stored, tries cleared');
+  sharedLogin.attempts = 5;
+  r = await change({ old_code: 'Brand9New', new_code: 'Other7Code' });
+  ok(r.status === 423 && r.data.error === 'locked', 'change-code: a locked login cannot change its code');
+  sharedLogin.attempts = 0;
+
+  // Home 1 lets the person go: only home 1 is affected.
+  r = await remove({ facility_id: 'fac-1', staff_id: STAFF });
+  ok(r.status === 200 && r.data.removed === true && r.data.still_in_other_homes === true, 'multi-home: removing from home 1 says they remain elsewhere');
+  ok(db.logins.some(l => l.id === 'login-1') && authUsers.some(u => u.id === 'u-auth-other'), 'multi-home: the login and the account survive');
+  ok(!db.members.some(m => m.facility_id === 'fac-1' && m.user_id === 'u-auth-other'), 'multi-home: home 1 seat gone');
+  ok(db.members.some(m => m.facility_id === 'fac-2' && m.user_id === 'u-auth-other'), 'multi-home: home 2 seat kept');
+  ok(db.homes.filter(h => h.login_id === 'login-1').length === 1, 'multi-home: one home left');
+  // Home 2 is the last: now the login and the account go.
+  r = await remove({ facility_id: 'fac-2', staff_id: OTHER_STAFF }, member);
+  ok(r.status === 200 && r.data.removed === true && r.data.still_in_other_homes === false, 'multi-home: removing the last home says nobody is left');
+  ok(!db.logins.some(l => l.id === 'login-1') && !authUsers.some(u => u.id === 'u-auth-other'), 'multi-home: last home gone, login and account gone');
+
+  // A login that cannot be linked to its home is not left behind.
+  db.homeInsertFails = true;
+  const logsBefore = db.logins.length;
+  r = await upsert({ facility_id: 'fac-1', staff_id: STAFF2, username: 'maria2', code: 'Secret1x' });
+  ok(r.status === 500 && db.logins.length === logsBefore, 'upsert-login: home link failure leaves no orphan login');
+  db.homeInsertFails = false;
 }
 
 // My courses + my launch: the one-sign-in flow. The learner is the staff
@@ -1045,6 +1122,7 @@ const v2Headers = (body, secret = SECRET) => ({
   db.members.push({ facility_id: 'fac-1', user_id: 'u-me', role: 'caregiver' });
   db.members.push({ facility_id: 'fac-1', user_id: 'u-newp', role: 'caregiver' });
   db.logins.push({ id: 'login-me2', staff_id: STAFF2, facility_id: 'fac-1', username: 'maria', code_hash: 'x', login_email: 'staff-22222222-3333-4444-5555-666666666666@staff.title22.app', auth_user_id: 'u-me2', attempts: 0 });
+  db.homes.push({ id: 'home-me2', login_id: 'login-me2', staff_id: STAFF2, facility_id: 'fac-1' });
   portal.users.length = 0; portal.enrollments.length = 0; portal.enrollmentRows.length = 0; portal.mode = 'ok';
   portal.users.push({ id: 601, email: 'me@title22.example', first_name: 'Me', last_name: 'Myself' });
   portal.enrollmentRows.push(

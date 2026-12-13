@@ -472,6 +472,26 @@ async function adminFindUserByEmail(env, email) {
   return users.find(u => String(u.email || '').toLowerCase() === String(email).toLowerCase()) || null;
 }
 
+// One login can cover several homes (migration 2026-12-12b): staff_login_homes
+// links a login to one staff record per home. These two reads are the only way
+// the handlers below find "the login for this staff record" and "the homes of
+// this login", so the rule lives in one place.
+async function homeLinkForStaff(env, staffId) {
+  const r = await REST(env, `staff_login_homes?staff_id=eq.${encodeURIComponent(staffId)}&select=id,login_id,staff_id,facility_id`);
+  if (!r.ok) return { error: true };
+  return { link: (await r.json())[0] || null };
+}
+async function loginHomes(env, loginId) {
+  const r = await REST(env, `staff_login_homes?login_id=eq.${encodeURIComponent(loginId)}&select=id,staff_id,facility_id`);
+  if (!r.ok) return null;
+  return await r.json();
+}
+async function loginById(env, loginId) {
+  const r = await REST(env, `staff_logins?id=eq.${encodeURIComponent(loginId)}&select=id,auth_user_id,staff_id,facility_id,username,login_email,attempts,code_hash`);
+  if (!r.ok) return { error: true };
+  return { login: (await r.json())[0] || null };
+}
+
 async function handleStaffUpsertLogin(request, env) {
   const cors = ssoCors(request);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -497,12 +517,26 @@ async function handleStaffUpsertLogin(request, env) {
   // homes must not share one, or the sign-in check could not tell them apart.
   const taken = await REST(env, `staff_logins?username=ilike.${encodeURIComponent(username)}&select=id,staff_id`);
   if (!taken.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
-  const clash = (await taken.json()).find(r => String(r.staff_id) !== String(staffId));
+  const takenRows = await taken.json();
+  const lk = await homeLinkForStaff(env, staffId);
+  if (lk.error) return json({ error: 'login_lookup_failed' }, 500, cors);
+  let existing = null;
+  if (lk.link) {
+    const got = await loginById(env, lk.link.login_id);
+    if (got.error) return json({ error: 'login_lookup_failed' }, 500, cors);
+    existing = got.login;
+  }
+  const clash = takenRows.find(r => !existing || String(r.id) !== String(existing.id));
   if (clash) return json({ error: 'username_taken' }, 409, cors);
-  const loginEmail = staffLoginEmail(staffId);
-  const ex = await REST(env, `staff_logins?staff_id=eq.${staffId}&select=id,auth_user_id,username`);
-  if (!ex.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
-  const existing = (await ex.json())[0] || null;
+  // A login that covers more than one home belongs to the PERSON. One home's
+  // administrator must not reset it: they would learn the new code and could
+  // sign in as the person into the other homes. The person changes their own.
+  if (existing) {
+    const homes = await loginHomes(env, existing.id);
+    if (!homes) return json({ error: 'login_lookup_failed' }, 500, cors);
+    if (homes.length > 1) return json({ error: 'shared_login' }, 409, cors);
+  }
+  const loginEmail = existing && existing.login_email ? existing.login_email : staffLoginEmail(staffId);
   // Create or reset the auth user. A stored auth_user_id is tried first; a
   // missing or stale one falls back to finding the account by email, then
   // to creating it. Each step is best-effort in sequence — a reset that
@@ -537,8 +571,15 @@ async function handleStaffUpsertLogin(request, env) {
     const w = await REST(env, `staff_logins?id=eq.${existing.id}`, { method: 'PATCH', body: JSON.stringify({ username, code_hash: codeHash, auth_user_id: authUserId, attempts: 0, updated_at: now }) });
     if (!w.ok) return json({ error: 'login_save_failed' }, 500, cors);
   } else {
-    const w = await REST(env, 'staff_logins', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ staff_id: staffId, facility_id: facilityId, username, code_hash: codeHash, login_email: loginEmail, auth_user_id: authUserId, attempts: 0 }) });
+    const loginId = crypto.randomUUID();
+    const w = await REST(env, 'staff_logins', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ id: loginId, staff_id: staffId, facility_id: facilityId, username, code_hash: codeHash, login_email: loginEmail, auth_user_id: authUserId, attempts: 0 }) });
     if (!w.ok) return json({ error: 'login_save_failed' }, 500, cors);
+    const hl = await REST(env, 'staff_login_homes', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ login_id: loginId, staff_id: staffId, facility_id: facilityId }) });
+    if (!hl.ok) {
+      // A login with no home can never sign in; do not leave one behind.
+      await REST(env, `staff_logins?id=eq.${loginId}`, { method: 'DELETE' });
+      return json({ error: 'login_save_failed' }, 500, cors);
+    }
   }
   return json({ ok: true, username, login_email: loginEmail }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
@@ -556,21 +597,75 @@ async function handleStaffRemoveLogin(request, env) {
   const staffId = body && body.staff_id;
   if (!facilityId || !staffId || !/^[0-9a-f-]{36}$/i.test(String(staffId))) return json({ error: 'invalid_request' }, 400, cors);
   if (!(await adminFacility(facilityId, user.id, env))) return json({ error: 'facility_not_found' }, 404, cors);
-  const ex = await REST(env, `staff_logins?staff_id=eq.${staffId}&select=id,auth_user_id,facility_id`);
-  if (!ex.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
-  const existing = (await ex.json()).find(r => String(r.facility_id) === String(facilityId));
-  if (!existing) return json({ ok: true, removed: false }, 200, { ...cors, 'Cache-Control': 'no-store' });
-  // The login is gone, so the account must not keep its seat either — and
-  // the auth user itself is deleted, so the username + code stop working.
-  // If the auth delete fails the row is still removed and the seat is still
-  // taken away, so the account cannot get back in; the failure is logged.
-  if (existing.auth_user_id) {
-    await REST(env, `facility_members?facility_id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(existing.auth_user_id)}`, { method: 'DELETE' });
-    const del = await authAdmin(env, `users/${encodeURIComponent(existing.auth_user_id)}`, { method: 'DELETE' });
-    if (!del.ok) console.warn('title22-learnupon: staff auth user not deleted:', existing.auth_user_id);
+  const lk = await homeLinkForStaff(env, staffId);
+  if (lk.error) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const none = () => json({ ok: true, removed: false }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  if (!lk.link || String(lk.link.facility_id) !== String(facilityId)) return none();
+  const got = await loginById(env, lk.link.login_id);
+  if (got.error) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const login = got.login;
+  // THIS home lets the person go: their seat here and the link here. Their
+  // other homes are not touched. The seat goes first, so a failure later
+  // never leaves a person with access the home meant to take away.
+  if (login && login.auth_user_id) {
+    await REST(env, `facility_members?facility_id=eq.${encodeURIComponent(facilityId)}&user_id=eq.${encodeURIComponent(login.auth_user_id)}`, { method: 'DELETE' });
   }
-  await REST(env, `staff_logins?id=eq.${existing.id}`, { method: 'DELETE' });
-  return json({ ok: true, removed: true }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  await REST(env, `staff_login_homes?id=eq.${encodeURIComponent(lk.link.id)}`, { method: 'DELETE' });
+  const left = login ? await loginHomes(env, login.id) : [];
+  if (login && left && left.length === 0) {
+    // No home left: the login itself goes, and the account with it, so the
+    // username + code stop working.
+    if (login.auth_user_id) {
+      const del = await authAdmin(env, `users/${encodeURIComponent(login.auth_user_id)}`, { method: 'DELETE' });
+      if (!del.ok) console.warn('title22-learnupon: staff auth user not deleted:', login.auth_user_id);
+    }
+    await REST(env, `staff_logins?id=eq.${encodeURIComponent(login.id)}`, { method: 'DELETE' });
+  } else if (login && String(login.staff_id) === String(staffId)) {
+    // The person stays elsewhere; "where it was first made" no longer exists.
+    await REST(env, `staff_logins?id=eq.${encodeURIComponent(login.id)}`, { method: 'PATCH', body: JSON.stringify({ staff_id: null, facility_id: null }) });
+  }
+  return json({ ok: true, removed: true, still_in_other_homes: !!(left && left.length) }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
+
+// A staff member changes their OWN code. The sign-in check reads a hash kept
+// in staff_logins and the account's password is set through the Auth Admin
+// API, so both change together here; changing the password from the app
+// alone would leave the two disagreeing and lock the person out. The old
+// code is asked for, so a phone left unlocked cannot change it quietly, and
+// a wrong old code counts against the same five-try lock as a wrong sign-in.
+async function handleStaffChangeCode(request, env) {
+  const cors = ssoCors(request);
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'not_configured' }, 503, cors);
+  const user = await signedInUser(request, env);
+  if (!user || !user.id) return json({ error: 'not_signed_in' }, 401, cors);
+  let body = {};
+  try { body = await request.json(); } catch { body = {}; }
+  const oldCode = String((body && body.old_code) || '').trim();
+  const newCode = String((body && body.new_code) || '').trim();
+  if (!oldCode) return json({ error: 'invalid_request' }, 400, cors);
+  // The project's password rule: a capital, a small letter and a digit.
+  if (!staffLoginCodeValid(newCode) || !/[a-z]/.test(newCode) || !/[A-Z]/.test(newCode) || !/[0-9]/.test(newCode)) return json({ error: 'invalid_code' }, 400, cors);
+  if (newCode === oldCode) return json({ error: 'same_code' }, 400, cors);
+  const r = await REST(env, `staff_logins?auth_user_id=eq.${encodeURIComponent(user.id)}&select=id,code_hash,attempts`);
+  if (!r.ok) return json({ error: 'login_lookup_failed' }, 500, cors);
+  const login = (await r.json())[0];
+  if (!login) return json({ error: 'no_staff_login' }, 404, cors);
+  if ((login.attempts || 0) >= 5) return json({ error: 'locked' }, 423, cors);
+  if (createHash('sha256').update(oldCode).digest('hex') !== login.code_hash) {
+    await REST(env, `staff_logins?id=eq.${encodeURIComponent(login.id)}`, { method: 'PATCH', body: JSON.stringify({ attempts: (login.attempts || 0) + 1, updated_at: new Date().toISOString() }) });
+    return json({ error: 'wrong_code' }, 403, cors);
+  }
+  const up = await authAdmin(env, `users/${encodeURIComponent(user.id)}`, { method: 'PUT', body: JSON.stringify({ password: newCode, email_confirm: true }) });
+  if (!up.ok) return json({ error: 'auth_user_failed' }, 500, cors);
+  const w = await REST(env, `staff_logins?id=eq.${encodeURIComponent(login.id)}`, { method: 'PATCH', body: JSON.stringify({ code_hash: createHash('sha256').update(newCode).digest('hex'), attempts: 0, updated_at: new Date().toISOString() }) });
+  if (!w.ok) {
+    // Put the password back, so the hash and the account still agree.
+    await authAdmin(env, `users/${encodeURIComponent(user.id)}`, { method: 'PUT', body: JSON.stringify({ password: oldCode }) });
+    return json({ error: 'login_save_failed' }, 500, cors);
+  }
+  return json({ ok: true }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 function page(title, text, status) {
@@ -1359,9 +1454,16 @@ export function enrollmentState(status) {
 export async function resolveOwnStaff(user, env, facilityId) {
   const fac = facilityId ? String(facilityId) : null;
   if (fac && !/^[A-Za-z0-9-]{1,64}$/.test(fac)) return { error: 'facility_not_found' };
-  const logins = await REST(env, `staff_logins?auth_user_id=eq.${encodeURIComponent(user.id)}&select=staff_id,facility_id`);
+  const logins = await REST(env, `staff_logins?auth_user_id=eq.${encodeURIComponent(user.id)}&select=id`);
   if (!logins.ok) return { error: 'staff_lookup_failed' };
-  const loginRows = (await logins.json()).filter(r => !fac || String(r.facility_id) === fac);
+  // One login covers one staff record per home; read every home it covers.
+  let allHomes = [];
+  for (const l of await logins.json()) {
+    const h = await loginHomes(env, l.id);
+    if (!h) return { error: 'staff_lookup_failed' };
+    allHomes = allHomes.concat(h);
+  }
+  const loginRows = allHomes.filter(r => !fac || String(r.facility_id) === fac);
   if (fac && !loginRows.length && !(await isFacilityMember(fac, user.id, env))) return { error: 'facility_not_found' };
   const byId = async (staffId) => {
     const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email`);
@@ -1689,6 +1791,7 @@ export default {
     if (url.pathname === '/api/learnupon/auto-train') return handleAutoTrain(request, env);
     if (url.pathname === '/api/staff/upsert-login') return handleStaffUpsertLogin(request, env);
     if (url.pathname === '/api/staff/remove-login') return handleStaffRemoveLogin(request, env);
+    if (url.pathname === '/api/staff/change-code') return handleStaffChangeCode(request, env);
     if (url.pathname === '/api/learnupon/sync-completions') return handleStaffSyncCompletions(request, env);
     if (url.pathname === '/api/learnupon/my-courses') return handleMyCourses(request, env);
     if (url.pathname === '/api/learnupon/my-launch') return handleMyLaunch(request, env);
