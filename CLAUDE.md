@@ -1349,6 +1349,19 @@ pin its search_path and schema-qualify every name.
 object, not its body. `t22Fetch` now captures the body and `authErrorText()`
 shows it; never render `error.message` from auth directly.
 
+## Screen lock and idle slides (2026-12-13)
+
+`t22-lock.js` and `t22-idle.js`, loaded by index.html and mar.html. After 5
+idle minutes the screen shows picture slides; a touch asks for this person's
+4-digit PIN (hashed, this device only), and the page is as it was left. A
+screen cover, not security. Forgotten PIN: sign out and sign in again.
+
+The slides are public to the room: **nothing about any resident**, only the
+clock, counts, the menu / activities / notice typed under Idle screen
+(administrator or supervisor, localStorage on that device), and tips with a
+named source. No music and no YouTube: public-performance licences and
+personal-use terms. Pictures over words (the owner: busy people hate reading).
+
 ## Known open bugs
 
 None outstanding in the app itself. Everything this list carried has been
