@@ -1806,7 +1806,7 @@ async function cornerActiveResidents(token, facilityId) {
     `${BINDER_CORNER_URL}/binder/state?facility=${encodeURIComponent(facilityId)}&active=1`,
     { headers: { 'Authorization': 'Bearer ' + token } }
   );
-  if (!res.ok) throw new Error('corner state read failed: HTTP ' + res.status);
+  if (!res.ok) throw Object.assign(new Error('corner state read failed: HTTP ' + res.status), { status: res.status });
   const body = await res.json().catch(() => null);
   if (!body || !Array.isArray(body.residents)) throw new Error('corner state read failed: no residents list');
   return body.residents.length;
@@ -2091,11 +2091,31 @@ async function handleBinderFreeOpen(request, env) {
   // the one direction this route may never err in.
   let activeResidents = 0;
   let billable = 0;
-  try {
+  const countAll = async () => {
+    activeResidents = 0;
+    billable = 0;
     for (const fid of binderHomes) {
       const count = await cornerActiveResidents(token, fid);
       activeResidents += count;
       billable += Math.max(0, count - 2);
+    }
+  };
+  try {
+    try {
+      await countAll();
+    } catch (e) {
+      // 403: the corner will not read a home whose door was never stamped, so
+      // a first-time free home could not be counted and never opened. Stamp,
+      // count, and take the stamp back unless the account owes nothing.
+      if (!e || e.status !== 403) throw e;
+      if (!await patchProfile(env, user.id, { title22_binder_addon: true })) throw e;
+      let free = false;
+      try {
+        await countAll();
+        free = billable === 0;
+      } finally {
+        if (!free) await patchProfile(env, user.id, { title22_binder_addon: false });
+      }
     }
   } catch (e) {
     console.error('binder-free-open corner read failed:', (e && e.message) || String(e));
