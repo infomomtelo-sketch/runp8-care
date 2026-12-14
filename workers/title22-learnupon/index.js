@@ -59,7 +59,7 @@
 // Web Crypto has no MD5 in Node, and the test runs the real file under Node.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { runOwner, runAllActive, startAccount, endAccount } from './auto-training.js';
+import { runOwner, runAllActive, startAccount, endAccount, wantedFor } from './auto-training.js';
 import { enrollHome } from './enroll-home.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -688,7 +688,7 @@ async function readInvite(token, env) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { dead: true };
   if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return { down: true };
   const h = hashToken(token);
-  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,expires_at,revoked_at,use_count`);
+  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,staff_id,facility_id,expires_at,revoked_at,use_count`);
   if (!r.ok) return { down: true };
   const inv = (await r.json())[0];
   if (!inv || inv.revoked_at || !(new Date(inv.expires_at) > new Date())) return { dead: true };
@@ -911,6 +911,49 @@ async function lastStaffJoin(env) {
   } catch { return null; }
 }
 
+// What a training link opens for a home that paid for Staff Training: its
+// bundle plus the samples, the same list the automatic flow uses. Only the
+// purchase flag counts (the partner agreement: no free paid courses), so a
+// trial, a free home and the sample home get the samples. null = samples.
+// The training the administrator chose for this person, or null. A separate
+// read so a database without the column yet behaves as "nothing chosen".
+async function staffPlan(env, staffId) {
+  if (!staffId) return null;
+  try {
+    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=training_plan`);
+    return r.ok ? (((await r.json())[0] || {}).training_plan || null) : null;
+  } catch { return null; }
+}
+
+async function paidCourseIds(env, facilityId, staffId) {
+  try {
+    if (!facilityId) return null;
+    const f = await REST(env, `facilities?id=eq.${encodeURIComponent(facilityId)}&select=user_id,name,facility_type,training_bundle,is_demo`);
+    const home = f.ok ? (await f.json())[0] : null;
+    if (!home || !home.user_id || home.is_demo === true || /\((sample|demo)\)/i.test(String(home.name || ''))) return null;
+    const p = await REST(env, `profiles?id=eq.${encodeURIComponent(home.user_id)}&select=title22_training_included&limit=1`);
+    const prof = p.ok ? (await p.json())[0] : null;
+    if (!prof || prof.title22_training_included !== true) return null;
+    // An ARF administrator's choice of 8 or 12 hours for this person wins over
+    // the home's. RCFE initial and annual open the same courses.
+    const arfHours = /^(arf8|arf12)_/.exec(await staffPlan(env, staffId) || '');
+    return wantedFor(arfHours ? { ...home, training_bundle: arfHours[1] } : home, staffCourseIds(env)).courseIds;
+  } catch { return null; }
+}
+
+// Enrolls the person who just tapped "Start my training". For a paid home,
+// only the courses they do not already hold are asked for, so a later tap
+// never re-enrolls a finished course.
+async function joinFromLink(env, inv) {
+  const paid = staffGroupReady(env) ? await paidCourseIds(env, inv.facility_id, inv.staff_id) : null;
+  if (!paid) return joinStaffGroup(env, inv);
+  const have = await listEnrollmentsByEmail(env, inv.learner_email).catch(() => ({}));
+  const held = new Set((have.enrollments || []).map(e => e.course_id));
+  const wanted = paid.filter(id => !held.has(id));
+  if (!wanted.length) return { status: 'ready', steps: [] };
+  return joinStaffGroup(env, inv, wanted);
+}
+
 async function handleStaffGo(token, env) {
   const r = await readInvite(token, env);
   if (r.dead) return deadPage();
@@ -922,7 +965,7 @@ async function handleStaffGo(token, env) {
     body: JSON.stringify({ last_used_at: new Date().toISOString(), use_count: (inv.use_count || 0) + 1 }),
   }).catch(() => null);
 
-  const g = await joinStaffGroup(env, inv);
+  const g = await joinFromLink(env, inv);
   if (g.status === 'failed') console.warn('title22-learnupon: staff courses not all set up:', g.note);
   if (g.status !== 'off') await logStaffJoin(env, inv, g);
 
@@ -1170,6 +1213,59 @@ async function ensureLearnerLink(env, email, staffId, facilityId, userId) {
       body: JSON.stringify({ learner_email: email, staff_id: staffId, facility_id: facilityId, linked_by: userId }),
     }).catch(() => null);
   } catch { /* the sync already filed the completion; the link is a bonus */ }
+}
+
+// ---- Pull finished courses onto the record, with nobody pressing anything --
+// The webhook is one way in; this is the other, so a completion still reaches
+// the training record if the portal never sends it, or sent it before the
+// course had hours. Each cron run reads a few linked learners' enrollments,
+// taking turns, and files what is finished and not yet on the record.
+export const SYNC_LEARNERS_PER_RUN = 5;
+const SYNC_FILES_PER_RUN = 8;   // the rest wait for the next turn
+export async function syncCompletionsRun(env, now = Date.now()) {
+  const out = { learners: 0, filed: 0 };
+  const [lk, cat] = await Promise.all([
+    REST(env, 'learnupon_learner_links?select=learner_email,staff_id,facility_id,created_at&order=created_at.desc&limit=1000'),
+    REST(env, 'title22_course_catalog?external_ref=not.is.null&select=external_ref'),
+  ]);
+  if (!lk.ok || !cat.ok) return { ...out, error: 'lookup_failed' };
+  const hasHours = new Set((await cat.json()).map(c => String(c.external_ref)));
+  const byEmail = new Map();   // newest link first
+  for (const l of await lk.json()) {
+    if (!l || !l.learner_email) continue;
+    if (!byEmail.has(l.learner_email)) byEmail.set(l.learner_email, []);
+    byEmail.get(l.learner_email).push(l);
+  }
+  const emails = [...byEmail.keys()].sort();
+  if (!emails.length || !hasHours.size) return out;
+  const turns = Math.ceil(emails.length / SYNC_LEARNERS_PER_RUN);
+  const start = (Math.floor(now / 900000) % turns) * SYNC_LEARNERS_PER_RUN;
+
+  for (const email of emails.slice(start, start + SYNC_LEARNERS_PER_RUN)) {
+    out.learners++;
+    const listed = await listEnrollmentsByEmail(env, email).catch(() => ({ error: 'unreachable' }));
+    if (listed.error) continue;
+    const done = listed.enrollments.filter(e => DONE.has(String(e.status || '').toLowerCase())
+      && e.id != null && hasHours.has(String(e.course_id)) && e.date_completed && !isNaN(new Date(e.date_completed)));
+    if (!done.length) continue;
+    const refs = encodeURIComponent('(' + done.map(e => `"learnupon:${e.id}"`).join(',') + ')');
+    const prior = await REST(env, `staff_trainings?source_ref=in.${refs}&select=source_ref`);
+    if (!prior.ok) continue;
+    const filed = new Set((await prior.json()).map(r => r.source_ref));
+    for (const e of done) {
+      if (filed.has(`learnupon:${e.id}`) || out.filed >= SYNC_FILES_PER_RUN) continue;
+      // The same rule as the webhook: the link in place when the course was
+      // finished; if every link is newer, the first one.
+      const links = byEmail.get(email);
+      const link = links.find(l => new Date(l.created_at) <= new Date(e.date_completed)) || links[links.length - 1];
+      const r = await fileCompletion(env, {
+        staffId: link.staff_id, facilityId: link.facility_id, learnerEmail: email,
+        courseId: e.course_id, enrollmentId: e.id, completedAt: e.date_completed, status: e.status,
+      });
+      if (r.status === 'recorded') out.filed++;
+    }
+  }
+  return out;
 }
 
 async function handleStaffSyncCompletions(request, env) {
@@ -1538,7 +1634,7 @@ export async function resolveOwnStaff(user, env, facilityId) {
   const loginRows = allHomes.filter(r => !fac || String(r.facility_id) === fac);
   if (fac && !loginRows.length && !(await isFacilityMember(fac, user.id, env))) return { error: 'facility_not_found' };
   const byId = async (staffId) => {
-    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email`);
+    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email,active`);
     if (!r.ok) return null;
     return (await r.json())[0] || null;
   };
@@ -1589,6 +1685,38 @@ export async function ensureLearnerByEmail(env, email, name) {
   return { user: u, created: true };
 }
 
+const ownLearnerEmail = (staff) => String(staff.email || '').trim().toLowerCase() || staffLearnerEmail(staff.id);
+
+// Enrolls an active staff member of a paid home in whatever their bundle still
+// lacks. True when something was asked for. A failure only logs: the list of
+// what they already hold still shows.
+async function addMissingPaidCourses(env, staff, email, userId, enrollments) {
+  if (staff.active !== true || !staffGroupReady(env)) return false;
+  const paid = await paidCourseIds(env, staff.facility_id, staff.id);
+  if (!paid) return false;
+  const held = new Set(enrollments.map(e => e.course_id));
+  const wanted = paid.filter(id => !held.has(id));
+  if (!wanted.length) return false;
+  const name = splitName(staff.full_name || '');
+  const inv = { learner_email: email, first_name: name.first || null, last_name: name.last || null };
+  // Linked first, so a course finished today files to this person.
+  await ensureLearnerLink(env, email, staff.id, staff.facility_id, userId);
+  const g = await joinStaffGroup(env, inv, wanted);
+  if (g.status === 'failed') console.warn('title22-learnupon: sign-in enroll failed:', g.note);
+  await logStaffJoin(env, inv, g, 'title22_signin_enroll');
+  return true;
+}
+
+// Hours already on this person's training record from portal courses.
+async function recordedHours(env, staffId) {
+  const out = new Map();
+  try {
+    const r = await REST(env, `staff_trainings?staff_id=eq.${encodeURIComponent(staffId)}&source_ref=like.learnupon:*&select=source_ref,hours`);
+    if (r.ok) for (const t of await r.json()) out.set(t.source_ref, (out.get(t.source_ref) || 0) + Number(t.hours || 0));
+  } catch { /* the list still shows without hours */ }
+  return out;
+}
+
 async function handleMyCourses(request, env) {
   const cors = ssoCors(request);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -1605,10 +1733,17 @@ async function handleMyCourses(request, env) {
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ state: 'no_staff_record', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id, name: own.staff.full_name || 'Staff member' };
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ ...base, state: 'no_email', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
-  const listed = await listEnrollmentsByEmail(env, email);
+  // Same address the training link uses: the record's email, else the
+  // made-up one, so a staff login with no email still has courses.
+  const email = ownLearnerEmail(own.staff);
+  let listed = await listEnrollmentsByEmail(env, email);
   if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
+  // A paid home's staff get any missing bundle course just by opening this.
+  if (await addMissingPaidCourses(env, own.staff, email, user.id, listed.enrollments)) {
+    const again = await listEnrollmentsByEmail(env, email);
+    if (!again.error) listed = again;
+  }
+  const hours = await recordedHours(env, own.staff.id);
   const order = { in_progress: 0, not_started: 1, done: 2 };
   const sampleIds = staffCourseIds(env);
   const entitled = await accountTrainingEntitled(env, own.staff.facility_id);
@@ -1621,10 +1756,10 @@ async function handleMyCourses(request, env) {
     return {
       enrollment_id: e.id, course_id: e.course_id, course_name: e.course_name || 'A course',
       status: e.status, state: st.state, label: st.label, date_completed: e.date_completed,
-      sample, locked,
+      sample, locked, hours: hours.get('learnupon:' + e.id) || 0,
     };
   }).sort((a, b) => (order[a.state] - order[b.state]) || String(a.course_name).localeCompare(String(b.course_name)));
-  return json({ ...base, state: 'ok', learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  return json({ ...base, state: 'ok', plan: await staffPlan(env, own.staff.id), learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 async function handleMyLaunch(request, env) {
@@ -1646,8 +1781,7 @@ async function handleMyLaunch(request, env) {
   if (own.error === 'facility_not_found') return json({ error: 'facility_not_found' }, 404, cors);
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ error: 'no_staff_record' }, 404, cors);
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ error: 'no_email_on_file' }, 409, cors);
+  const email = ownLearnerEmail(own.staff);
   // The enrollment must be this learner's own: the launch signs the
   // caller in as themselves and nowhere else, and this check is what
   // proves the course they tapped is one of theirs.
@@ -1670,6 +1804,8 @@ async function handleMyLaunch(request, env) {
   // proved the learner exists under this email.
   const ensured = await ensureLearnerByEmail(env, email, splitName(own.staff.full_name || '')).catch(() => ({ error: 'unreachable' }));
   if (ensured.error) console.warn('title22-learnupon: my-launch learner check failed:', ensured.error);
+  // Linked before they leave, so what they finish files to this person.
+  await ensureLearnerLink(env, email, own.staff.id, own.staff.facility_id, user.id);
   const ts = Math.floor(Date.now() / 1000);
   // redirect_uri is the portal's documented way to open one course for
   // the signed-in learner: /enrollments/<id> launches that enrollment.
@@ -1710,8 +1846,7 @@ async function handleMySamples(request, env) {
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ state: 'no_staff_record' }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id };
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ ...base, state: 'no_email' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const email = ownLearnerEmail(own.staff);
   if (!staffCourseIds(env).length) return json({ ...base, state: 'not_configured' }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const name = splitName(own.staff.full_name || '');
   const made = await makeStaffInvite(own.staff.id, own.staff.facility_id, user.id, name, email, env);
@@ -1942,6 +2077,11 @@ export default {
   // unsent emails. Does nothing until enrollment is configured.
   async scheduled(event, env, ctx) {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !staffGroupReady(env)) return;
-    ctx.waitUntil(runAllActive(env, autoDeps, 10).then(r => console.log('title22-learnupon: auto training ran for', r.length, 'account(s)')));
+    ctx.waitUntil(runAllActive(env, autoDeps, 10)
+      .then(r => console.log('title22-learnupon: auto training ran for', r.length, 'account(s)'))
+      .catch(e => console.error('title22-learnupon: auto training failed:', (e && e.message) || e))
+      .then(() => syncCompletionsRun(env))
+      .then(r => console.log('title22-learnupon: completion sync read', r.learners, 'learner(s), filed', r.filed, r.error || ''))
+      .catch(e => console.error('title22-learnupon: completion sync failed:', (e && e.message) || e)));
   },
 };

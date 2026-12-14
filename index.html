@@ -1899,7 +1899,7 @@
 
       <!-- TEAM -->
       <div id="tab-team" style="display:none">
-        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal()">+ Make login</button><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal(null,'existing')">+ Add existing login</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
+        <div class="page-header"><h1>Team Access</h1><div style="display:flex;gap:8px"><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal()">+ Make login</button><button class="btn btn-outline" style="font-size:13px" onclick="makeAllStaffLogins(this)">Make logins for all staff</button><button class="btn btn-outline" style="font-size:13px" onclick="showStaffLoginModal(null,'existing')">+ Add existing login</button><button class="btn btn-primary" style="font-size:13px" onclick="showInviteModal()">+ Invite Member</button></div></div>
         <!-- One card per role in ROLE_ACCESS. In-House Caregiver was added to
              both role dropdowns and missed here, so this grid described four
              roles while the invite form offered five. -->
@@ -1929,7 +1929,7 @@
         <div class="modal-overlay" id="staff-login-modal">
           <div class="modal">
             <div class="modal-header"><h3 id="staff-login-modal-title">Make a staff login</h3><button class="modal-close" onclick="closeStaffLoginModal()">×</button></div>
-            <p id="staff-login-help" style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
+            <p id="staff-login-help" style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app/staff, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
             <div class="form-group"><label>Staff member</label><select id="staff-login-staff"></select></div>
             <div class="form-group"><label>Username</label><div style="display:flex;gap:8px"><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off" style="flex:1;min-width:0"/><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-username-input',this)">Copy</button></div></div>
             <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1;min-width:0"><input type="text" id="staff-login-code-input" placeholder="6+ characters, a capital and a small letter" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" id="staff-login-gen-btn" onclick="generateStaffLoginCode()">Generate</button><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-code-input',this)">Copy</button></div></div>
@@ -2752,6 +2752,12 @@ function t22PlaceMyCourses(){
   if(!card||!slot)return;
   let hasTraining=false;
   try{hasTraining=allowedTabs().includes('training');}catch(e){}
+  if(t22IsStaffLogin()){
+    ['#nav-lessons','#menu-lessons','#tab-lessons h1'].forEach(sel=>{
+      const el=document.querySelector(sel);if(!el)return;
+      el.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace('Lessons','Training');else if(n.textContent.trim()==='Lessons')n.textContent='Training';});
+    });
+  }
   if(!hasTraining&&card.parentNode!==slot)slot.appendChild(card);
 }
 async function loadMyCourses(){
@@ -2782,6 +2788,12 @@ async function loadMyCourses(){
     }
     show('');
     t22MyCoursesList = data.courses || [];
+    const doneCount = t22MyCoursesList.filter(c => c.state === 'done').length;
+    const doneHours = t22MyCoursesList.reduce((n, c) => n + (Number(c.hours) || 0), 0);
+    const summaryHtml = t22MyCoursesList.length
+      ? '<div style="font-size:13px;font-weight:600">' + doneCount + ' of ' + t22MyCoursesList.length + ' courses finished · ' + doneHours + ' h recorded</div>'
+        + '<div style="font-size:12px;color:var(--text2)">For a certificate, open the finished course.</div>'
+      : '';
     // The free samples, offered until one is on the list: the signup
     // page promises them by name, and this button is the door. An older
     // Worker does not send samples_open and the block simply never
@@ -2794,11 +2806,20 @@ async function loadMyCourses(){
         + '<button type="button" class="btn btn-primary btn-sm" style="font-size:12px;margin-top:8px" onclick="enrollMySamples()">Add the free samples</button>'
         + '</div>'
       : '';
+    t22MyCoursesName = data.name || '';
+    const planLabel = T22_TRAINING_PLANS[data.plan];
+    const assignedHtml = planLabel
+      ? '<div style="font-size:14px">Your training: <strong>' + esc(planLabel) + '</strong></div>'
+        + (data.plan === 'rcfe_initial' ? '<div style="font-size:12px;color:var(--text2)">Hands-on hours are done at the home and added by your administrator.</div>' : '')
+      : '';
+    const reportHtml = t22MyCoursesList.some(c => c.state === 'done' && !c.sample)
+      ? '<button type="button" class="btn btn-outline" style="font-size:13px" onclick="printMyCompletionReport()">Completion report</button>'
+      : '';
     if(!t22MyCoursesList.length){
-      out.innerHTML = '<div style="font-size:13px;color:var(--text2)">No courses yet.</div>' + samplesHtml; return;
+      out.innerHTML = assignedHtml + '<div style="font-size:13px;color:var(--text2)">No courses yet.</div>' + samplesHtml; return;
     }
     const anyLocked = t22MyCoursesList.some(c => c.locked);
-    out.innerHTML = t22MyCoursesList.map(c => {
+    out.innerHTML = assignedHtml + summaryHtml + reportHtml + t22MyCoursesList.map(c => {
       const badge = c.state === 'done' ? '<span class="badge badge-green">Done</span>'
         : c.locked ? '<span class="badge badge-gray">Paused</span>'
         : c.state === 'in_progress' ? '<span class="badge badge-amber">In progress</span>'
@@ -2807,15 +2828,31 @@ async function loadMyCourses(){
       const action = c.locked
         ? '<div style="font-size:12px;color:var(--text2);margin-top:8px">Training is not on for this account.</div>'
         : '<button type="button" class="btn btn-primary btn-sm" style="font-size:12px;margin-top:8px" onclick="openMyCourse(' + Number(c.enrollment_id || 0) + ',' + Number(c.course_id || 0) + ')">Open course</button>';
+      const hoursLine = Number(c.hours) > 0 ? '<div style="font-size:12px;color:var(--text2);margin-top:4px">' + Number(c.hours) + ' h on your training record</div>' : '';
       return '<div style="background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;font-size:13px">'
         + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-weight:600">' + esc(c.course_name || 'A course') + '</span>' + badge + '</div>'
-        + sampleTag
+        + sampleTag + hoursLine
         + action
         + '</div>';
     }).join('')
       + (anyLocked ? '<div style="font-size:12px;color:var(--text2);line-height:1.6">Paused courses come back with a package or the training add-on. Your progress and certificates stay.</div>' : '')
       + samplesHtml;
   }catch(e){ card.style.display = ''; show('Could not load your courses. Try again.', true); }
+}
+// The signed-in person's finished courses that are on the training record, in
+// the same printable form the administrator uses (the latest year).
+let t22MyCoursesName='';
+function printMyCompletionReport(){
+  const entries=(t22MyCoursesList||[]).filter(c=>c.state==='done'&&!c.sample&&Number(c.hours)>0).map(c=>{
+    const d=new Date(c.date_completed||'');
+    return{topic:c.course_name,hours:c.hours,training_date:isNaN(d)?'':d.toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'})};
+  });
+  const years=t22ReportYears(entries);
+  if(!years.length){t22Toast('No finished course is on your training record yet.');return;}
+  const w=window.open('','_blank');
+  if(!w){t22Toast('Allow pop-ups to print the report.');return;}
+  w.document.write(t22TrainingReportHtml({facilityName:(currentFacility&&currentFacility.name)||'',staffName:t22MyCoursesName||'Staff',year:years[0],entries}));
+  w.document.close();w.focus();
 }
 // One tap on a course: the tab opens first so a pop-up blocker does not
 // swallow it, then the Worker builds the signed link that opens this
@@ -2880,6 +2917,38 @@ async function makeStaffTrainingLink(){
   if(!staffId){show('Pick the staff member first, in "Log completed courses as training for".',true);return;}
   await requestStaffTrainingLink(staffId,pick.selectedOptions[0]?pick.selectedOptions[0].textContent:'this staff member',out,show);
 }
+// ---- The administrator chooses each person's training (2026-12-14) ----------
+// Staff never choose: they see it and take the courses.
+const T22_TRAINING_PLANS={rcfe_initial:'RCFE Initial',rcfe_annual:'RCFE Annual',arf8_annual:'ARF Annual, 8 hours',arf12_annual:'ARF Annual, 12 hours'};
+function t22CanChooseTraining(){return !demoMode&&currentUserRole==='administrator'&&['rcfe','arf'].includes(t22FacType());}
+function openTrainingChoice(staffId){
+  const s=(staffList||[]).find(x=>x.id===staffId);if(!s||!t22CanChooseTraining())return;
+  const type=t22FacType();
+  let m=document.getElementById('training-choice-modal');
+  if(!m){m=document.createElement('div');m.id='training-choice-modal';m.className='modal-overlay';
+    m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});document.body.appendChild(m);}
+  const options=Object.keys(T22_TRAINING_PLANS).filter(k=>k.startsWith(type)).map(k=>`<label style="display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px;font-size:15px"><input type="radio" name="training-plan" value="${k}"${s.training_plan===k?' checked':''}> ${esc(T22_TRAINING_PLANS[k])}</label>`).join('');
+  m.innerHTML=`<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:4px">Training for ${esc(s.full_name||s.name||'this person')}</div>
+    <div style="font-size:13px;color:var(--text2);margin-bottom:12px">This home is ${type.toUpperCase()}. ${type==='rcfe'?'Initial and Annual open the same online courses. Initial training also needs hands-on hours, done at the home.':''}</div>
+    ${options}<div id="tc-msg" style="font-size:13px;color:var(--red);margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-primary" style="flex:1" onclick="saveTrainingChoice('${esc(s.id)}',this)">Save</button><button class="btn btn-outline" onclick="document.getElementById('training-choice-modal').classList.remove('open')">Cancel</button></div></div>`;
+  m.classList.add('open');
+}
+async function saveTrainingChoice(staffId,btn){
+  const msg=document.getElementById('tc-msg');
+  const picked=document.querySelector('input[name="training-plan"]:checked');
+  if(!picked){msg.textContent='Choose one first.';return;}
+  btn.disabled=true;
+  const{error}=await sb.from('staff').update({training_plan:picked.value}).eq('id',staffId);
+  btn.disabled=false;
+  if(error){msg.textContent=/training_plan/.test(error.message||'')?'Not set up yet: run migrations/2026-12-14b_title22_staff_training_plan.sql in Supabase.':'Could not save. '+error.message;return;}
+  const s=(staffList||[]).find(x=>x.id===staffId);if(s)s.training_plan=picked.value;
+  document.getElementById('training-choice-modal').classList.remove('open');
+  renderStaff();
+  t22Toast('Saved. The courses appear when they open Training.');
+  try{track('staff_training_chosen',{plan:picked.value});}catch(e){}
+}
+
 // Staff card: "Training link" opens a small window with the link for that person.
 function openStaffTrainingLink(staffId){
   const s=(staffList||[]).find(x=>x.id===staffId);
@@ -3947,6 +4016,7 @@ function t22ClearStartHere(){
   document.querySelectorAll('.t22-start-chip,#t22-menu-hint').forEach(el=>el.remove());
 }
 function maybeIntroNav(){
+  if(t22IsStaffLogin())return; // staff land on their courses with nothing on top
   if(demoMode||!currentFacility)return;
   try{if(localStorage.getItem(NAV_INTRO_SEEN))return;}catch(e){return;}
   setTimeout(()=>{
@@ -6985,7 +7055,16 @@ async function initFacility(){
 // from loading.
 function t22FirstLanding(){
   try{
-    if(demoMode||!currentUser||!t22Entitled)return;
+    if(demoMode||!currentUser)return;
+    // A staff login opens on its own courses, once per person per tab.
+    if(t22IsStaffLogin()){
+      const k='title22_staff_landing_'+currentUser.id;
+      if(sessionStorage.getItem(k)||!allowedTabs().includes('lessons'))return;
+      sessionStorage.setItem(k,'1');
+      switchTab('lessons');
+      return;
+    }
+    if(!t22Entitled)return;
     if(sessionStorage.getItem('title22_first_landing'))return;
     sessionStorage.setItem('title22_first_landing','1');
 
@@ -7807,10 +7886,32 @@ function t22ShortNotice(anchorId,html){
 function t22Num(n){return Number(n).toLocaleString();}
 let complianceDocsShort=null;   // {read,total} when the readiness read stopped early
 
+// Logged training hours per staff member (portal courses and hand entries), so
+// readiness can count initial training from the hours themselves.
+let complianceTraining={};
+async function loadComplianceTraining(){
+  complianceTraining={};
+  if(!currentFacility)return;
+  const fid=currentFacility.id;
+  const{data}=await t22SelectAll(o=>sb.from('staff_trainings').select('*',o).eq('facility_id',fid).order('id'));
+  if(!currentFacility||currentFacility.id!==fid)return;
+  (data||[]).forEach(r=>{if(r.staff_id)(complianceTraining[r.staff_id]||(complianceTraining[r.staff_id]=[])).push(r);});
+}
+// True when the staff record says initial training is done, or the logged
+// hours meet every RCFE initial requirement (hands-on hours included).
+function t22InitialDone(s){
+  if(s.initial_training_complete===true||s.initial_training_completed===true)return true;
+  if(t22FacType()!=='rcfe'||!window.T22Training||!s.hire_date)return false;
+  const firstAidOnFile=!!(s.first_aid_cert_date||s.first_aid_cert_expiry);
+  return window.T22Training.initialStatus(complianceTraining[s.id]||[],s.hire_date,new Date().toISOString().split('T')[0],{firstAidOnFile}).status==='complete';
+}
+
 async function loadComplianceDocs(){
   complianceDocs={staff:{},resident:{}};
   complianceDocsShort=null;
   if(!currentFacility)return;
+  await loadComplianceTraining();
+  if(window.staffList&&staffList.length)renderStaff();
   const{data,total,error}=await t22SelectAll(o=>sb.from('documents')
     .select('id,staff_id,resident_id,doc_type,issued_at,expires_at,uploaded_at',o)
     .eq('facility_id',currentFacility.id).order('uploaded_at',{ascending:false}).order('id'));
@@ -7845,6 +7946,8 @@ function evaluateCompliance(){
       else if(!doc&&!claimed)level='missing';
       else if(!doc&&claimed)level='unverified';
       else if(days!==null&&days<=30)level='soon';
+      // Hours on the training record are the proof for initial training.
+      if(req.docType==='training_cert'&&level!=='expired'&&t22InitialDone(rec))level=null;
       const met=level!=='expired'&&level!=='missing';
       out.total++;
       if(met)out.met++;
@@ -8581,7 +8684,7 @@ function staffCertStatus(s){
   const missingDocs=[];
   if(!s.livescan_cleared)missingDocs.push('LiveScan');
   if(!s.mandated_reporter_completed)missingDocs.push('Mandated Reporter');
-  if(!arf&&!s.initial_training_complete&&!s.initial_training_completed)missingDocs.push('Initial training');
+  if(!arf&&!t22InitialDone(s))missingDocs.push('Initial training');
   return{expired,soon,missingDocs};
 }
 
@@ -8659,7 +8762,7 @@ function renderStaff(){
       {label:'First Aid',date:s.first_aid_cert_expiry,done:!!s.first_aid_cert_date},
       {label:'LiveScan',done:s.livescan_cleared===true,noDate:true},
       {label:'Mandated Reporter',done:s.mandated_reporter_completed===true,noDate:true},
-      ...(t22FacType()==='arf'?[]:[{label:'Initial training',done:(s.initial_training_complete===true||s.initial_training_completed===true),noDate:true}]),
+      ...(t22FacType()==='arf'?[]:[{label:'Initial training',done:t22InitialDone(s),noDate:true}]),
     ];
     const certHtml=certRows.map(c=>{
       let icon,col,text;
@@ -8677,6 +8780,7 @@ function renderStaff(){
         ${statusBadge}
       </div>
       <div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 12px;margin-bottom:10px">${certHtml}</div>
+      ${t22CanChooseTraining()&&s.active===true?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin-bottom:10px"><span style="color:var(--text2)">Training: <strong style="color:var(--text)">${esc(T22_TRAINING_PLANS[s.training_plan]||'Not chosen')}</strong></span><button class="btn btn-outline" style="font-size:12px;padding:6px 10px" onclick="openTrainingChoice('${esc(s.id)}')">Choose training</button></div>`:''}
       <div style="display:flex;gap:8px">
         <button class="btn btn-outline" style="flex:1;font-size:12px;padding:6px" onclick="openStaffModal('${esc(s.id)}')">Edit</button>
         ${canSendTrainingLink()&&s.active===true?`<button class="btn btn-outline" style="flex:1;font-size:12px;padding:6px" onclick="openStaffTrainingLink('${esc(s.id)}')">Training link</button>`:''}
@@ -11852,6 +11956,7 @@ async function telloPartnerNews(){
   if(panel&&!panel.classList.contains('open')&&!busy)toggleTelloDock();
   else renderTelloDock();
   if(document.getElementById('tab-training')?.style.display!=='none')loadTrainings();
+  loadComplianceDocs().then(refreshDashboard);
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible')telloPartnerNews();
@@ -13629,7 +13734,7 @@ async function showStaffLoginModal(staffId,mode){
   const help=document.getElementById('staff-login-help');
   if(help)help.textContent=existingMode
     ?'For a person who already has a Title22 login in another home, such as a reliever or a caregiver moving here. Choose their staff record in this home, then type the username and code they already use. Ask them for it: typing it is how they agree to be added. They keep the same username and code, and this home will show in their list of homes. Their role here is the one on this home\u2019s staff record.'
-    :'A username and code for one staff member. Hand them over in person, by text, or by call \u2014 they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.';
+    :'A username and code for one staff member. Hand them over in person, by text, or by call \u2014 they open title22.app/staff, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.';
   const gen=document.getElementById('staff-login-gen-btn');if(gen)gen.style.display=existingMode?'none':'';
   const sbtn=document.getElementById('staff-login-save-btn');if(sbtn)sbtn.textContent=existingMode?'Add login':'Save login';
   codeEl.value='';
@@ -13707,6 +13812,59 @@ async function saveStaffLogin(){
   closeStaffLoginModal();
   t22Toast('Login saved for '+staffName+' \u2014 username '+username+'. Give them the code; it will not be shown again.');
   loadTeam();
+}
+// Every active staff member with no login yet gets a username and code, shown
+// once. One Worker call each, the same one Make login uses.
+async function makeAllStaffLogins(btn){
+  if(demoMode)return;
+  if(!canTeam()){alert('Only the Administrator can make staff logins.');return;}
+  const{data:people,error:pErr}=await sb.from('staff').select('id,full_name').eq('facility_id',currentFacility.id).eq('active',true).order('full_name');
+  const{data:logins,error:lErr}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
+  if(pErr||lErr){t22Toast('Could not read your staff list. Reload and try again.');return;}
+  const have=new Set((logins||[]).map(l=>String(l.staff_id)));
+  const todo=(people||[]).filter(p=>!have.has(String(p.id)));
+  if(!todo.length){t22Toast('Every active staff member already has a login.');return;}
+  if(!confirm('Make a username and code for '+todo.length+' staff member'+(todo.length===1?'':'s')+'? Each one can then sign in to this home as a Caregiver. The codes are shown once.'))return;
+  const session=(await sb.auth.getSession()).data.session;
+  if(!session||!session.access_token){t22Toast('Sign in again, then try again.');return;}
+  const label=btn&&btn.textContent;
+  if(btn){btn.disabled=true;btn.textContent='Making logins…';}
+  const made=[],failed=[];
+  try{
+    for(const p of todo){
+      let base=t22StaffLoginSuggestUsername(p.full_name)||'staff';
+      if(base.length<3)base+='staff';
+      base=base.slice(0,28);
+      let done=false;
+      for(let n=1;n<=9&&!done;n++){
+        const username=base+(n>1?n:''),code=t22StaffLoginRandomCode();
+        const res=await fetch(LEARNUPON_STAFF_LOGIN_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id,staff_id:p.id,username,code})}).catch(()=>null);
+        const data=res?await res.json().catch(()=>({})):{};
+        if(res&&res.ok){made.push({name:p.full_name||'Staff member',username,code});done=true;}
+        else if(data.error!=='username_taken')break;
+      }
+      if(!done)failed.push(p.full_name||'Staff member');
+    }
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent=label;}
+    showNewStaffLogins(made,failed);
+    loadTeam();
+  }
+}
+function showNewStaffLogins(made,failed){
+  const old=document.getElementById('staff-logins-new');if(old)old.remove();
+  const m=document.createElement('div');m.id='staff-logins-new';m.className='modal-overlay open';
+  const text=made.map(x=>x.name+'\ntitle22.app/staff\nUsername: '+x.username+'\nCode: '+x.code).join('\n\n');
+  m.innerHTML='<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:6px">'+made.length+' login'+(made.length===1?'':'s')+' made</div>'
+    +'<div style="font-size:13px;color:var(--text2);margin-bottom:10px">Copy these now. The codes are not shown again. Give each person only their own.</div>'
+    +made.map(x=>'<div style="background:var(--teal-light);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:8px"><div style="font-weight:600">'+esc(x.name)+'</div>Username: '+esc(x.username)+'<br>Code: '+esc(x.code)+'</div>').join('')
+    +(failed.length?'<div style="font-size:13px;color:var(--red);margin-bottom:8px">Not made: '+failed.map(esc).join(', ')+'. Use Make login for them.</div>':'')
+    +'<div class="modal-footer"><button class="btn btn-outline" data-close>Close</button>'+(made.length?'<button class="btn btn-primary" data-copy>Copy all</button>':'')+'</div></div>';
+  let copied=false;
+  const copy=m.querySelector('[data-copy]');
+  if(copy)copy.onclick=()=>navigator.clipboard.writeText(text).then(()=>{copied=true;copy.textContent='Copied';}).catch(()=>t22Toast('Could not copy. Write them down.'));
+  m.querySelector('[data-close]').onclick=()=>{if(!made.length||copied||confirm('Close? The codes will not be shown again.'))m.remove();};
+  document.body.appendChild(m);
 }
 async function removeStaffLogin(staffId){
   if(!confirm('Remove this staff login? The staff member will not be able to sign in with it any more.'))return;

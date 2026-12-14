@@ -1869,3 +1869,51 @@ Owner-only while it is tested (the Partners tab card).
   fine" (they do the same by hand). Opening the links past the owner
   (`STAFF_LINKS_OPEN` + `T22_STAFF_TRAINING_LINKS_OPEN`) is still the owner's
   call, and the real portal's course ids are still unknown.
+
+## The training link opens the bundle, and completions are pulled (2026-12-14)
+
+- `POST /t/<token>` (`joinFromLink`) enrolls a paid home's staff in its bundle
+  plus the samples (`wantedFor`). Paid means the owner's
+  `title22_training_included` is true. A trial, free or sample home gets the
+  samples only. ARF with no 8/12 hour choice gets the samples only.
+- The 15-minute cron also runs `syncCompletionsRun`: a few linked learners per
+  run, taking turns, filing finished courses that are not on the record yet.
+  It does not depend on the portal's webhook.
+- Hours for the 21 bundle courses:
+  `migrations/2026-12-14_title22_bundle_course_hours.sql` (inactive rows).
+  NOT RUN until the owner says so. Without it a bundle completion logs no
+  hours. Free samples have 0 hours in the partner's listing and get no row.
+
+
+## Staff logins open onto their courses (2026-12-14)
+
+Built on the existing Team -> Make login (the owner: simple like a sign-in, each
+staff member their own account).
+- A staff login lands on Lessons (where My courses sits for a caregiver), once
+  per person per tab.
+- My courses, launch and samples use the record's email, else the
+  `staff-<id>@learners.title22.app` address the training link uses. "No email on
+  file" is gone for these three.
+- Opening My courses on a paid home enrolls an ACTIVE staff member in any
+  missing bundle course. Finished count and recorded hours show there.
+- "Make logins for all staff" (administrator only) calls the same upsert-login
+  Worker once per person without a login and shows the codes once.
+- A staff login joins as Caregiver, so it also sees what a caregiver sees.
+
+## Training hours and the readiness score (2026-12-14)
+
+The score's one training item for staff is "Initial training" (RCFE). It is now
+met when the record says so OR the logged hours satisfy
+`T22Training.initialStatus`, hands-on included (`t22InitialDone`). Annual 20
+hours are NOT in the score: adding them would lower existing homes' scores, so
+it waits for the owner's decision. My courses launch writes the learner link.
+
+## The administrator chooses each person's training (2026-12-14)
+
+Staff card -> "Choose training" (administrator only): RCFE Initial / Annual, or
+ARF Annual 8 / 12 hours, saved in `staff.training_plan`
+(`migrations/2026-12-14b_title22_staff_training_plan.sql`, the owner runs it).
+Nothing chosen = the home's package. Staff never choose: they see it on their
+Training screen (the Lessons tab, renamed for staff logins) with a Completion
+report of finished courses on the record. No initial package exists, so Initial
+opens the same courses as Annual.

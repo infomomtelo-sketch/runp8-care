@@ -1168,10 +1168,10 @@ const v2Headers = (body, secret = SECRET) => ({
   r = await call('/api/learnupon/my-courses', { method: 'GET', headers: me, e: KEYS });
   ok(r.status === 405, 'my-courses: GET -> 405');
 
-  // Resolved by staff login, but the record carries no email: a plain
-  // state, and no learner is minted to fill the gap.
+  // Resolved by staff login, but the record carries no email: the made-up
+  // address the training link uses, and nothing minted just by looking.
   r = await mine(me2, KEYS, { facility_id: 'fac-1' });
-  ok(r.status === 200 && r.data.state === 'no_email' && r.data.staff_id === STAFF2, 'my-courses: staff-login resolution, no email on file -> plain state');
+  ok(r.status === 200 && r.data.state === 'ok' && r.data.staff_id === STAFF2 && r.data.learner_email === `staff-${STAFF2}@learners.title22.app`.toLowerCase() && r.data.courses.length === 0, 'my-courses: staff login with no email uses the training-link address');
   ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-courses: no made-up learner minted');
 
   // The launch: signed on as the same learner, straight into the course.
@@ -1195,7 +1195,7 @@ const v2Headers = (body, secret = SECRET) => ({
   ok(made.length === 1 && made[0].first_name === 'New', 'my-launch: absent learner created once, named from the staff record');
   ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-launch: no made-up learner minted, ever');
   r = await launch(me2, KEYS, { facility_id: 'fac-1', enrollment_id: 9201 });
-  ok(r.status === 409 && r.data.error === 'no_email_on_file', 'my-launch: no email on file -> plain refusal, nothing minted');
+  ok(r.status === 404 && r.data.error === 'course_not_found', 'my-launch: no email on file -> someone else\'s enrollment still refused, nothing minted');
   ok(!portal.users.some(u => /learners\.title22\.app/.test(u.email)), 'my-launch: still no made-up learner');
 }
 
