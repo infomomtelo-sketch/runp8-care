@@ -7824,10 +7824,32 @@ function t22ShortNotice(anchorId,html){
 function t22Num(n){return Number(n).toLocaleString();}
 let complianceDocsShort=null;   // {read,total} when the readiness read stopped early
 
+// Logged training hours per staff member (portal courses and hand entries), so
+// readiness can count initial training from the hours themselves.
+let complianceTraining={};
+async function loadComplianceTraining(){
+  complianceTraining={};
+  if(!currentFacility)return;
+  const fid=currentFacility.id;
+  const{data}=await t22SelectAll(o=>sb.from('staff_trainings').select('*',o).eq('facility_id',fid).order('id'));
+  if(!currentFacility||currentFacility.id!==fid)return;
+  (data||[]).forEach(r=>{if(r.staff_id)(complianceTraining[r.staff_id]||(complianceTraining[r.staff_id]=[])).push(r);});
+}
+// True when the staff record says initial training is done, or the logged
+// hours meet every RCFE initial requirement (hands-on hours included).
+function t22InitialDone(s){
+  if(s.initial_training_complete===true||s.initial_training_completed===true)return true;
+  if(t22FacType()!=='rcfe'||!window.T22Training||!s.hire_date)return false;
+  const firstAidOnFile=!!(s.first_aid_cert_date||s.first_aid_cert_expiry);
+  return window.T22Training.initialStatus(complianceTraining[s.id]||[],s.hire_date,new Date().toISOString().split('T')[0],{firstAidOnFile}).status==='complete';
+}
+
 async function loadComplianceDocs(){
   complianceDocs={staff:{},resident:{}};
   complianceDocsShort=null;
   if(!currentFacility)return;
+  await loadComplianceTraining();
+  if(window.staffList&&staffList.length)renderStaff();
   const{data,total,error}=await t22SelectAll(o=>sb.from('documents')
     .select('id,staff_id,resident_id,doc_type,issued_at,expires_at,uploaded_at',o)
     .eq('facility_id',currentFacility.id).order('uploaded_at',{ascending:false}).order('id'));
@@ -7862,6 +7884,8 @@ function evaluateCompliance(){
       else if(!doc&&!claimed)level='missing';
       else if(!doc&&claimed)level='unverified';
       else if(days!==null&&days<=30)level='soon';
+      // Hours on the training record are the proof for initial training.
+      if(req.docType==='training_cert'&&level!=='expired'&&t22InitialDone(rec))level=null;
       const met=level!=='expired'&&level!=='missing';
       out.total++;
       if(met)out.met++;
@@ -8598,7 +8622,7 @@ function staffCertStatus(s){
   const missingDocs=[];
   if(!s.livescan_cleared)missingDocs.push('LiveScan');
   if(!s.mandated_reporter_completed)missingDocs.push('Mandated Reporter');
-  if(!arf&&!s.initial_training_complete&&!s.initial_training_completed)missingDocs.push('Initial training');
+  if(!arf&&!t22InitialDone(s))missingDocs.push('Initial training');
   return{expired,soon,missingDocs};
 }
 
@@ -8676,7 +8700,7 @@ function renderStaff(){
       {label:'First Aid',date:s.first_aid_cert_expiry,done:!!s.first_aid_cert_date},
       {label:'LiveScan',done:s.livescan_cleared===true,noDate:true},
       {label:'Mandated Reporter',done:s.mandated_reporter_completed===true,noDate:true},
-      ...(t22FacType()==='arf'?[]:[{label:'Initial training',done:(s.initial_training_complete===true||s.initial_training_completed===true),noDate:true}]),
+      ...(t22FacType()==='arf'?[]:[{label:'Initial training',done:t22InitialDone(s),noDate:true}]),
     ];
     const certHtml=certRows.map(c=>{
       let icon,col,text;
@@ -11869,6 +11893,7 @@ async function telloPartnerNews(){
   if(panel&&!panel.classList.contains('open')&&!busy)toggleTelloDock();
   else renderTelloDock();
   if(document.getElementById('tab-training')?.style.display!=='none')loadTrainings();
+  loadComplianceDocs().then(refreshDashboard);
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible')telloPartnerNews();

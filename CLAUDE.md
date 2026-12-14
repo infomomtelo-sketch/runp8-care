@@ -1899,3 +1899,11 @@ staff member their own account).
 - "Make logins for all staff" (administrator only) calls the same upsert-login
   Worker once per person without a login and shows the codes once.
 - A staff login joins as Caregiver, so it also sees what a caregiver sees.
+
+## Training hours and the readiness score (2026-12-14)
+
+The score's one training item for staff is "Initial training" (RCFE). It is now
+met when the record says so OR the logged hours satisfy
+`T22Training.initialStatus`, hands-on included (`t22InitialDone`). Annual 20
+hours are NOT in the score: adding them would lower existing homes' scores, so
+it waits for the owner's decision. My courses launch writes the learner link.

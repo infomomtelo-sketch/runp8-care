@@ -1791,6 +1791,8 @@ async function handleMyLaunch(request, env) {
   // proved the learner exists under this email.
   const ensured = await ensureLearnerByEmail(env, email, splitName(own.staff.full_name || '')).catch(() => ({ error: 'unreachable' }));
   if (ensured.error) console.warn('title22-learnupon: my-launch learner check failed:', ensured.error);
+  // Linked before they leave, so what they finish files to this person.
+  await ensureLearnerLink(env, email, own.staff.id, own.staff.facility_id, user.id);
   const ts = Math.floor(Date.now() / 1000);
   // redirect_uri is the portal's documented way to open one course for
   // the signed-in learner: /enrollments/<id> launches that enrollment.
