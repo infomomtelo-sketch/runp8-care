@@ -711,7 +711,9 @@ export function welcomePage(token, firstName, partnerName) {
   const hi = String(firstName || '').trim() ? `Hi ${esc(String(firstName).trim())},` : 'Hi,';
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">`
-    + `<title>Your training</title><body style="margin:0;background:#f4f7f6;font-family:system-ui,-apple-system,sans-serif;color:#1d2b2a">`
+    // What a text or email shows as the link's card. No name in it.
+    + `<title>Your Title22 training link</title><meta property="og:title" content="Your Title22 training link"><meta property="og:description" content="Tap to start your online training. This link is just for you, so please don't share it."><meta property="og:image" content="${HOWTO_POSTER}">`
+    + `<body style="margin:0;background:#f4f7f6;font-family:system-ui,-apple-system,sans-serif;color:#1d2b2a">`
     + `<main style="max-width:440px;margin:0 auto;padding:32px 20px 40px">`
     + `<p style="font-weight:700;font-size:15px;letter-spacing:.02em;color:#2f6f63;margin:0 0 24px">Title22</p>`
     + `<h1 style="font-size:24px;margin:0 0 8px">${hi}</h1>`
