@@ -183,6 +183,7 @@ async function handleStaffLogin(){
     return;
   }
   if(btn){btn.textContent='Signing you in\u2026';}
+  try{if(row.first_name)localStorage.setItem('title22_staff_name:'+data.user.id,row.first_name);}catch(e){}
   setTimeout(()=>{location.replace('/');},400);
 }
 

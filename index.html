@@ -4354,9 +4354,25 @@ const ACCESS_LABEL={administrator:'Administrator',supervisor:'Supervisor',in_hou
 // A staff login is made by the administrator: its code IS its password, and
 // the home pays. Its synthesized address never receives mail.
 function t22IsStaffLogin(){return /@staff\.title22\.app$/i.test((currentUser&&currentUser.email)||'');}
+// A staff login's address is a made-up one; show the person's name instead.
+function t22StaffDisplayName(){
+  const meta=(currentUser&&currentUser.user_metadata)||{};
+  const m=/^staff-([0-9a-f-]{36})@/i.exec((currentUser&&currentUser.email)||'');
+  const id=meta.staff_id||(m&&m[1]);
+  const s=(typeof staffList!=='undefined'?staffList:[]).find(x=>x.id===id);
+  let saved='';try{saved=localStorage.getItem('title22_staff_name:'+currentUser.id)||'';}catch(e){}
+  return (s&&(s.full_name||s.name))||saved||'Staff member';
+}
+function t22ShowStaffName(){
+  if(!t22IsStaffLogin())return;
+  const n=t22StaffDisplayName();
+  document.getElementById('user-avatar').textContent=n.charAt(0).toUpperCase();
+  document.getElementById('menu-user-email').textContent=n;
+}
 function openAccountModal(){
   closeUserMenu();
-  document.getElementById('acct-email').textContent=currentUser?.email||'—';
+  document.getElementById('acct-email').textContent=t22IsStaffLogin()?t22StaffDisplayName():(currentUser?.email||'—');
+  t22ShowStaffName();
   const plan=T22_LABEL[t22Plan]||t22Plan||'—';
   document.getElementById('acct-plan').textContent=
     (t22Plan==='trial'&&t22Entitled)?`${plan} · ${t22TrialDaysLeft} day${t22TrialDaysLeft===1?'':'s'} left`:plan;
@@ -6860,6 +6876,7 @@ async function initFacility(){
   const initial=email.charAt(0).toUpperCase();
   document.getElementById('user-avatar').textContent=initial;
   document.getElementById('menu-user-email').textContent=email;
+  t22ShowStaffName();
   renderFacilitySwitcher();
   try{
     if(demoMode){currentUserRole='readonly';}
@@ -6964,6 +6981,7 @@ async function initFacility(){
   // designation check; the MAR + ADL door reads its gates directly.
   refreshT22BinderGate();
   await Promise.all([loadResidents(),loadStaff(),loadIncidents(),loadComplianceDocs()]);
+  t22ShowStaffName();
   t22DashLoaded=true;
   refreshDashboard();
   loadDashboardMARStats();
