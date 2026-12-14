@@ -1924,8 +1924,8 @@ The readiness dial panel on the log in, sign-up and reset pages is replaced by
 the general slides from `t22-idle.js` (tip, recipe, Tello, referral, video).
 Nothing typed or stored by a home is ever shown there. Pressing the slides or
 the form fills the screen with that side; after 60 idle seconds the slides take
-over as a screen saver, and any move, key or tap brings the page back with what
-was typed.
+over as a screen saver, and a click, tap, key or scroll brings the page back with
+what was typed. Mouse movement alone does not, so a link on it can be clicked.
 
 The general slides also carry a "Practice exam" slide (title-22.com/exam-practice)
 and one blog headline per round, random order, from `POSTS` in `t22-idle.js`
@@ -1935,3 +1935,9 @@ new tab; the space around them still toggles full screen. Every general slide
 is linked: a tip to its named source, a video to the video file, the recipe to
 title-22.com (it has no page of its own). A new slide needs a link. The lock
 screen never follows links.
+
+A "Follow Title22" slide has four tiles (Facebook, YouTube, Instagram,
+TikTok), each opening its account: `SOCIAL` in `t22-idle.js`, kept the same
+as title-22-site `assets/follow.js`. The last slide of each round, "Title22
+links", lists the Title22 pages and the four accounts, each tappable on the
+sign-in pages. Add a new destination there too.
