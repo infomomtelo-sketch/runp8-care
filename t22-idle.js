@@ -64,8 +64,13 @@
     general(out, loop);
     return out;
   }
+  // Posts on title-22.com/blog, shortened to their headlines. One shows each
+  // round, in a random order, so none repeats until all have had a turn. A new
+  // post is added here by hand.
+  var POSTS = ['What is Title 22?', 'RCFE vs ARF: what is the difference?', 'What is Community Care Licensing?', "Who's who in California's care-home community", 'How to check a California care home', 'What analysts check first in an RCFE visit', 'Got a DSS citation? What to do next', 'Staff file checklist for a new care home', 'RCFE Administrator recertification: the 40-hour CE checklist', 'ICTP requirements for new RCFE Administrators', 'How to choose a DSS-approved RCFE CE course', 'RCFE admission paperwork, form by form', 'Medication documentation rules for RCFEs', 'How to fill empty beds in a care home'];
+  for (var p = POSTS.length - 1; p > 0; p--) { var q = Math.floor(Math.random() * (p + 1)), held = POSTS[p]; POSTS[p] = POSTS[q]; POSTS[q] = held; }
   // Slides with nothing about any home in them: a tip, a recipe, Tello, the
-  // referral program and one of our videos.
+  // referral program, practice training, a blog post and one of our videos.
   function general(out, round) {
     var day = Math.floor(Date.now() / 864e5);
     var tip = TIPS[day % TIPS.length];
@@ -75,6 +80,8 @@
     var rec = RECIPES[day % RECIPES.length];
     out.push(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'));
     PROMOS.forEach(function (pr) { out.push(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3])); });
+    out.push(slide('linear-gradient(160deg,#4338CA,#1E1B5E)', 'Practice training', '🎓', el('div', 'si-sub', 'Staff can try free sample courses'), 'Samples do not count toward required hours'));
+    out.push(slide('linear-gradient(160deg,#334155,#0F172A)', POSTS[round % POSTS.length], '📰', el('div', 'si-sub', 'From the Title22 blog'), 'title-22.com/blog'));
     var v = VIDEOS[round % VIDEOS.length];
     var clip = slide('linear-gradient(160deg,#111827,#030712)', v[0]);
     clip.className += ' si-video';

@@ -1926,3 +1926,7 @@ Nothing typed or stored by a home is ever shown there. Pressing the slides or
 the form fills the screen with that side; after 60 idle seconds the slides take
 over as a screen saver, and any move, key or tap brings the page back with what
 was typed.
+
+The general slides also carry a "Practice training" slide (the free sample
+courses) and one blog headline per round, random order, from `POSTS` in
+`t22-idle.js`. Add a new blog post to that list when it is published.
