@@ -108,7 +108,7 @@
   #nav-incidents,#menu-incidents,.tile-incidents{--c:#B23A55}
   #nav-documents,#menu-documents{--c:#96580A}
   #nav-forms,#menu-forms{--c:#475569}
-  #nav-training,#menu-training{--c:#3B6D11}
+  #nav-training,#menu-training,.tile-training{--c:#3B6D11}
   #nav-daily,#menu-daily{--c:#A16207}
   .nav-more-toggle,.menu-more-toggle{color:var(--text2);font-weight:600;font-size:13px!important;text-transform:uppercase;letter-spacing:.6px}
   .t22-chev{margin-left:auto;transition:transform .2s}
@@ -148,6 +148,12 @@
   .t22-tile b{display:block;font-size:16px;line-height:1.3}
   .t22-tile small{display:block;font-size:13px;color:var(--text2)}
   @media(max-width:520px){.t22-tiles{grid-template-columns:1fr 1fr;gap:10px}.t22-tile{flex-direction:column;align-items:flex-start;gap:8px;padding:12px}.t22-tile-ic{width:40px;height:40px}.t22-tile small{display:none}}
+  .t22-tiles-big{margin-bottom:14px}
+  .t22-tiles-big .t22-tile{background:var(--c);border-color:var(--c);color:#fff;padding:26px 22px}
+  .t22-tiles-big .t22-tile b{font-size:22px}
+  .t22-tiles-big .t22-tile small{color:rgba(255,255,255,.85);font-size:14px}
+  .t22-tiles-big .t22-tile-ic{background:rgba(255,255,255,.18);width:60px;height:60px;font-size:28px}
+  @media(max-width:520px){.t22-tiles-big .t22-tile{padding:14px}.t22-tiles-big .t22-tile b{font-size:17px}.t22-tiles-big .t22-tile-ic{width:44px;height:44px;font-size:22px}}
   #tab-dashboard .card,#tab-dashboard .stat-card{border-radius:16px}
   #tab-dashboard .stat-card{border-top:4px solid var(--teal)}
   #tab-dashboard .stat-card:nth-child(1){border-top-color:#B23A55}
@@ -893,13 +899,13 @@
         </div>
         <button class="t22-mi menu-main" id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
         <button class="t22-mi menu-main" id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
+        <button class="t22-mi menu-main" id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
         <button class="t22-mi menu-main" id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
         <button class="t22-mi menu-main" id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Compliance checklist</button>
         <button class="t22-mi menu-main" id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
         <div style="border-top:1px solid var(--border);margin:6px 8px"></div>
         <button class="t22-mi menu-sec" id="menu-documents" onclick="switchTab('documents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-folder"/></svg> Documents</button>
         <button class="t22-mi menu-sec" id="menu-forms" onclick="switchTab('forms');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-printer"/></svg> Forms</button>
-        <button class="t22-mi menu-sec" id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
         <button class="t22-mi menu-sec" id="menu-daily" onclick="switchTab('daily');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-note"/></svg> Daily log</button>
         <button type="button" class="t22-mi menu-more-toggle" onclick="event.stopPropagation();t22ToggleMenuMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
         <button class="t22-mi menu-more" id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
@@ -1335,13 +1341,13 @@
       <button type="button" class="t22-side-hide" onclick="t22ToggleSide()" title="Hide the menu">&#8249; Hide menu</button>
       <button class="nav-item nav-main active" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
       <button class="nav-item nav-main" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
+      <button class="nav-item nav-main" id="nav-training" onclick="switchTab('training')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.7 2 6 2s6-1 6-2v-5"/></svg>Training</button>
       <button class="nav-item nav-main" id="nav-staff" onclick="switchTab('staff')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Staff</button>
       <button class="nav-item nav-main" id="nav-checklist" onclick="switchTab('checklist')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Compliance checklist</button>
       <button class="nav-item nav-main" id="nav-incidents" onclick="switchTab('incidents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Incidents</button>
       <div class="nav-divider"></div>
       <button class="nav-item nav-sec" id="nav-documents" onclick="switchTab('documents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Documents</button>
       <button class="nav-item nav-sec" id="nav-forms" onclick="switchTab('forms')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><rect x="7" y="15" width="10" height="6" rx="1"/></svg>Forms</button>
-      <button class="nav-item nav-sec" id="nav-training" onclick="switchTab('training')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.7 2 6 2s6-1 6-2v-5"/></svg>Training</button>
       <button class="nav-item nav-sec" id="nav-daily" onclick="switchTab('daily')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Daily log</button>
       <button type="button" class="nav-item nav-more-toggle" onclick="t22ToggleMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
       <button class="nav-item nav-more" id="nav-launch" onclick="switchTab('launch')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Start Your Home</button>
@@ -1432,8 +1438,11 @@
             <button class="btn btn-outline" style="font-size:13px" onclick="dismissTeamPrompt()">Not now</button>
           </div>
         </div>
-        <div class="t22-tiles">
+        <div class="t22-tiles t22-tiles-big">
           <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="switchTab('binders')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small>Medications and daily care</small></span></button>
+          <button type="button" class="t22-tile tile-training" data-tab="training" onclick="switchTab('training')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-cap"/></svg></span><span><b>Training</b><small>What staff still need</small></span></button>
+        </div>
+        <div class="t22-tiles">
           <button type="button" class="t22-tile tile-staff" data-tab="staff" onclick="switchTab('staff')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-users"/></svg></span><span><b>Staff</b><small>Records and certificates</small></span></button>
           <button type="button" class="t22-tile tile-checklist" data-tab="checklist" onclick="switchTab('checklist')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Compliance checklist</b><small>What is due</small></span></button>
           <button type="button" class="t22-tile tile-incidents" data-tab="incidents" onclick="switchTab('incidents')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-alert"/></svg></span><span><b>Incidents</b><small>Report and review</small></span></button>
@@ -11179,14 +11188,16 @@ Three things that hold whatever the question is:
    If online_courses.training_links is false, online courses are not switched on for this account yet: say so plainly, and that hours can be logged by hand meanwhile. Never describe buttons they do not have, and never name the course provider.
 
 5. Finding your way around the app. When someone asks where something is ("where do I find...", "how do I get to..."), give the path in the menu's own words. Everything is in the menu: on a phone, tap the round button with the first letter of their name, at the top right; on a computer the same list is also down the left side. The menu, top to bottom:
-   - Dashboard: the readiness score and what needs attention, with large buttons for MAR + ADL, Staff, Compliance checklist and Incidents. The "DSS Audit Export (90 days)" button is here, for printing a packet for an analyst.
+   - Dashboard: the readiness score and what needs attention, with large buttons for MAR + ADL and Training, then Staff, Compliance checklist and Incidents. The "DSS Audit Export (90 days)" button is here, for printing a packet for an analyst.
    - MAR + ADL: the home's medication and daily care binders, or how to activate them.
+   - Training: what each person still needs, and "Log training".
    - Staff: add staff with "+ Add staff"; open a person to file CPR, First Aid, Live Scan, TB and other records; "Scan to fill" reads a certificate photo.
    - Compliance checklist: the Title 22 task list.
    - Incidents: "+ Report incident" (LIC 624), written without naming a resident.
-   - Below a line: Documents (the home's filed documents), Forms (blank CDSS forms to print), Training (what each person still needs, and "Log training").
+   - Below a line: Documents (the home's filed documents), Forms (blank CDSS forms to print).
    - "More" (tap it to unfold): Start Your Home (steps for a home that is not licensed yet), In-service (opens a staff training page in a new tab), Lessons (lessons you write for your own staff), Team access (invite a team member with "+ Invite Member"), Audit log (who changed what), Facility info (name, address, license number; "Edit"), Billing (plan and subscription), Partners, Walkthrough (a written step-by-step guide to the app), Follow Title22, Ask Tello (this chat as a full page).
    - On a computer, "Hide menu" tucks the left menu away and the small arrow brings it back.
+   - After 5 idle minutes the screen locks and shows picture slides (touch it for the PIN); an administrator or supervisor types the menu, activities and notice under Idle screen in the account menu, below Training (kept on that device only); the person's 4-digit PIN opens it where they left off. Forgot the PIN: "Sign out" on the lock screen, sign in again and set a new one.
    - At the bottom: Account settings, Add new facility, Log out.
    Some people do not see every item: what shows depends on their role in the home. If they cannot find something on this list, say their role may not include it and to ask the home's administrator. Only name screens and buttons from this list or from the rules above. If you are not sure where something is, say so; never guess a path.
 `;
@@ -17453,5 +17464,7 @@ function renderRefNote(){
   setInterval(check,10*60000);
 })();
 </script>
+<script src="/t22-idle.js"></script>
+<script src="/t22-lock.js"></script>
 </body>
 </html>

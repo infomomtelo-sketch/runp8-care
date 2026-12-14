@@ -224,6 +224,14 @@ questions about that home's records, and helps a new home set up (staff,
 staff certificates, the home's own documents). She never gives clinical or
 dosage advice and never states a licensing requirement as fact.
 
+## Screen lock and idle slides (checked 2026-12-13: t22-lock.js, t22-idle.js)
+
+- After 5 idle minutes the screen locks and shows picture slides. A 4-digit
+  PIN opens it where it was left.
+- Slides: date and time, tasks due, certificates to renew, a health tip, a
+  simple recipe, and the day's menu, activities and notice if typed in on
+  that device. Nothing from resident records.
+
 ## Sample homes (checked 2026-10-01: index.html)
 
 - A practice home with invented staff, to look around without entering a
