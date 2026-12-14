@@ -74,6 +74,9 @@
     }
     Array.prototype.forEach.call(s.querySelectorAll('.si-tile'), function (t, k) { t.style.setProperty('--d', (0.35 + k * 0.45) + 's'); });
     stage.appendChild(s);
+    var cover = stage.parentNode;
+    cover.style.background = s.style.background;
+    cover.style.boxShadow = '0 0 0 100vmax ' + (s.style.background.match(/rgb\([^)]*\)/g) || ['#0F3D32']).pop();
     var dots = el('div', 'si-dots');
     all.forEach(function (x, i) {
       var dot = el('i', i === at % all.length ? 'on' : '');
