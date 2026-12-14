@@ -1927,6 +1927,11 @@ the form fills the screen with that side; after 60 idle seconds the slides take
 over as a screen saver, and any move, key or tap brings the page back with what
 was typed.
 
-The general slides also carry a "Practice training" slide (the free sample
-courses) and one blog headline per round, random order, from `POSTS` in
-`t22-idle.js`. Add a new blog post to that list when it is published.
+The general slides also carry a "Practice exam" slide (title-22.com/exam-practice)
+and one blog headline per round, random order, from `POSTS` in `t22-idle.js`
+(headline and slug). Add a new blog post to that list when it is published.
+On the sign-in pages, tapping a linked slide's words or picture opens it in a
+new tab; the space around them still toggles full screen. Every general slide
+is linked: a tip to its named source, a video to the video file, the recipe to
+title-22.com (it has no page of its own). A new slide needs a link. The lock
+screen never follows links.

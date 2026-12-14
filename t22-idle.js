@@ -11,7 +11,7 @@
   function pick(text, list, other) { for (var i = 0; i < list.length; i++) if (list[i][0].test(text)) return list[i][1]; return other; }
   var FOOD = [[/egg|omelet/i, '🍳'], [/pancake|waffle/i, '🥞'], [/oat|cereal|porridge/i, '🥣'], [/soup|stew/i, '🍲'], [/sandwich|burger/i, '🥪'], [/salad/i, '🥗'], [/fish|salmon|tuna/i, '🐟'], [/chicken|turkey/i, '🍗'], [/beef|pork|meat/i, '🥩'], [/rice/i, '🍚'], [/pasta|spaghetti|noodle/i, '🍝'], [/fruit|apple|banana|berr/i, '🍓'], [/yogurt|pudding|custard/i, '🍮'], [/cake|cookie|pie/i, '🍰'], [/juice|smoothie|shake|milk|tea|coffee/i, '🥤']];
   var ACT = [[/music|sing/i, '🎵'], [/walk|garden|outside/i, '🚶'], [/exercise|stretch|yoga/i, '🤸'], [/bingo|game|card/i, '🎲'], [/puzzle/i, '🧩'], [/paint|art|color|craft/i, '🎨'], [/movie|tv|show/i, '📺'], [/read|story|news/i, '📖'], [/cook|bak/i, '🧁'], [/birthday|party/i, '🎉'], [/church|prayer|bible/i, '🙏'], [/nail|hair|spa/i, '💅']];
-  var TIPS = [['🧼', 'Wash 20 seconds', '👐 🫧 🚿', 'Source: CDC'], ['💧', 'Offer drinks often', '🥛 🫖 🍉', 'Source: health.gov']];
+  var TIPS = [['🧼', 'Wash 20 seconds', '👐 🫧 🚿', 'Source: CDC', 'https://www.cdc.gov/clean-hands/about/index.html'], ['💧', 'Offer drinks often', '🥛 🫖 🍉', 'Source: health.gov', 'https://odphp.health.gov/sites/default/files/2026-10/dga-adults.pdf']];
   var RECIPES = [['Fruit yogurt cup', [['🥣', 'Yogurt'], ['🍓', 'Soft fruit'], ['🥄', 'Stir']]], ['Banana oatmeal', [['🌾', 'Cook oats'], ['🍌', 'Mash banana'], ['🥄', 'Mix']]], ['Veggie scramble', [['🥚', 'Whisk eggs'], ['🥕', 'Soft veggies'], ['🍳', 'Cook through']]]];
 
   // Title22's own short videos, one per round, always silent. Each was checked
@@ -67,28 +67,48 @@
   // Posts on title-22.com/blog, shortened to their headlines. One shows each
   // round, in a random order, so none repeats until all have had a turn. A new
   // post is added here by hand.
-  var POSTS = ['What is Title 22?', 'RCFE vs ARF: what is the difference?', 'What is Community Care Licensing?', "Who's who in California's care-home community", 'How to check a California care home', 'What analysts check first in an RCFE visit', 'Got a DSS citation? What to do next', 'Staff file checklist for a new care home', 'RCFE Administrator recertification: the 40-hour CE checklist', 'ICTP requirements for new RCFE Administrators', 'How to choose a DSS-approved RCFE CE course', 'RCFE admission paperwork, form by form', 'Medication documentation rules for RCFEs', 'How to fill empty beds in a care home'];
+  var POSTS = [
+    ['What is Title 22?', 'what-is-title-22-california'],
+    ['RCFE vs ARF: what is the difference?', 'rcfe-vs-arf-california'],
+    ['What is Community Care Licensing?', 'what-is-cdss-community-care-licensing'],
+    ["Who's who in California's care-home community", 'california-care-home-community-guide'],
+    ['How to check a California care home', 'check-california-care-home-license'],
+    ['What analysts check first in an RCFE visit', 'dss-inspection-rcfe-what-analysts-check'],
+    ['Got a DSS citation? What to do next', 'dss-citation-rcfe-arf-what-to-do'],
+    ['Staff file checklist for a new care home', 'staff-file-checklist-rcfe-arf'],
+    ['RCFE Administrator recertification: the 40-hour CE checklist', 'rcfe-administrator-recertification-checklist'],
+    ['ICTP requirements for new RCFE Administrators', 'rcfe-ictp-requirements-california'],
+    ['How to choose a DSS-approved RCFE CE course', 'choose-dss-approved-rcfe-ce-course'],
+    ['RCFE admission paperwork, form by form', 'rcfe-admission-paperwork-forms-guide'],
+    ['Medication documentation rules for RCFEs', 'title-22-medication-documentation-rcfe'],
+    ['How to fill empty beds in a care home', 'fill-empty-beds-california-care-home']
+  ];
   for (var p = POSTS.length - 1; p > 0; p--) { var q = Math.floor(Math.random() * (p + 1)), held = POSTS[p]; POSTS[p] = POSTS[q]; POSTS[q] = held; }
   // Slides with nothing about any home in them: a tip, a recipe, Tello, the
-  // referral program, practice training, a blog post and one of our videos.
+  // referral program, the practice exam, a blog post and one of our videos.
   function general(out, round) {
     var day = Math.floor(Date.now() / 864e5);
     var tip = TIPS[day % TIPS.length];
     var strip = el('div', 'si-strip');
     tip[2].split(' ').forEach(function (x, i) { var c = el('em', '', x); c.style.animationDelay = (i * 0.25) + 's'; strip.appendChild(c); });
-    out.push(slide('linear-gradient(160deg,#0369A1,#063A57)', tip[1], tip[0], strip, tip[3]));
+    out.push(linked(slide('linear-gradient(160deg,#0369A1,#063A57)', tip[1], tip[0], strip, tip[3]), tip[4]));
     var rec = RECIPES[day % RECIPES.length];
-    out.push(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'));
-    PROMOS.forEach(function (pr) { out.push(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3])); });
-    out.push(slide('linear-gradient(160deg,#4338CA,#1E1B5E)', 'Practice training', '🎓', el('div', 'si-sub', 'Staff can try free sample courses'), 'Samples do not count toward required hours'));
-    out.push(slide('linear-gradient(160deg,#334155,#0F172A)', POSTS[round % POSTS.length], '📰', el('div', 'si-sub', 'From the Title22 blog'), 'title-22.com/blog'));
+    // Our recipes have no page of their own, so this one opens the site.
+    out.push(linked(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'), 'https://title-22.com/'));
+    PROMOS.forEach(function (pr) { out.push(linked(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3]), 'https://' + pr[3])); });
+    out.push(linked(slide('linear-gradient(160deg,#4338CA,#1E1B5E)', 'Practice exam', '🎓', el('div', 'si-sub', 'Free RCFE Administrator practice exam, 100 questions'), 'title-22.com/exam-practice'), 'https://title-22.com/exam-practice/'));
+    var post = POSTS[round % POSTS.length];
+    out.push(linked(slide('linear-gradient(160deg,#334155,#0F172A)', post[0], '📰', el('div', 'si-sub', 'From the Title22 blog'), 'title-22.com/blog'), 'https://title-22.com/blog/' + post[1] + '/'));
     var v = VIDEOS[round % VIDEOS.length];
     var clip = slide('linear-gradient(160deg,#111827,#030712)', v[0]);
     clip.className += ' si-video';
     clip.setAttribute('data-src', SITE + (window.innerHeight > window.innerWidth ? v[2] : v[1]));
     clip.setAttribute('data-seconds', v[3]);
-    out.push(clip);
+    out.push(linked(clip, clip.getAttribute('data-src')));
   }
+  // A slide that leads somewhere. Only the sign-in pages act on it: on the
+  // lock screen a touch asks for the PIN.
+  function linked(s, url) { s.setAttribute('data-href', url); return s; }
   // Bubbles behind everything, and tiles that arrive one after another.
   function dress(s) {
     for (var j = 0; j < 9; j++) {
@@ -157,6 +177,11 @@
     var s = dress(all[turn % all.length]), secs = Number(s.getAttribute('data-seconds')) || SECONDS;
     var shown = panel;
     shown.textContent = '';
+    if (s.getAttribute('data-href')) {
+      var go = el('a', 'si-go', 'Tap to open ↗');
+      go.href = s.getAttribute('data-href'); go.target = '_blank'; go.rel = 'noopener';
+      s.appendChild(go);
+    }
     shown.appendChild(s);
     shown.appendChild(dotRow(all.length, turn % all.length, secs));
     until = Date.now() + secs * 1000;
@@ -201,9 +226,16 @@
     var box = split();
     quiet = Date.now();
     if (!box) return;
+    // The words and picture of a linked slide open it, in a new tab so the
+    // form stays as it was. The space around them still fills the screen.
+    var t = e.target, linkedSlide = t.closest('.auth-slides .si-slide[data-href]');
+    if (linkedSlide && t !== linkedSlide && t.tagName !== 'U') {
+      box.classList.remove('saver');
+      if (!t.closest('a')) window.open(linkedSlide.getAttribute('data-href'), '_blank', 'noopener');
+      return;
+    }
     // A tap that only ends the screen saver does nothing else.
     if (box.classList.contains('saver')) { box.classList.remove('saver'); return; }
-    var t = e.target;
     if (!box.contains(t)) return;
     if (t.closest('.auth-visual')) box.classList.toggle('full-slides');
     else if (t.closest('.auth-card')) box.classList.add('full-form');
@@ -295,6 +327,7 @@
     + '.auth-slides .si-strip{font-size:clamp(32px,9cqh,70px)}.auth-slides .si-sub{font-size:clamp(17px,3.6cqw,24px)}.auth-slides .si-sub~.si-foot{font-size:clamp(15px,3cqw,20px)}'
     + '.auth-slides .si-row{gap:2cqw}.auth-slides .si-tile{flex:1 1 26%;border-radius:18px;padding:2cqh 8px}.auth-slides .si-tile b{font-size:clamp(34px,10cqh,80px)}.auth-slides .si-tile span{font-size:clamp(14px,2.6cqw,20px)}'
     + '.auth-slides .si-dots{bottom:4cqh}'
+    + '.si-go{color:#fff;border:2px solid rgba(255,255,255,.8);border-radius:999px;padding:8px 20px;font-weight:700;font-size:16px;text-decoration:none}'
     + '.si-unlock{position:absolute;bottom:2.5vh;left:0;right:0;color:#fff;opacity:.85;font-size:16px;text-align:center}'
     + '#si-edit{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px}'
     + '.si-card{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px;max-height:90vh;overflow:auto}.si-card h2{margin:0 0 4px;font-size:20px}.si-card p{margin:0 0 12px;font-size:13px;color:#5F5E5A}'
