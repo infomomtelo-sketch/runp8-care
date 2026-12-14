@@ -688,7 +688,7 @@ async function readInvite(token, env) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { dead: true };
   if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return { down: true };
   const h = hashToken(token);
-  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,facility_id,expires_at,revoked_at,use_count`);
+  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,staff_id,facility_id,expires_at,revoked_at,use_count`);
   if (!r.ok) return { down: true };
   const inv = (await r.json())[0];
   if (!inv || inv.revoked_at || !(new Date(inv.expires_at) > new Date())) return { dead: true };
@@ -915,7 +915,17 @@ async function lastStaffJoin(env) {
 // bundle plus the samples, the same list the automatic flow uses. Only the
 // purchase flag counts (the partner agreement: no free paid courses), so a
 // trial, a free home and the sample home get the samples. null = samples.
-async function paidCourseIds(env, facilityId) {
+// The training the administrator chose for this person, or null. A separate
+// read so a database without the column yet behaves as "nothing chosen".
+async function staffPlan(env, staffId) {
+  if (!staffId) return null;
+  try {
+    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=training_plan`);
+    return r.ok ? (((await r.json())[0] || {}).training_plan || null) : null;
+  } catch { return null; }
+}
+
+async function paidCourseIds(env, facilityId, staffId) {
   try {
     if (!facilityId) return null;
     const f = await REST(env, `facilities?id=eq.${encodeURIComponent(facilityId)}&select=user_id,name,facility_type,training_bundle,is_demo`);
@@ -924,7 +934,10 @@ async function paidCourseIds(env, facilityId) {
     const p = await REST(env, `profiles?id=eq.${encodeURIComponent(home.user_id)}&select=title22_training_included&limit=1`);
     const prof = p.ok ? (await p.json())[0] : null;
     if (!prof || prof.title22_training_included !== true) return null;
-    return wantedFor(home, staffCourseIds(env)).courseIds;
+    // An ARF administrator's choice of 8 or 12 hours for this person wins over
+    // the home's. RCFE initial and annual open the same courses.
+    const arfHours = /^(arf8|arf12)_/.exec(await staffPlan(env, staffId) || '');
+    return wantedFor(arfHours ? { ...home, training_bundle: arfHours[1] } : home, staffCourseIds(env)).courseIds;
   } catch { return null; }
 }
 
@@ -932,7 +945,7 @@ async function paidCourseIds(env, facilityId) {
 // only the courses they do not already hold are asked for, so a later tap
 // never re-enrolls a finished course.
 async function joinFromLink(env, inv) {
-  const paid = staffGroupReady(env) ? await paidCourseIds(env, inv.facility_id) : null;
+  const paid = staffGroupReady(env) ? await paidCourseIds(env, inv.facility_id, inv.staff_id) : null;
   if (!paid) return joinStaffGroup(env, inv);
   const have = await listEnrollmentsByEmail(env, inv.learner_email).catch(() => ({}));
   const held = new Set((have.enrollments || []).map(e => e.course_id));
@@ -1679,7 +1692,7 @@ const ownLearnerEmail = (staff) => String(staff.email || '').trim().toLowerCase(
 // what they already hold still shows.
 async function addMissingPaidCourses(env, staff, email, userId, enrollments) {
   if (staff.active !== true || !staffGroupReady(env)) return false;
-  const paid = await paidCourseIds(env, staff.facility_id);
+  const paid = await paidCourseIds(env, staff.facility_id, staff.id);
   if (!paid) return false;
   const held = new Set(enrollments.map(e => e.course_id));
   const wanted = paid.filter(id => !held.has(id));
@@ -1746,7 +1759,7 @@ async function handleMyCourses(request, env) {
       sample, locked, hours: hours.get('learnupon:' + e.id) || 0,
     };
   }).sort((a, b) => (order[a.state] - order[b.state]) || String(a.course_name).localeCompare(String(b.course_name)));
-  return json({ ...base, state: 'ok', learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  return json({ ...base, state: 'ok', plan: await staffPlan(env, own.staff.id), learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
 }
 
 async function handleMyLaunch(request, env) {

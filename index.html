@@ -2752,6 +2752,12 @@ function t22PlaceMyCourses(){
   if(!card||!slot)return;
   let hasTraining=false;
   try{hasTraining=allowedTabs().includes('training');}catch(e){}
+  if(t22IsStaffLogin()){
+    ['#nav-lessons','#menu-lessons','#tab-lessons h1'].forEach(sel=>{
+      const el=document.querySelector(sel);if(!el)return;
+      el.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace('Lessons','Training');else if(n.textContent.trim()==='Lessons')n.textContent='Training';});
+    });
+  }
   if(!hasTraining&&card.parentNode!==slot)slot.appendChild(card);
 }
 async function loadMyCourses(){
@@ -2800,11 +2806,20 @@ async function loadMyCourses(){
         + '<button type="button" class="btn btn-primary btn-sm" style="font-size:12px;margin-top:8px" onclick="enrollMySamples()">Add the free samples</button>'
         + '</div>'
       : '';
+    t22MyCoursesName = data.name || '';
+    const planLabel = T22_TRAINING_PLANS[data.plan];
+    const assignedHtml = planLabel
+      ? '<div style="font-size:14px">Your training: <strong>' + esc(planLabel) + '</strong></div>'
+        + (data.plan === 'rcfe_initial' ? '<div style="font-size:12px;color:var(--text2)">Hands-on hours are done at the home and added by your administrator.</div>' : '')
+      : '';
+    const reportHtml = t22MyCoursesList.some(c => c.state === 'done' && !c.sample)
+      ? '<button type="button" class="btn btn-outline" style="font-size:13px" onclick="printMyCompletionReport()">Completion report</button>'
+      : '';
     if(!t22MyCoursesList.length){
-      out.innerHTML = '<div style="font-size:13px;color:var(--text2)">No courses yet.</div>' + samplesHtml; return;
+      out.innerHTML = assignedHtml + '<div style="font-size:13px;color:var(--text2)">No courses yet.</div>' + samplesHtml; return;
     }
     const anyLocked = t22MyCoursesList.some(c => c.locked);
-    out.innerHTML = summaryHtml + t22MyCoursesList.map(c => {
+    out.innerHTML = assignedHtml + summaryHtml + reportHtml + t22MyCoursesList.map(c => {
       const badge = c.state === 'done' ? '<span class="badge badge-green">Done</span>'
         : c.locked ? '<span class="badge badge-gray">Paused</span>'
         : c.state === 'in_progress' ? '<span class="badge badge-amber">In progress</span>'
@@ -2823,6 +2838,21 @@ async function loadMyCourses(){
       + (anyLocked ? '<div style="font-size:12px;color:var(--text2);line-height:1.6">Paused courses come back with a package or the training add-on. Your progress and certificates stay.</div>' : '')
       + samplesHtml;
   }catch(e){ card.style.display = ''; show('Could not load your courses. Try again.', true); }
+}
+// The signed-in person's finished courses that are on the training record, in
+// the same printable form the administrator uses (the latest year).
+let t22MyCoursesName='';
+function printMyCompletionReport(){
+  const entries=(t22MyCoursesList||[]).filter(c=>c.state==='done'&&!c.sample&&Number(c.hours)>0).map(c=>{
+    const d=new Date(c.date_completed||'');
+    return{topic:c.course_name,hours:c.hours,training_date:isNaN(d)?'':d.toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'})};
+  });
+  const years=t22ReportYears(entries);
+  if(!years.length){t22Toast('No finished course is on your training record yet.');return;}
+  const w=window.open('','_blank');
+  if(!w){t22Toast('Allow pop-ups to print the report.');return;}
+  w.document.write(t22TrainingReportHtml({facilityName:(currentFacility&&currentFacility.name)||'',staffName:t22MyCoursesName||'Staff',year:years[0],entries}));
+  w.document.close();w.focus();
 }
 // One tap on a course: the tab opens first so a pop-up blocker does not
 // swallow it, then the Worker builds the signed link that opens this
@@ -2887,6 +2917,38 @@ async function makeStaffTrainingLink(){
   if(!staffId){show('Pick the staff member first, in "Log completed courses as training for".',true);return;}
   await requestStaffTrainingLink(staffId,pick.selectedOptions[0]?pick.selectedOptions[0].textContent:'this staff member',out,show);
 }
+// ---- The administrator chooses each person's training (2026-12-14) ----------
+// Staff never choose: they see it and take the courses.
+const T22_TRAINING_PLANS={rcfe_initial:'RCFE Initial',rcfe_annual:'RCFE Annual',arf8_annual:'ARF Annual, 8 hours',arf12_annual:'ARF Annual, 12 hours'};
+function t22CanChooseTraining(){return !demoMode&&currentUserRole==='administrator'&&['rcfe','arf'].includes(t22FacType());}
+function openTrainingChoice(staffId){
+  const s=(staffList||[]).find(x=>x.id===staffId);if(!s||!t22CanChooseTraining())return;
+  const type=t22FacType();
+  let m=document.getElementById('training-choice-modal');
+  if(!m){m=document.createElement('div');m.id='training-choice-modal';m.className='modal-overlay';
+    m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});document.body.appendChild(m);}
+  const options=Object.keys(T22_TRAINING_PLANS).filter(k=>k.startsWith(type)).map(k=>`<label style="display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px;font-size:15px"><input type="radio" name="training-plan" value="${k}"${s.training_plan===k?' checked':''}> ${esc(T22_TRAINING_PLANS[k])}</label>`).join('');
+  m.innerHTML=`<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:4px">Training for ${esc(s.full_name||s.name||'this person')}</div>
+    <div style="font-size:13px;color:var(--text2);margin-bottom:12px">This home is ${type.toUpperCase()}. ${type==='rcfe'?'Initial and Annual open the same online courses. Initial training also needs hands-on hours, done at the home.':''}</div>
+    ${options}<div id="tc-msg" style="font-size:13px;color:var(--red);margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-primary" style="flex:1" onclick="saveTrainingChoice('${esc(s.id)}',this)">Save</button><button class="btn btn-outline" onclick="document.getElementById('training-choice-modal').classList.remove('open')">Cancel</button></div></div>`;
+  m.classList.add('open');
+}
+async function saveTrainingChoice(staffId,btn){
+  const msg=document.getElementById('tc-msg');
+  const picked=document.querySelector('input[name="training-plan"]:checked');
+  if(!picked){msg.textContent='Choose one first.';return;}
+  btn.disabled=true;
+  const{error}=await sb.from('staff').update({training_plan:picked.value}).eq('id',staffId);
+  btn.disabled=false;
+  if(error){msg.textContent=/training_plan/.test(error.message||'')?'Not set up yet: run migrations/2026-12-14b_title22_staff_training_plan.sql in Supabase.':'Could not save. '+error.message;return;}
+  const s=(staffList||[]).find(x=>x.id===staffId);if(s)s.training_plan=picked.value;
+  document.getElementById('training-choice-modal').classList.remove('open');
+  renderStaff();
+  t22Toast('Saved. The courses appear when they open Training.');
+  try{track('staff_training_chosen',{plan:picked.value});}catch(e){}
+}
+
 // Staff card: "Training link" opens a small window with the link for that person.
 function openStaffTrainingLink(staffId){
   const s=(staffList||[]).find(x=>x.id===staffId);
@@ -8718,6 +8780,7 @@ function renderStaff(){
         ${statusBadge}
       </div>
       <div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 12px;margin-bottom:10px">${certHtml}</div>
+      ${t22CanChooseTraining()&&s.active===true?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin-bottom:10px"><span style="color:var(--text2)">Training: <strong style="color:var(--text)">${esc(T22_TRAINING_PLANS[s.training_plan]||'Not chosen')}</strong></span><button class="btn btn-outline" style="font-size:12px;padding:6px 10px" onclick="openTrainingChoice('${esc(s.id)}')">Choose training</button></div>`:''}
       <div style="display:flex;gap:8px">
         <button class="btn btn-outline" style="flex:1;font-size:12px;padding:6px" onclick="openStaffModal('${esc(s.id)}')">Edit</button>
         ${canSendTrainingLink()&&s.active===true?`<button class="btn btn-outline" style="flex:1;font-size:12px;padding:6px" onclick="openStaffTrainingLink('${esc(s.id)}')">Training link</button>`:''}

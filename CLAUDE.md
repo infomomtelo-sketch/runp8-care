@@ -1907,3 +1907,13 @@ met when the record says so OR the logged hours satisfy
 `T22Training.initialStatus`, hands-on included (`t22InitialDone`). Annual 20
 hours are NOT in the score: adding them would lower existing homes' scores, so
 it waits for the owner's decision. My courses launch writes the learner link.
+
+## The administrator chooses each person's training (2026-12-14)
+
+Staff card -> "Choose training" (administrator only): RCFE Initial / Annual, or
+ARF Annual 8 / 12 hours, saved in `staff.training_plan`
+(`migrations/2026-12-14b_title22_staff_training_plan.sql`, the owner runs it).
+Nothing chosen = the home's package. Staff never choose: they see it on their
+Training screen (the Lessons tab, renamed for staff logins) with a Completion
+report of finished courses on the record. No initial package exists, so Initial
+opens the same courses as Annual.
