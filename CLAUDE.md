@@ -1884,3 +1884,18 @@ Owner-only while it is tested (the Partners tab card).
   NOT RUN until the owner says so. Without it a bundle completion logs no
   hours. Free samples have 0 hours in the partner's listing and get no row.
 
+
+## Staff logins open onto their courses (2026-12-14)
+
+Built on the existing Team -> Make login (the owner: simple like a sign-in, each
+staff member their own account).
+- A staff login lands on Lessons (where My courses sits for a caregiver), once
+  per person per tab.
+- My courses, launch and samples use the record's email, else the
+  `staff-<id>@learners.title22.app` address the training link uses. "No email on
+  file" is gone for these three.
+- Opening My courses on a paid home enrolls an ACTIVE staff member in any
+  missing bundle course. Finished count and recorded hours show there.
+- "Make logins for all staff" (administrator only) calls the same upsert-login
+  Worker once per person without a login and shows the codes once.
+- A staff login joins as Caregiver, so it also sees what a caregiver sees.

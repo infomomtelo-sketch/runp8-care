@@ -8,11 +8,17 @@ import { BUNDLES, COURSE_HOURS } from './bundles.js';
 const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_KEY: 'k', LEARNUPON_SQSSO_SECRET: 's',
   LEARNUPON_PORTAL_URL: 'https://portal.example', LEARNUPON_API_USERNAME: 'u', LEARNUPON_API_PASSWORD: 'p',
   LEARNUPON_STAFF_COURSE_IDS: '5321842,5321840,5321836,5321832' };
-let paid, home, held, enrolled, links, trainings;
+let paid, home, held, enrolled, links, trainings, active;
+const ST = '11111111-1111-1111-1111-111111111111';
+const ADDR = `staff-${ST}@learners.title22.app`;
 const catalog = Object.entries(COURSE_HOURS).map(([id, h]) => ({ id: 'c' + id, external_ref: id, title: 't' + id, credit_hours: h, topic_hours: {} }));
 const reply = (d, status = 200) => new Response(status === 204 ? null : JSON.stringify(d), { status });
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), q = u.searchParams, p = u.pathname.split('/').pop();
+  if (u.pathname.endsWith('/auth/v1/user')) return reply({ id: 'au', email: 'staff-' + ST + '@staff.title22.app' });
+  if (p === 'staff_logins') return reply([{ id: 'log-1' }]);
+  if (p === 'staff_login_homes') return reply([{ login_id: 'log-1', staff_id: ST, facility_id: 'fac-1' }]);
+  if (p === 'staff') return reply([{ id: ST, facility_id: 'fac-1', full_name: 'Ana Cruz', email: null, active }]);
   if (u.host === 'portal.example') {
     if (u.pathname.endsWith('/users/search')) return reply({ user: [{ id: 7 }] });
     if (u.pathname.endsWith('/enrollments/search')) return reply({ enrollments: held[q.get('email')] || [] });
@@ -31,11 +37,11 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (p === 'staff_trainings') {
     if (init.method === 'POST') { trainings.push(...JSON.parse(init.body)); return reply({}, 201); }
-    return reply(trainings.filter(t => q.get('source_ref').includes(`"${t.source_ref}"`)));
+    return reply(q.get('source_ref').startsWith('like.') ? trainings : trainings.filter(t => q.get('source_ref').includes(`"${t.source_ref}"`)));
   }
   throw new Error('unexpected ' + url);
 };
-const reset = () => { paid = true; home = { id: 'fac-1', user_id: 'o', name: 'Oak', facility_type: 'rcfe' }; held = {}; enrolled = []; links = []; trainings = []; };
+const reset = () => { paid = true; home = { id: 'fac-1', user_id: 'o', name: 'Oak', facility_type: 'rcfe' }; held = {}; enrolled = []; links = []; trainings = []; active = true; };
 const tap = async () => { const r = await worker.fetch(new Request('https://w.example/t/' + 'a'.repeat(32), { method: 'POST' }), env); assert.equal(r.status, 303); };
 const samples = [5321842, 5321840, 5321836, 5321832];
 const sorted = (a) => [...a].sort();
@@ -55,6 +61,19 @@ await check('courses already held are not asked for again', async () => {
   await tap(); assert.deepEqual(enrolled, [BUNDLES.rcfe1.courses[0]]);
   enrolled = []; held['a@x.example'].push({ id: 99, course_id: BUNDLES.rcfe1.courses[0] });
   await tap(); assert.deepEqual(enrolled, []);
+});
+const open = async () => { const r = await worker.fetch(new Request('https://w.example/api/learnupon/my-courses', { method: 'POST', headers: { Authorization: 'Bearer t', Origin: 'https://title22.app' }, body: JSON.stringify({ facility_id: 'fac-1' }) }), env); assert.equal(r.status, 200); return r.json(); };
+await check('staff sign-in, paid home, no email: the bundle is added', async () => {
+  const d = await open(); assert.equal(d.state, 'ok'); assert.equal(d.learner_email, ADDR);
+  assert.deepEqual(sorted(enrolled), sorted([...samples, ...BUNDLES.rcfe1.courses]));
+});
+await check('staff sign-in: nothing added for an unpaid home or an inactive person', async () => {
+  paid = false; await open(); paid = true; active = false; await open(); assert.deepEqual(enrolled, []);
+});
+await check('staff sign-in shows the recorded hours', async () => {
+  held[ADDR] = [...samples, ...BUNDLES.rcfe1.courses].map((c, i) => ({ id: i + 1, course_id: c, status: 'completed' }));
+  trainings = [{ source_ref: 'learnupon:5', hours: 1 }, { source_ref: 'learnupon:5', hours: 2 }];
+  const d = await open(); assert.deepEqual(enrolled, []); assert.equal(d.courses.find(c => c.enrollment_id === 5).hours, 3);
 });
 await check('a finished course is filed once; unfinished and sample courses are not', async () => {
   links = [{ learner_email: 'a@x.example', staff_id: 'st', facility_id: 'fac-1', created_at: '2026-12-01T00:00:00Z' }];

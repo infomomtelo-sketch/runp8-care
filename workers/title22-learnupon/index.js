@@ -1621,7 +1621,7 @@ export async function resolveOwnStaff(user, env, facilityId) {
   const loginRows = allHomes.filter(r => !fac || String(r.facility_id) === fac);
   if (fac && !loginRows.length && !(await isFacilityMember(fac, user.id, env))) return { error: 'facility_not_found' };
   const byId = async (staffId) => {
-    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email`);
+    const r = await REST(env, `staff?id=eq.${encodeURIComponent(staffId)}&select=id,facility_id,full_name,email,active`);
     if (!r.ok) return null;
     return (await r.json())[0] || null;
   };
@@ -1672,6 +1672,38 @@ export async function ensureLearnerByEmail(env, email, name) {
   return { user: u, created: true };
 }
 
+const ownLearnerEmail = (staff) => String(staff.email || '').trim().toLowerCase() || staffLearnerEmail(staff.id);
+
+// Enrolls an active staff member of a paid home in whatever their bundle still
+// lacks. True when something was asked for. A failure only logs: the list of
+// what they already hold still shows.
+async function addMissingPaidCourses(env, staff, email, userId, enrollments) {
+  if (staff.active !== true || !staffGroupReady(env)) return false;
+  const paid = await paidCourseIds(env, staff.facility_id);
+  if (!paid) return false;
+  const held = new Set(enrollments.map(e => e.course_id));
+  const wanted = paid.filter(id => !held.has(id));
+  if (!wanted.length) return false;
+  const name = splitName(staff.full_name || '');
+  const inv = { learner_email: email, first_name: name.first || null, last_name: name.last || null };
+  // Linked first, so a course finished today files to this person.
+  await ensureLearnerLink(env, email, staff.id, staff.facility_id, userId);
+  const g = await joinStaffGroup(env, inv, wanted);
+  if (g.status === 'failed') console.warn('title22-learnupon: sign-in enroll failed:', g.note);
+  await logStaffJoin(env, inv, g, 'title22_signin_enroll');
+  return true;
+}
+
+// Hours already on this person's training record from portal courses.
+async function recordedHours(env, staffId) {
+  const out = new Map();
+  try {
+    const r = await REST(env, `staff_trainings?staff_id=eq.${encodeURIComponent(staffId)}&source_ref=like.learnupon:*&select=source_ref,hours`);
+    if (r.ok) for (const t of await r.json()) out.set(t.source_ref, (out.get(t.source_ref) || 0) + Number(t.hours || 0));
+  } catch { /* the list still shows without hours */ }
+  return out;
+}
+
 async function handleMyCourses(request, env) {
   const cors = ssoCors(request);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -1688,10 +1720,17 @@ async function handleMyCourses(request, env) {
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ state: 'no_staff_record', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id, name: own.staff.full_name || 'Staff member' };
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ ...base, state: 'no_email', courses: [] }, 200, { ...cors, 'Cache-Control': 'no-store' });
-  const listed = await listEnrollmentsByEmail(env, email);
+  // Same address the training link uses: the record's email, else the
+  // made-up one, so a staff login with no email still has courses.
+  const email = ownLearnerEmail(own.staff);
+  let listed = await listEnrollmentsByEmail(env, email);
   if (listed.error) return json({ error: 'courses_unavailable' }, 502, cors);
+  // A paid home's staff get any missing bundle course just by opening this.
+  if (await addMissingPaidCourses(env, own.staff, email, user.id, listed.enrollments)) {
+    const again = await listEnrollmentsByEmail(env, email);
+    if (!again.error) listed = again;
+  }
+  const hours = await recordedHours(env, own.staff.id);
   const order = { in_progress: 0, not_started: 1, done: 2 };
   const sampleIds = staffCourseIds(env);
   const entitled = await accountTrainingEntitled(env, own.staff.facility_id);
@@ -1704,7 +1743,7 @@ async function handleMyCourses(request, env) {
     return {
       enrollment_id: e.id, course_id: e.course_id, course_name: e.course_name || 'A course',
       status: e.status, state: st.state, label: st.label, date_completed: e.date_completed,
-      sample, locked,
+      sample, locked, hours: hours.get('learnupon:' + e.id) || 0,
     };
   }).sort((a, b) => (order[a.state] - order[b.state]) || String(a.course_name).localeCompare(String(b.course_name)));
   return json({ ...base, state: 'ok', learner_email: email, training_on: entitled, samples_open: sampleIds.length > 0, courses }, 200, { ...cors, 'Cache-Control': 'no-store' });
@@ -1729,8 +1768,7 @@ async function handleMyLaunch(request, env) {
   if (own.error === 'facility_not_found') return json({ error: 'facility_not_found' }, 404, cors);
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ error: 'no_staff_record' }, 404, cors);
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ error: 'no_email_on_file' }, 409, cors);
+  const email = ownLearnerEmail(own.staff);
   // The enrollment must be this learner's own: the launch signs the
   // caller in as themselves and nowhere else, and this check is what
   // proves the course they tapped is one of theirs.
@@ -1793,8 +1831,7 @@ async function handleMySamples(request, env) {
   if (own.error) return json({ error: 'staff_lookup_failed' }, 500, cors);
   if (!own.staff) return json({ state: 'no_staff_record' }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const base = { staff_id: own.staff.id, facility_id: own.staff.facility_id };
-  const email = String(own.staff.email || '').trim().toLowerCase();
-  if (!email) return json({ ...base, state: 'no_email' }, 200, { ...cors, 'Cache-Control': 'no-store' });
+  const email = ownLearnerEmail(own.staff);
   if (!staffCourseIds(env).length) return json({ ...base, state: 'not_configured' }, 200, { ...cors, 'Cache-Control': 'no-store' });
   const name = splitName(own.staff.full_name || '');
   const made = await makeStaffInvite(own.staff.id, own.staff.facility_id, user.id, name, email, env);
