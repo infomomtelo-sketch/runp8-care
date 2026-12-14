@@ -5622,6 +5622,8 @@ function t22CartCompute(input) {
   const sel = input.sel;
   const pkgPresent = !!sel.pkg || !!input.activePackage;
   const tier = t22TrainingTierForBeds(input.pooledBeds);
+  // Training is priced by licensed beds, so a home with no count means no price.
+  const bedsMissing = input.ownedHomes === 0 || (input.homesMissingBeds || []).length > 0;
   const lines = [];
   const haveLines = [];
   if (input.activePackage) {
@@ -5640,7 +5642,7 @@ function t22CartCompute(input) {
     trainingMode = 'included';
   } else if (input.hasPaidPlan || input.binderActive || sel.binder) {
     trainingMode = 'offer';
-    if (sel.training) {
+    if (sel.training && !bedsMissing) {
       lines.push({ kind: 'training', label: 'Staff Training', detail: 'Online staff courses from Community Training Connection — ' + tier.bedsLabel + ', priced by your licensed beds (' + input.pooledBeds + ' in total).', amount: tier.price, unpriced: false });
     }
   } else {
@@ -5711,7 +5713,7 @@ function t22CartCompute(input) {
   const pkgAgreementUnknown = !!sel.pkg && !input.pkgAgreementKnown;
   const total = lines.reduce((sum, l) => sum + l.amount, 0);
   const unpricedNames = lines.filter(l => l.unpriced).map(l => l.kind === 'binder' ? 'MAR + ADL' : (l.kind === 'staff' ? 'Tello Staff at the $5 binder price' : l.label));
-  return { lines, haveLines, total, unpricedNames, modes: { training: trainingMode, binder: binderMode, staff: staffMode }, binderUnit, staffUnit, tier, pkgAgreementBlocked, pkgAgreementUnknown };
+  return { bedsMissing, lines, haveLines, total, unpricedNames, modes: { training: trainingMode, binder: binderMode, staff: staffMode }, binderUnit, staffUnit, tier, pkgAgreementBlocked, pkgAgreementUnknown };
 }
 // === END CART LOGIC ===
 
@@ -6060,6 +6062,7 @@ async function renderCheckoutPanel(force) {
     t22CartCtx = {
       ownedHomes: owned.length,
       facilityIds: owned.map(f => f.id),
+      homesMissingBeds: owned.filter(f => !(Number.isInteger(f.capacity) && f.capacity > 0)).map(f => ({ id: f.id, name: f.name || 'Home' })),
       pooledBeds,
       hasPaidPlan: paidPlans.includes(ent.plan),
       activePackage: t22Package,
@@ -6117,6 +6120,11 @@ async function renderCheckoutPanel(force) {
     h += `<div style="${rowBox}"><span style="font-weight:600">Staff Training</span> <span style="font-size:13px;color:var(--teal);font-weight:600">Included in your package — no extra charge.</span></div>`;
   } else if (r.modes.training === 'stepup') {
     h += `<div style="${rowBox}"><span style="font-weight:600">Staff Training</span><div style="font-size:12px;color:var(--text2);margin-top:4px">Staff training comes with a Title22 package — choose a package above and the courses are included in it. It is not sold on its own to a free account.</div></div>`;
+  } else if (r.bedsMissing) {
+    h += `<div style="${rowBox}"><span style="font-weight:600">Staff Training</span><div style="font-size:12px;color:var(--text2);margin:4px 0 8px">Training is priced by licensed beds. ${ctx.ownedHomes ? 'Enter the number on each license below, then you can add it.' : 'Add your home and its licensed beds first.'}</div>`
+      + (ctx.homesMissingBeds || []).map(f => `<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;margin-bottom:6px"><span>${esc(f.name)}</span><input type="number" inputmode="numeric" min="1" max="999" step="1" data-beds-home="${esc(f.id)}" style="width:90px"/></label>`).join('')
+      + (ctx.ownedHomes ? '<button class="btn btn-primary" style="font-size:13px" onclick="t22CartSaveBeds(this)">Save beds</button>' : '')
+      + `</div>`;
   } else {
     const on = t22CartSel.training;
     h += `<div style="${on ? selBox : rowBox};display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Staff Training — $${r.tier.price}/mo</div><div style="font-size:12px;color:var(--text2)">Online staff courses from Community Training Connection. Priced by licensed beds — yours are ${ctx.pooledBeds} in total (${esc(r.tier.bedsLabel)}).</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('training')">${on ? '✓ In your checkout' : 'Add'}</button></div>`;
@@ -6237,6 +6245,23 @@ function t22CartToggle(which) {
   renderCheckoutPanel();
 }
 
+// Saves the licensed beds typed in the checkout, then reprices from them.
+async function t22CartSaveBeds(btn) {
+  const entries = Array.from(document.querySelectorAll('[data-beds-home]'))
+    .map(el => ({ id: el.getAttribute('data-beds-home'), beds: Number(el.value) }))
+    .filter(e => Number.isInteger(e.beds) && e.beds > 0 && e.beds <= 999);
+  if (!entries.length) { t22Toast('Enter the licensed beds as a whole number.'); return; }
+  if (btn) btn.disabled = true;
+  for (const e of entries) {
+    const { data, error } = await sb.from('facilities').update({ capacity: e.beds }).eq('id', e.id).select('id');
+    if (error || !data || !data.length) { t22Toast('Could not save the bed count. Try again.'); if (btn) btn.disabled = false; return; }
+    const f = (allFacilities || []).find(x => x && x.id === e.id);
+    if (f) f.capacity = e.beds;
+    if (currentFacility && currentFacility.id === e.id) currentFacility.capacity = e.beds;
+  }
+  renderCheckoutPanel(true);
+}
+
 function t22CartHomes(which, delta) {
   const key = which === 'binder' ? 'binderHomes' : 'staffHomes';
   const max = Math.max(1, (t22CartCtx && t22CartCtx.ownedHomes) || 1);
@@ -6265,7 +6290,7 @@ async function t22CartCheckout(btn) {
   }
   const cart = {
     package: t22CartSel.pkg,
-    trainingTier: (t22CartSel.training && r.modes.training === 'offer') ? r.tier.tier : null,
+    trainingTier: (t22CartSel.training && r.modes.training === 'offer' && !r.bedsMissing) ? r.tier.tier : null,
     binderHomes: t22CartSel.binder ? t22CartSel.binderHomes : 0,
     binderResidents: t22CartSel.binder ? Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes) : 0,
     staffHomes: t22CartSel.staff ? t22CartSel.staffHomes : 0,
