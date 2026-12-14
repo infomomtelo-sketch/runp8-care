@@ -150,6 +150,15 @@
   .t22b-picker button.t22b-pick.active{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
   .t22b .mar-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
   .t22b .mar-tools .month{font-size:20px;font-weight:800;min-width:170px;text-align:center}
+  /* Long sheets scroll inside their own box, so the sheet's name and the
+     column headings stay on top. Screen only; printing is unchanged. */
+  @media screen{
+    .t22b .table-wrap{max-height:65vh;max-height:65dvh;overflow:auto}
+    .t22b table.form tr:first-child th,.t22b table.form tr.sheet-name+tr th,.t22b table.mar tr:first-child th{position:sticky;top:0;z-index:2;box-shadow:inset 0 -2px 0 #1c1c1c}
+    .t22b table.mar tr:first-child th.medhead{z-index:4}
+    .t22b table.form tr.sheet-name th{z-index:3;background:#fff;text-align:left;box-shadow:0 -4px 0 #fff}
+    .t22b table.form tr.sheet-name th span{position:sticky;left:8px;display:inline-block}
+  }
   .t22b table.mar{border-collapse:separate;border-spacing:0;font-size:15px}
   .t22b table.mar th,.t22b table.mar td{border:1px solid #1c1c1c;padding:0;text-align:center}
   .t22b table.mar th{background:#e9e4d4;padding:6px 0;font-size:14px}
@@ -327,6 +336,23 @@
   .t22b .pagenav{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
   .t22b .pagenav button.t22b-pick{border-radius:22px;white-space:nowrap}
   .t22b .pagenav button.t22b-pick.active{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
+  /* Colored tiles and a calmer sheet (Dec 13, 2026). */
+  .t22b .tilegroup{margin:0 0 26px}
+  .t22b .tilegroup h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--g);margin:0 0 10px}
+  .t22b .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .t22b button.tile{font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;border:0;border-radius:16px;padding:14px;min-height:104px;background:#fff;background:color-mix(in srgb,var(--g) 9%,#fff);color:#1c1c1c;font-weight:700;line-height:1.25}
+  .t22b button.tile:active{transform:scale(.97)}
+  .t22b .ic-dot{width:40px;height:40px;border-radius:50%;background:var(--g);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+  .t22b .ic-dot svg{width:20px;height:20px}
+  .t22b .pagebar{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:18px;border-radius:14px;background:#fff;background:color-mix(in srgb,var(--g) 10%,#fff)}
+  .t22b .pagebar b{flex:1;font-size:17px}
+  .t22b .page-title{border-bottom-color:var(--g,#1c1c1c)}
+  .t22b button.t22b-btn{border:1px solid #cfccc4}
+  .t22b .table-wrap{border:1px solid #cfccc4;border-radius:12px}
+  .t22b table.form th,.t22b table.form td{border-color:#dedbd3}
+  .t22b table.form th{background:#eee;background:color-mix(in srgb,var(--g,#0E6E63) 14%,#fff)}
+  .t22b .addbox{border:1px solid #dedbd3;border-radius:14px}
+  .t22b .addbox input,.t22b .addbox select,.t22b .addbox textarea{border:1px solid #cfccc4;max-width:100%}
   .t22b button.dayadd{min-height:36px;padding:4px 12px;font-size:13px}
   .t22b .checkline{display:flex;gap:10px;align-items:center;font-size:15px;padding:10px 2px}
   .t22b .checkline input{width:22px;height:22px}
@@ -3901,11 +3927,34 @@ function t22bSelRes(){
   if(res){t22bSelResId=res.id;t22bMarResId=res.id;t22bMedsResId=res.id;}
   return res;
 }
+/* The MAR opens on a home of colored tiles, grouped by kind of work; a
+   page then shows only itself, with one button back to the tiles. */
+let t22bMenu=true;
+const T22B_GROUPS=[
+  ['Medications','#0E6E63',[['mar','clipboard'],['prn','file'],['meds622','pill'],['prnmon','clock'],['received','download'],['delivered','archive']]],
+  ['Daily care','#2456A6',[['adl','check-circle'],['toileting','toilet'],['food','meal'],['hygiene','spark'],['shower','droplet'],['sleep','clock'],['checks247','eye']]],
+  ['Health and safety','#B23A55',[['vitals','heart'],['visits','user'],['fall','alert'],['seizure','bell'],['skin','eye'],['cycle','calendar'],['behavior','message'],['elopement','exit']]],
+  ['Resident','#6A4C9C',[['roster','users'],['notes','note'],['cash','card'],['property','folder'],['outings','home'],['history','refresh']]],
+  ['House','#96580A',[['drills','alert'],['cleaning','spark'],['qrchecks','shield'],['breaks','pause'],['visitors','users']]]
+];
+function t22bIcon(n){return '<span class="ic-dot"><svg class="ic" aria-hidden="true"><use href="#i-'+n+'"/></svg></span>';}
+function t22bGroupOf(k){
+  for(const g of T22B_GROUPS)for(const i of g[2])if(i[0]===k)return {color:g[1],icon:i[1]};
+  return {color:'#0E6E63',icon:'file'};
+}
 function t22bPageNavHTML(res){
-  return '<div class="pagenav" role="tablist" aria-label="Binder pages">'
-    +T22B_PAGES.filter(function(p){return (!p[3]||res)&&t22bPageAllowed(p[0]);}).map(function(p){
-      return '<button type="button" class="t22b-btn t22b-pick'+(p[0]===t22bPage?' active':'')+'" data-t22b-page="'+p[0]+'">'+esc(p[1])+'</button>';
-    }).join('')+'</div>';
+  if(!t22bMenu){
+    const g=t22bGroupOf(t22bPage);
+    return '<div class="pagebar" style="--g:'+g.color+'">'+t22bIcon(g.icon)
+      +'<b>'+esc(t22bPageMeta(t22bPage)[1])+'</b>'
+      +'<button type="button" class="t22b-btn" data-t22b-home="1">All pages</button></div>';
+  }
+  return T22B_GROUPS.map(function(g){
+    const tiles=g[2].filter(function(i){const p=t22bPageMeta(i[0]);return (!p[3]||res)&&t22bPageAllowed(i[0]);}).map(function(i){
+      return '<button type="button" class="tile" data-t22b-page="'+i[0]+'">'+t22bIcon(i[1])+'<span>'+esc(t22bPageMeta(i[0])[1])+'</span></button>';
+    }).join('');
+    return tiles?'<section class="tilegroup" style="--g:'+g[1]+'"><h2>'+g[0]+'</h2><div class="tiles">'+tiles+'</div></section>':'';
+  }).join('');
 }
 function t22bMonthToolsHTML(printPage){
   return '<div class="mar-tools">'
@@ -5923,15 +5972,36 @@ function t22bPrintPage(page){
 }
 
 // --- the workspace render: header + page nav + the one page ---
+// A long sheet gets its name as a top row, pinned above the column headings.
+function t22bStickySheetHeads(el){
+  el.querySelectorAll('.t22b .table-wrap > table.form').forEach(function(tb){
+    const wrap=tb.parentNode, head=tb.rows[0];
+    if(!head||tb.rows.length<8)return;
+    let n=wrap.previousElementSibling;
+    while(n&&!n.classList.contains('page-title'))n=n.previousElementSibling;
+    if(!n)return;
+    const month=wrap.parentNode.querySelector('.mar-tools .month');
+    const row=tb.insertRow(0);row.className='sheet-name';
+    const th=document.createElement('th');th.colSpan=head.cells.length;
+    const sp=document.createElement('span');
+    sp.textContent=n.textContent+(month?' \u00b7 '+month.textContent:'');
+    th.appendChild(sp);row.appendChild(th);
+    const h=row.offsetHeight;
+    Array.prototype.forEach.call(head.cells,function(c){c.style.top=h+'px';});
+  });
+}
 function t22bRenderBinder(){
   const info=T22B_SECTION_INFO[t22bSection]||T22B_SECTION_INFO.mar;
   const el=document.getElementById(info.el);if(!el)return;
   const res=t22bSelRes();
   if(t22bPageMeta(t22bPage)[3]&&!res)t22bPage='roster';
   t22bFixPage(res);
-  let h='<div class="page-header"><h1>'+esc(t22bPageMeta(t22bPage)[2])+'</h1></div><div class="t22b">'
+  let h='<div class="page-header"><h1>'+(t22bMenu?'MAR + ADL':esc(t22bPageMeta(t22bPage)[2]))+'</h1></div>'
+    +'<div class="t22b" style="--g:'+(t22bMenu?'#0E6E63':t22bGroupOf(t22bPage).color)+'">'
     +t22bPageNavHTML(res);
-  if(t22bPage==='roster'){
+  if(t22bMenu){
+    // the tiles are the whole screen
+  }else if(t22bPage==='roster'){
     h+=t22bRosterHTML();
   }else if(t22bPage==='delivered'){
     h+=(t22bMedsNotice?'<p class="mar-notice'+(t22bMedsNoticeErr?' err':'')+'">'+esc(t22bMedsNotice)+'</p>':'')
@@ -5985,13 +6055,17 @@ function t22bRenderBinder(){
   const oldGridWrap=el.querySelector('[data-t22b-gridwrap]');
   const gridScroll=oldGridWrap?oldGridWrap.scrollLeft:0;
   el.innerHTML=h;
+  t22bStickySheetHeads(el);
   el.querySelectorAll('[data-t22b-page]').forEach(function(b){
     b.addEventListener('click',function(){
-      t22bPage=b.getAttribute('data-t22b-page');
+      t22bPage=b.getAttribute('data-t22b-page');t22bMenu=false;
       t22bLogMsg='';t22bLogMsgErr=false;
       t22bRosterMsg='';t22bRosterMsgErr=false;
       t22bRenderBinder();
     });
+  });
+  el.querySelectorAll('[data-t22b-home]').forEach(function(b){
+    b.addEventListener('click',function(){t22bMenu=true;t22bRenderBinder();window.scrollTo(0,0);});
   });
   t22bWirePicker(el,function(id){
     t22bSelResId=id;t22bMarResId=id;t22bMedsResId=id;t22bMedEditId=null;
@@ -6041,7 +6115,7 @@ function t22bRenderResidents(){t22bRenderBinder();}
 // the section; a home switch mid-read renders nothing ---
 async function loadT22BinderMAR(){
   renderT22BinderSection('mar');
-  t22bSection='mar';t22bPage='mar';
+  t22bSection='mar';t22bPage='mar';t22bMenu=true;
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('mar',e);return;}
@@ -6051,7 +6125,7 @@ async function loadT22BinderMAR(){
 }
 async function loadT22BinderMeds(){
   renderT22BinderSection('medications');
-  t22bSection='medications';t22bPage='meds622';
+  t22bSection='medications';t22bPage='meds622';t22bMenu=false;
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('medications',e);return;}
@@ -6061,7 +6135,7 @@ async function loadT22BinderMeds(){
 }
 async function loadT22BinderResidents(){
   renderT22BinderSection('residents');
-  t22bSection='residents';t22bPage='roster';
+  t22bSection='residents';t22bPage='roster';t22bMenu=false;
   const fid=currentFacility?currentFacility.id:null;
   try{await t22bEnsureState();}
   catch(e){if(t22bStillHere(fid))t22bSectionError('residents',e);return;}
