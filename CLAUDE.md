@@ -1917,3 +1917,12 @@ Nothing chosen = the home's package. Staff never choose: they see it on their
 Training screen (the Lessons tab, renamed for staff logins) with a Completion
 report of finished courses on the record. No initial package exists, so Initial
 opens the same courses as Annual.
+
+## Sign-in pages show the screen saver slides (2026-12-14)
+
+The readiness dial panel on the log in, sign-up and reset pages is replaced by
+the general slides from `t22-idle.js` (tip, recipe, Tello, referral, video).
+Nothing typed or stored by a home is ever shown there. Pressing the slides or
+the form fills the screen with that side; after 60 idle seconds the slides take
+over as a screen saver, and any move, key or tap brings the page back with what
+was typed.

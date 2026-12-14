@@ -537,19 +537,12 @@
   .auth-wrap-split{padding:0;min-height:100dvh;align-items:stretch;justify-content:flex-start}
   .auth-wrap-split .auth-split{flex:1;min-height:0}
   .auth-wrap-split>a{padding:14px 18px 0}
-  .auth-visual{background:#123a30;color:#f9f5ed;padding:2rem;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-  .auth-visual-kicker{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#e8a23d;margin-bottom:18px}
-  .auth-dial-wrap{position:relative;width:168px;height:168px;margin-bottom:20px}
-  .auth-dial{width:168px;height:168px;display:block}
-  .auth-dial-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-  .auth-dial-num-val{font-family:'Fraunces',Georgia,serif;font-size:44px;font-weight:700;line-height:1}
-  .auth-dial-pct{font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:700;color:#e8a23d}
-  .auth-dial-label{font-size:12px;text-transform:uppercase;letter-spacing:.8px;opacity:.8;margin-top:4px}
-  .auth-checks{width:100%;display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
-  .auth-check{display:flex;align-items:center;gap:10px;text-align:left;font-size:14px;background:rgba(249,245,237,.06);border:2px solid rgba(232,162,61,.45);border-radius:var(--radius);padding:10px 12px;opacity:0;transform:translateY(6px);transition:opacity .5s ease,transform .5s ease}
-  .auth-visual.play .auth-check{opacity:1;transform:none}
-  .auth-check-mark{width:20px;height:20px;flex:none;border-radius:50%;background:#e8a23d;color:#123a30;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
-  .auth-visual-caption{font-size:12px;line-height:1.5;opacity:.75;margin-top:22px}
+  .auth-visual{position:relative;background:#123a30;color:#fff;min-height:520px;overflow:hidden}
+  .auth-slides{position:absolute;inset:0;container-type:size}
+  .auth-visual{cursor:pointer}
+  .auth-split.full-form{grid-template-columns:1fr}.auth-split.full-form .auth-visual{display:none}
+  .auth-split.full-form .auth-card{justify-self:center;width:min(100% - 32px,480px)}
+  .auth-split.full-slides .auth-visual,.auth-split.saver .auth-visual{display:block;position:fixed;inset:0;z-index:3000;min-height:0}
   .field-hint{font-size:12px;color:var(--text2);margin-top:6px}
   /* Phone widths the split stacks, form first — and the preview panel under
      it at full size (168px dial, three checklist rows, caption) doubled the
@@ -559,8 +552,7 @@
      same elements, only smaller), and the caption. The checklist rows are
      desktop furniture and are simply not rendered here. Desktop split
      above is untouched. */
-  @media(max-width:900px){.auth-split{grid-template-columns:1fr}.auth-split .auth-card{justify-self:stretch;width:auto;margin:20px 16px;align-self:start}.auth-visual{padding:1.1rem 1.25rem}.auth-visual-kicker{margin-bottom:10px}.auth-dial-wrap{width:84px;height:84px;margin-bottom:10px}.auth-dial{width:84px;height:84px}.auth-dial-num-val{font-size:26px}.auth-dial-pct{font-size:14px}.auth-dial-label{font-size:10px}.auth-checks{display:none}.auth-visual-caption{margin-top:4px}}
-  @media (prefers-reduced-motion:reduce){.auth-check{transition:none}}
+  @media(max-width:900px){.auth-split{grid-template-columns:1fr}.auth-split .auth-card{justify-self:stretch;width:auto;margin:20px 16px;align-self:start}.auth-visual{min-height:360px}}
   .app-shell{display:flex;min-height:calc(100vh - 65px);background:var(--gray-bg)}
   .sidebar{width:220px;background:var(--gray-bg);border-right:1px solid var(--border);padding:1.5rem 1rem;flex-shrink:0}
   .sidebar-facility{font-size:12px;color:var(--text2);margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border)}
@@ -1061,20 +1053,7 @@
       </div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-visual-kicker">A look inside</div>
-      <div class="auth-dial-wrap" aria-hidden="true">
-        <svg class="auth-dial" viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(249,245,237,.18)" stroke-width="10"/>
-          <circle class="auth-dial-prog" cx="60" cy="60" r="52" fill="none" stroke="#e8a23d" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73" transform="rotate(-90 60 60)"/>
-        </svg>
-        <div class="auth-dial-center"><div><span class="auth-dial-num-val">0</span><span class="auth-dial-pct">%</span></div><div class="auth-dial-label">Readiness</div></div>
-      </div>
-      <div class="auth-checks">
-        <div class="auth-check" style="transition-delay:.45s"><span class="auth-check-mark">✓</span>Staff files current</div>
-        <div class="auth-check" style="transition-delay:.9s"><span class="auth-check-mark">✓</span>Training &amp; clearances tracked</div>
-        <div class="auth-check" style="transition-delay:1.35s"><span class="auth-check-mark">✓</span>Ready for the licensing visit</div>
-      </div>
-      <p class="auth-visual-caption">A look inside — sample home. This preview shows sample information, not a real facility score.</p>
+      <div class="auth-slides"></div>
     </aside>
     </div>
   </div>
@@ -1131,20 +1110,7 @@
       <div class="auth-switch">Already have an account? <a onclick="showPage('login')">Log in</a></div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-visual-kicker">A look inside</div>
-      <div class="auth-dial-wrap" aria-hidden="true">
-        <svg class="auth-dial" viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(249,245,237,.18)" stroke-width="10"/>
-          <circle class="auth-dial-prog" cx="60" cy="60" r="52" fill="none" stroke="#e8a23d" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73" transform="rotate(-90 60 60)"/>
-        </svg>
-        <div class="auth-dial-center"><div><span class="auth-dial-num-val">0</span><span class="auth-dial-pct">%</span></div><div class="auth-dial-label">Readiness</div></div>
-      </div>
-      <div class="auth-checks">
-        <div class="auth-check" style="transition-delay:.45s"><span class="auth-check-mark">✓</span>Staff files current</div>
-        <div class="auth-check" style="transition-delay:.9s"><span class="auth-check-mark">✓</span>Training &amp; clearances tracked</div>
-        <div class="auth-check" style="transition-delay:1.35s"><span class="auth-check-mark">✓</span>Ready for the licensing visit</div>
-      </div>
-      <p class="auth-visual-caption">A look inside — sample home. This preview shows sample information, not a real facility score.</p>
+      <div class="auth-slides"></div>
     </aside>
     </div>
   </div>
@@ -1179,20 +1145,7 @@
       </div>
     </div>
     <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-visual-kicker">A look inside</div>
-      <div class="auth-dial-wrap" aria-hidden="true">
-        <svg class="auth-dial" viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(249,245,237,.18)" stroke-width="10"/>
-          <circle class="auth-dial-prog" cx="60" cy="60" r="52" fill="none" stroke="#e8a23d" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73" transform="rotate(-90 60 60)"/>
-        </svg>
-        <div class="auth-dial-center"><div><span class="auth-dial-num-val">0</span><span class="auth-dial-pct">%</span></div><div class="auth-dial-label">Readiness</div></div>
-      </div>
-      <div class="auth-checks">
-        <div class="auth-check" style="transition-delay:.45s"><span class="auth-check-mark">✓</span>Staff files current</div>
-        <div class="auth-check" style="transition-delay:.9s"><span class="auth-check-mark">✓</span>Training &amp; clearances tracked</div>
-        <div class="auth-check" style="transition-delay:1.35s"><span class="auth-check-mark">✓</span>Ready for the licensing visit</div>
-      </div>
-      <p class="auth-visual-caption">A look inside — sample home. This preview shows sample information, not a real facility score.</p>
+      <div class="auth-slides"></div>
     </aside>
     </div>
   </div>
@@ -3817,27 +3770,6 @@ function showPage(name){
   document.getElementById('page-'+name).classList.add('active');
   document.body.style.visibility='visible';
   if(name==='onboard')maybeShowFollowHint();
-  if(name==='login'||name==='signup'||name==='reset')startAuthVisual();
-}
-
-// Auth readiness preview: a calm one-shot dial (0 to 92) on the split
-// auth pages. Pure illustration — the panel itself is captioned as a
-// sample home. Reduced motion gets the final state with no animation.
-function startAuthVisual(){
-  const page=document.querySelector('.page.active');
-  if(!page)return;
-  const vis=page.querySelector('.auth-visual');
-  if(!vis||vis.dataset.played==='1')return;
-  vis.dataset.played='1';
-  const num=vis.querySelector('.auth-dial-num-val');
-  const prog=vis.querySelector('.auth-dial-prog');
-  const target=92,CIRC=326.73;
-  const set=function(v){if(num)num.textContent=Math.round(v);if(prog)prog.style.strokeDashoffset=(CIRC*(1-v/100)).toFixed(1);};
-  vis.classList.add('play');
-  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches){set(target);return;}
-  const t0=performance.now(),dur=1800;
-  const tick=function(t){const p=Math.min(1,(t-t0)/dur);const e=1-Math.pow(1-p,3);set(target*e);if(p<1)requestAnimationFrame(tick);};
-  requestAnimationFrame(tick);
 }
 
 // Email-confirmation banner: a nudge, never a gate. Shows only while the

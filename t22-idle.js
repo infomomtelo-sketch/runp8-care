@@ -61,6 +61,12 @@
       if (n) out.push(slide('linear-gradient(160deg,#B91C1C,#6B1010)', n === 1 ? 'Certificate to renew' : 'Certificates to renew', '🪪', el('div', 'si-num', String(n))));
     } catch (e) {}
     if (d.note) out.push(slide('linear-gradient(160deg,#1D4ED8,#0C2A75)', d.note, '📢'));
+    general(out, loop);
+    return out;
+  }
+  // Slides with nothing about any home in them: a tip, a recipe, Tello, the
+  // referral program and one of our videos.
+  function general(out, round) {
     var day = Math.floor(Date.now() / 864e5);
     var tip = TIPS[day % TIPS.length];
     var strip = el('div', 'si-strip');
@@ -69,58 +75,138 @@
     var rec = RECIPES[day % RECIPES.length];
     out.push(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'));
     PROMOS.forEach(function (pr) { out.push(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3])); });
-    var v = VIDEOS[loop % VIDEOS.length];
+    var v = VIDEOS[round % VIDEOS.length];
     var clip = slide('linear-gradient(160deg,#111827,#030712)', v[0]);
     clip.className += ' si-video';
     clip.setAttribute('data-src', SITE + (window.innerHeight > window.innerWidth ? v[2] : v[1]));
     clip.setAttribute('data-seconds', v[3]);
     out.push(clip);
-    return out;
   }
-  function next() {
-    at++;
-    if (at >= slides().length) { at = 0; loop++; }
-    draw();
-  }
-  function play(s) {
-    var v = el('video');
-    v.muted = true; v.autoplay = true; v.playsInline = true;
-    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-    // Offline, or the phone will not autoplay: move on, never a black slide.
-    v.onerror = function () { if (stage && v.isConnected) next(); };
-    v.src = s.getAttribute('data-src');
-    s.appendChild(v);
-    var p = v.play();
-    if (p && p.catch) p.catch(function () { if (stage && v.isConnected) next(); });
-  }
-  function draw() {
-    if (!stage) return;
-    clearTimeout(timer);
-    var all = slides(), s = all[at % all.length];
-    var secs = Number(s.getAttribute('data-seconds')) || SECONDS;
-    stage.textContent = '';
-    // Slow bubbles behind everything, and each tile arrives one after another.
+  // Bubbles behind everything, and tiles that arrive one after another.
+  function dress(s) {
     for (var j = 0; j < 9; j++) {
       var o = el('u'), size = 30 + (j * 37) % 110;
       o.style.cssText = 'left:' + ((j * 23 + 5) % 95) + '%;width:' + size + 'px;height:' + size + 'px;animation-duration:' + (11 + (j * 7) % 9) + 's;animation-delay:-' + ((j * 5) % 17) + 's';
       s.insertBefore(o, s.firstChild);
     }
     Array.prototype.forEach.call(s.querySelectorAll('.si-tile'), function (t, k) { t.style.setProperty('--d', (0.35 + k * 0.45) + 's'); });
+    return s;
+  }
+  function dotRow(count, on, secs) {
+    var dots = el('div', 'si-dots');
+    for (var i = 0; i < count; i++) {
+      var dot = el('i', i === on ? 'on' : '');
+      if (dot.className) { var fill = el('s'); fill.style.animationDuration = secs + 's'; dot.appendChild(fill); }
+      dots.appendChild(dot);
+    }
+    return dots;
+  }
+  function next() {
+    at++;
+    if (at >= slides().length) { at = 0; loop++; }
+    draw();
+  }
+  function play(s, skip) {
+    var v = el('video');
+    v.muted = true; v.autoplay = true; v.playsInline = true;
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    // Offline, or the phone will not autoplay: move on, never a black slide.
+    var gone = function () { if (v.isConnected) skip(); };
+    v.onerror = gone;
+    v.src = s.getAttribute('data-src');
+    s.appendChild(v);
+    var p = v.play();
+    if (p && p.catch) p.catch(gone);
+  }
+  function draw() {
+    if (!stage) return;
+    clearTimeout(timer);
+    var all = slides(), s = dress(all[at % all.length]);
+    var secs = Number(s.getAttribute('data-seconds')) || SECONDS;
+    stage.textContent = '';
     stage.appendChild(s);
     var cover = stage.parentNode;
     cover.style.background = s.style.background;
     cover.style.boxShadow = '0 0 0 100vmax ' + (s.style.background.match(/rgb\([^)]*\)/g) || ['#0F3D32']).pop();
-    var dots = el('div', 'si-dots');
-    all.forEach(function (x, i) {
-      var dot = el('i', i === at % all.length ? 'on' : '');
-      if (dot.className) { var fill = el('s'); fill.style.animationDuration = secs + 's'; dot.appendChild(fill); }
-      dots.appendChild(dot);
-    });
-    stage.appendChild(dots);
+    stage.appendChild(dotRow(all.length, at % all.length, secs));
     stage.appendChild(el('div', 'si-unlock', '🔒 Touch to unlock'));
-    if (s.getAttribute('data-src')) play(s);
+    if (s.getAttribute('data-src')) play(s, next);
     timer = setTimeout(next, secs * 1000);
   }
+
+  /* ----- beside the sign-in and sign-up forms ----- */
+  // One rotation, drawn into whichever of those pages is open. Signed-out
+  // visitors see it, so it shows only the general slides: nothing typed or
+  // stored by any home.
+  var panel = null, turn = 0, round = 0, until = 0;
+  function visiblePanel() {
+    var all = document.querySelectorAll('.auth-slides');
+    for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) return all[i];
+    return null;
+  }
+  function show() {
+    var all = [];
+    general(all, round);
+    var s = dress(all[turn % all.length]), secs = Number(s.getAttribute('data-seconds')) || SECONDS;
+    var shown = panel;
+    shown.textContent = '';
+    shown.appendChild(s);
+    shown.appendChild(dotRow(all.length, turn % all.length, secs));
+    until = Date.now() + secs * 1000;
+    if (s.getAttribute('data-src')) play(s, function () { if (panel === shown) advance(); });
+  }
+  function advance() {
+    turn++;
+    var all = [];
+    general(all, round);
+    if (turn >= all.length) { turn = 0; round++; }
+    show();
+  }
+  function tick() {
+    var now = visiblePanel();
+    if (now !== panel) {
+      if (panel) panel.textContent = '';   // stops a video on a page that was left
+      panel = now;
+      if (panel) show();
+    } else if (panel && Date.now() >= until) advance();
+  }
+  setInterval(tick, 300);
+
+  // Press a side and it fills the screen: the form, or the slides. Left alone
+  // for a minute, the slides take over as a screen saver until someone is back.
+  var IDLE = 60, quiet = Date.now();
+  function split() { return visibleCard() && visibleCard().parentNode; }
+  function visibleCard() {
+    var all = document.querySelectorAll('.auth-split > .auth-card');
+    for (var i = 0; i < all.length; i++) if (all[i].parentNode.getClientRects().length) return all[i];
+    return null;
+  }
+  function unfull() { Array.prototype.forEach.call(document.querySelectorAll('.auth-split'), function (x) { x.classList.remove('full-form', 'full-slides', 'saver'); }); }
+  function wakeUp() {
+    quiet = Date.now();
+    var x = document.querySelector('.auth-split.saver');
+    if (x) x.classList.remove('saver');
+  }
+  ['mousemove', 'keydown', 'wheel', 'input'].forEach(function (n) { document.addEventListener(n, wakeUp, { passive: true }); });
+  document.addEventListener('touchstart', function () { quiet = Date.now(); }, { passive: true });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') unfull(); });
+  document.addEventListener('click', function (e) {
+    var box = split();
+    quiet = Date.now();
+    if (!box) return;
+    // A tap that only ends the screen saver does nothing else.
+    if (box.classList.contains('saver')) { box.classList.remove('saver'); return; }
+    var t = e.target;
+    if (!box.contains(t)) return;
+    if (t.closest('.auth-visual')) box.classList.toggle('full-slides');
+    else if (t.closest('.auth-card')) box.classList.add('full-form');
+    else box.classList.remove('full-form');
+  });
+  setInterval(function () {
+    var box = split();
+    if (!box) { quiet = Date.now(); unfull(); return; }
+    if (Date.now() - quiet >= IDLE * 1000) box.classList.add('saver');
+  }, 1000);
   async function stayAwake() {
     try { if (stage && document.visibilityState === 'visible' && navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
@@ -198,6 +284,10 @@
     + '.si-foot{font-size:14px;opacity:.75}.si-dots{position:absolute;bottom:7vh;left:0;right:0;display:flex;gap:10px;justify-content:center}.si-dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.35)}.si-dots i.on{width:44px;border-radius:5px;overflow:hidden}.si-dots s{display:block;height:100%;background:#fff;transform-origin:left;animation:si-fill linear both}@keyframes si-fill{from{transform:scaleX(0)}to{transform:none}}'
     + '.si-unlock{animation:si-glow 2.6s ease-in-out infinite}@keyframes si-glow{50%{opacity:.35}}'
     + '@media(prefers-reduced-motion:reduce){.si-slide,.si-slide *,.si-unlock{animation:none!important}.si-slide u{display:none}}'
+    + '.auth-slides .si-slide{padding:6cqh 6cqw 12cqh;gap:2cqh}.auth-slides .si-big{font-size:clamp(56px,20cqh,150px)}.auth-slides .si-slide h1{font-size:clamp(24px,7cqw,44px)}'
+    + '.auth-slides .si-strip{font-size:clamp(32px,9cqh,70px)}.auth-slides .si-sub{font-size:clamp(17px,3.6cqw,24px)}.auth-slides .si-sub~.si-foot{font-size:clamp(15px,3cqw,20px)}'
+    + '.auth-slides .si-row{gap:2cqw}.auth-slides .si-tile{flex:1 1 26%;border-radius:18px;padding:2cqh 8px}.auth-slides .si-tile b{font-size:clamp(34px,10cqh,80px)}.auth-slides .si-tile span{font-size:clamp(14px,2.6cqw,20px)}'
+    + '.auth-slides .si-dots{bottom:4cqh}'
     + '.si-unlock{position:absolute;bottom:2.5vh;left:0;right:0;color:#fff;opacity:.85;font-size:16px;text-align:center}'
     + '#si-edit{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:14px}'
     + '.si-card{background:#fff;border-radius:18px;padding:20px;width:100%;max-width:380px;max-height:90vh;overflow:auto}.si-card h2{margin:0 0 4px;font-size:20px}.si-card p{margin:0 0 12px;font-size:13px;color:#5F5E5A}'
