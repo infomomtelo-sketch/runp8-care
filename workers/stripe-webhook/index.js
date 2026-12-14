@@ -1066,7 +1066,7 @@ function splitAmounts({ portion, firstPaidMonth, invoiceAmount }) {
 // home's invented beds would inflate the portion CTC is owed on.
 async function accountFacilities(env, userId) {
   const res = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/facilities?user_id=eq.${encodeURIComponent(userId)}&select=id,capacity,is_demo,is_practice`,
+    `${env.SUPABASE_URL}/rest/v1/facilities?user_id=eq.${encodeURIComponent(userId)}&select=id,name,capacity,is_demo,is_practice`,
     { headers: sbHeaders(env) }
   );
   if (!res.ok) throw new Error('facilities read failed: HTTP ' + res.status);
@@ -1617,6 +1617,20 @@ async function recordCheckoutSession(env, row) {
   }
 }
 
+// Training is priced by licensed beds, so the size in the cart is checked
+// against the beds saved on the account's real homes. Sample and practice
+// homes never count, matching the app's panel. Returns null when it matches.
+async function trainingSizeError(env, userId, tier) {
+  const homes = (await accountFacilities(env, userId))
+    .filter(f => !f.is_practice && !['Sunrise Demo Home (Sample)', 'Sample ARF (Demo)'].includes(f.name));
+  if (!homes.length || homes.some(f => !(Number.isInteger(f.capacity) && f.capacity > 0))) {
+    return 'Enter the licensed beds for each home before adding Staff Training — nothing was charged.';
+  }
+  const beds = homes.reduce((sum, f) => sum + f.capacity, 0);
+  const right = beds <= 6 ? 'small' : beds <= 15 ? 'medium' : beds <= 49 ? 'large' : 'xl';
+  return tier === right ? null : 'The Staff Training size does not match your ' + beds + ' licensed beds. Reload the page and try again — nothing was charged.';
+}
+
 async function handleCheckout(request, env) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: checkoutCors(request) });
@@ -1666,6 +1680,16 @@ async function handleCheckout(request, env) {
       error: unpriced.map(n => n + ' is not on sale yet — its price is still being set up. Nothing was charged.').join(' '),
       unpriced,
     });
+  }
+
+  if (items.some(i => i.kind === 'training')) {
+    let sizeError;
+    try { sizeError = await trainingSizeError(env, user.id, cart.trainingTier); }
+    catch (e) {
+      console.error('checkout bed check failed:', (e && e.message) || String(e));
+      return checkoutJson(request, 502, { error: 'Your licensed beds could not be read just now — nothing was charged. Try again in a moment.' });
+    }
+    if (sizeError) return checkoutJson(request, 422, { error: sizeError });
   }
 
   // Facility ids for the record: the client's list, kept only where

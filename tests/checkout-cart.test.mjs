@@ -176,5 +176,15 @@ ok(html.includes('t22CartSel.pkg=t22CartPkgWanted'),
 ok(html.includes('id="binder-agreement-modal"') && html.includes('function signBinderAgreement()'),
   'boundary: the binder door still stands untouched beside the new package door');
 
+// ---------- training needs a bed count (Dec 13, 2026) ----------
+{
+  const paid = { hasPaidPlan: true };
+  const none = cart({ ...paid, pooledBeds: 0, homesMissingBeds: [{ id: 'a', name: 'A' }] }, { training: true });
+  ok(none.bedsMissing === true && !line(none, 'training'), 'beds: no count, no training line');
+  ok(cart({ ...paid, ownedHomes: 0, pooledBeds: 0 }, { training: true }).bedsMissing === true, 'beds: no home, no training line');
+  const set = cart({ ...paid, pooledBeds: 12, homesMissingBeds: [] }, { training: true });
+  ok(set.bedsMissing === false && line(set, 'training').amount === 35, 'beds: 12 beds prices at $35');
+}
+
 console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');
 process.exit(fails ? 1 : 0);
