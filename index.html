@@ -1929,7 +1929,7 @@
         <div class="modal-overlay" id="staff-login-modal">
           <div class="modal">
             <div class="modal-header"><h3 id="staff-login-modal-title">Make a staff login</h3><button class="modal-close" onclick="closeStaffLoginModal()">×</button></div>
-            <p id="staff-login-help" style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
+            <p id="staff-login-help" style="font-size:13px;color:var(--text2);margin:4px 0 16px">A username and code for one staff member. Hand them over in person, by text, or by call — they open title22.app/staff, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.</p>
             <div class="form-group"><label>Staff member</label><select id="staff-login-staff"></select></div>
             <div class="form-group"><label>Username</label><div style="display:flex;gap:8px"><input type="text" id="staff-login-username-input" placeholder="e.g. eliec" autocomplete="off" style="flex:1;min-width:0"/><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-username-input',this)">Copy</button></div></div>
             <div class="form-group"><label>Code</label><div style="display:flex;gap:8px"><div class="pw-field" style="flex:1;min-width:0"><input type="text" id="staff-login-code-input" placeholder="6+ characters, a capital and a small letter" autocomplete="off" style="width:100%"/><button type="button" class="pw-toggle" onclick="togglePasswordField('staff-login-code-input',this)" aria-label="Show code"><svg class="ic"><use href="#i-eye"/></svg></button></div><button type="button" class="btn btn-outline" id="staff-login-gen-btn" onclick="generateStaffLoginCode()">Generate</button><button type="button" class="btn btn-outline" style="flex:none" onclick="copyStaffLoginField('staff-login-code-input',this)">Copy</button></div></div>
@@ -3954,6 +3954,7 @@ function t22ClearStartHere(){
   document.querySelectorAll('.t22-start-chip,#t22-menu-hint').forEach(el=>el.remove());
 }
 function maybeIntroNav(){
+  if(t22IsStaffLogin())return; // staff land on their courses with nothing on top
   if(demoMode||!currentFacility)return;
   try{if(localStorage.getItem(NAV_INTRO_SEEN))return;}catch(e){return;}
   setTimeout(()=>{
@@ -13645,7 +13646,7 @@ async function showStaffLoginModal(staffId,mode){
   const help=document.getElementById('staff-login-help');
   if(help)help.textContent=existingMode
     ?'For a person who already has a Title22 login in another home, such as a reliever or a caregiver moving here. Choose their staff record in this home, then type the username and code they already use. Ask them for it: typing it is how they agree to be added. They keep the same username and code, and this home will show in their list of homes. Their role here is the one on this home\u2019s staff record.'
-    :'A username and code for one staff member. Hand them over in person, by text, or by call \u2014 they open title22.app, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.';
+    :'A username and code for one staff member. Hand them over in person, by text, or by call \u2014 they open title22.app/staff, sign in with them, and land straight in as themselves. No email, no account to create. The code is their password: it stays good until you reset it or remove the login, and it is never shown again after you save it.';
   const gen=document.getElementById('staff-login-gen-btn');if(gen)gen.style.display=existingMode?'none':'';
   const sbtn=document.getElementById('staff-login-save-btn');if(sbtn)sbtn.textContent=existingMode?'Add login':'Save login';
   codeEl.value='';
@@ -13765,7 +13766,7 @@ async function makeAllStaffLogins(btn){
 function showNewStaffLogins(made,failed){
   const old=document.getElementById('staff-logins-new');if(old)old.remove();
   const m=document.createElement('div');m.id='staff-logins-new';m.className='modal-overlay open';
-  const text=made.map(x=>x.name+'\ntitle22.app\nUsername: '+x.username+'\nCode: '+x.code).join('\n\n');
+  const text=made.map(x=>x.name+'\ntitle22.app/staff\nUsername: '+x.username+'\nCode: '+x.code).join('\n\n');
   m.innerHTML='<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:6px">'+made.length+' login'+(made.length===1?'':'s')+' made</div>'
     +'<div style="font-size:13px;color:var(--text2);margin-bottom:10px">Copy these now. The codes are not shown again. Give each person only their own.</div>'
     +made.map(x=>'<div style="background:var(--teal-light);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:8px"><div style="font-weight:600">'+esc(x.name)+'</div>Username: '+esc(x.username)+'<br>Code: '+esc(x.code)+'</div>').join('')
