@@ -9120,9 +9120,28 @@ async function handleLogout(){
 // ones whose tab list is nearly empty, so this hangs off the user menu where
 // it is reachable no matter what applyRoleUI() has hidden.
 const ACCESS_LABEL={administrator:'Administrator',supervisor:'Supervisor',in_house_caregiver:'In-House Caregiver',caregiver:'Caregiver',readonly:'View only'};
+// A staff login (username + code): the home pays, and the code is its password.
+// Same rule as index.html.
+function t22IsStaffLogin(){return /@staff\.title22\.app$/i.test((currentUser&&currentUser.email)||'');}
+// A staff login's address is a made-up one; show the person's name instead.
+function t22StaffDisplayName(){
+  const meta=(currentUser&&currentUser.user_metadata)||{};
+  const m=/^staff-([0-9a-f-]{36})@/i.exec((currentUser&&currentUser.email)||'');
+  const id=meta.staff_id||(m&&m[1]);
+  const s=(typeof staffList!=='undefined'?staffList:[]).find(x=>x.id===id);
+  let saved='';try{saved=localStorage.getItem('title22_staff_name:'+currentUser.id)||'';}catch(e){}
+  return (s&&(s.full_name||s.name))||saved||'Staff member';
+}
+function t22ShowStaffName(){
+  if(!t22IsStaffLogin())return;
+  const n=t22StaffDisplayName();
+  document.getElementById('user-avatar').textContent=n.charAt(0).toUpperCase();
+  document.getElementById('menu-user-email').textContent=n;
+}
 function openAccountModal(){
   closeUserMenu();
-  document.getElementById('acct-email').textContent=currentUser?.email||'—';
+  document.getElementById('acct-email').textContent=t22IsStaffLogin()?t22StaffDisplayName():(currentUser?.email||'—');
+  t22ShowStaffName();
   const plan=T22_LABEL[t22Plan]||t22Plan||'—';
   document.getElementById('acct-plan').textContent=
     (t22Plan==='trial'&&t22Entitled)?`${plan} · ${t22TrialDaysLeft} day${t22TrialDaysLeft===1?'':'s'} left`:plan;
@@ -9134,6 +9153,18 @@ function openAccountModal(){
   document.getElementById('acct-pw2').value='';
   const msg=document.getElementById('acct-msg');
   msg.textContent='';msg.className='error-msg';
+  // A staff login: no plan row and no password change. Changing the password
+  // would stop the username + code sign-in working.
+  const staffLogin=t22IsStaffLogin();
+  const planBlock=document.getElementById('acct-plan')&&document.getElementById('acct-plan').parentElement&&document.getElementById('acct-plan').parentElement.parentElement;
+  if(planBlock)planBlock.style.display=staffLogin?'none':'';
+  const pwRow=document.getElementById('acct-pw1')&&document.getElementById('acct-pw1').closest('.form-row');
+  if(pwRow){
+    pwRow.style.display=staffLogin?'none':'';
+    const pwHead=pwRow.previousElementSibling;if(pwHead)pwHead.style.display=staffLogin?'none':'';
+  }
+  const pwBtn=document.getElementById('acct-pw-btn');if(pwBtn)pwBtn.style.display=staffLogin?'none':'';
+  if(pwBtn&&pwBtn.parentElement)pwBtn.parentElement.style.marginTop=staffLogin?'16px':'';
   document.getElementById('account-modal').classList.add('open');
 }
 function closeAccountModal(){document.getElementById('account-modal').classList.remove('open');}
@@ -11302,6 +11333,7 @@ async function initFacility(){
   const initial=email.charAt(0).toUpperCase();
   document.getElementById('user-avatar').textContent=initial;
   document.getElementById('menu-user-email').textContent=email;
+  t22ShowStaffName();
   renderFacilitySwitcher();
   try{
     if(demoMode){currentUserRole='readonly';}
@@ -11392,7 +11424,7 @@ async function initFacility(){
     const db=document.getElementById('demo-banner');if(db)db.style.display='flex';
   }
   updatePracticeBanner();
-  if(!demoMode&&t22Plan==='trial'&&!t22CoveredByFacility){
+  if(!demoMode&&t22Plan==='trial'&&!t22CoveredByFacility&&!t22IsStaffLogin()){
     // Not shown on an inherited plan: the countdown belongs to the facility
     // owner's account, this function has no access to it, and "0 days left"
     // in front of someone whose access is fine is worse than saying nothing.
@@ -11401,6 +11433,7 @@ async function initFacility(){
   }
   refreshDashboard();
   await Promise.all([loadResidents(),loadStaff(),loadIncidents(),loadComplianceDocs()]);
+  t22ShowStaffName();
   t22DashLoaded=true;
   refreshDashboard();
   loadDashboardMARStats();
