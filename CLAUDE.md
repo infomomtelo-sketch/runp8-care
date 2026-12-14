@@ -1869,3 +1869,18 @@ Owner-only while it is tested (the Partners tab card).
   fine" (they do the same by hand). Opening the links past the owner
   (`STAFF_LINKS_OPEN` + `T22_STAFF_TRAINING_LINKS_OPEN`) is still the owner's
   call, and the real portal's course ids are still unknown.
+
+## The training link opens the bundle, and completions are pulled (2026-12-14)
+
+- `POST /t/<token>` (`joinFromLink`) enrolls a paid home's staff in its bundle
+  plus the samples (`wantedFor`). Paid means the owner's
+  `title22_training_included` is true. A trial, free or sample home gets the
+  samples only. ARF with no 8/12 hour choice gets the samples only.
+- The 15-minute cron also runs `syncCompletionsRun`: a few linked learners per
+  run, taking turns, filing finished courses that are not on the record yet.
+  It does not depend on the portal's webhook.
+- Hours for the 21 bundle courses:
+  `migrations/2026-12-14_title22_bundle_course_hours.sql` (inactive rows).
+  NOT RUN until the owner says so. Without it a bundle completion logs no
+  hours. Free samples have 0 hours in the partner's listing and get no row.
+

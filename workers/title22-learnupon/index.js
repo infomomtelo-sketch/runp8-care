@@ -59,7 +59,7 @@
 // Web Crypto has no MD5 in Node, and the test runs the real file under Node.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { runOwner, runAllActive, startAccount, endAccount } from './auto-training.js';
+import { runOwner, runAllActive, startAccount, endAccount, wantedFor } from './auto-training.js';
 import { enrollHome } from './enroll-home.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -688,7 +688,7 @@ async function readInvite(token, env) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { dead: true };
   if (!env.LEARNUPON_SQSSO_SECRET || !env.LEARNUPON_PORTAL_URL || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return { down: true };
   const h = hashToken(token);
-  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,expires_at,revoked_at,use_count`);
+  const r = await REST(env, `learnupon_staff_invites?token_hash=eq.${h}&select=learner_email,first_name,last_name,facility_id,expires_at,revoked_at,use_count`);
   if (!r.ok) return { down: true };
   const inv = (await r.json())[0];
   if (!inv || inv.revoked_at || !(new Date(inv.expires_at) > new Date())) return { dead: true };
@@ -911,6 +911,36 @@ async function lastStaffJoin(env) {
   } catch { return null; }
 }
 
+// What a training link opens for a home that paid for Staff Training: its
+// bundle plus the samples, the same list the automatic flow uses. Only the
+// purchase flag counts (the partner agreement: no free paid courses), so a
+// trial, a free home and the sample home get the samples. null = samples.
+async function paidCourseIds(env, facilityId) {
+  try {
+    if (!facilityId) return null;
+    const f = await REST(env, `facilities?id=eq.${encodeURIComponent(facilityId)}&select=user_id,name,facility_type,training_bundle,is_demo`);
+    const home = f.ok ? (await f.json())[0] : null;
+    if (!home || !home.user_id || home.is_demo === true || /\((sample|demo)\)/i.test(String(home.name || ''))) return null;
+    const p = await REST(env, `profiles?id=eq.${encodeURIComponent(home.user_id)}&select=title22_training_included&limit=1`);
+    const prof = p.ok ? (await p.json())[0] : null;
+    if (!prof || prof.title22_training_included !== true) return null;
+    return wantedFor(home, staffCourseIds(env)).courseIds;
+  } catch { return null; }
+}
+
+// Enrolls the person who just tapped "Start my training". For a paid home,
+// only the courses they do not already hold are asked for, so a later tap
+// never re-enrolls a finished course.
+async function joinFromLink(env, inv) {
+  const paid = staffGroupReady(env) ? await paidCourseIds(env, inv.facility_id) : null;
+  if (!paid) return joinStaffGroup(env, inv);
+  const have = await listEnrollmentsByEmail(env, inv.learner_email).catch(() => ({}));
+  const held = new Set((have.enrollments || []).map(e => e.course_id));
+  const wanted = paid.filter(id => !held.has(id));
+  if (!wanted.length) return { status: 'ready', steps: [] };
+  return joinStaffGroup(env, inv, wanted);
+}
+
 async function handleStaffGo(token, env) {
   const r = await readInvite(token, env);
   if (r.dead) return deadPage();
@@ -922,7 +952,7 @@ async function handleStaffGo(token, env) {
     body: JSON.stringify({ last_used_at: new Date().toISOString(), use_count: (inv.use_count || 0) + 1 }),
   }).catch(() => null);
 
-  const g = await joinStaffGroup(env, inv);
+  const g = await joinFromLink(env, inv);
   if (g.status === 'failed') console.warn('title22-learnupon: staff courses not all set up:', g.note);
   if (g.status !== 'off') await logStaffJoin(env, inv, g);
 
@@ -1170,6 +1200,59 @@ async function ensureLearnerLink(env, email, staffId, facilityId, userId) {
       body: JSON.stringify({ learner_email: email, staff_id: staffId, facility_id: facilityId, linked_by: userId }),
     }).catch(() => null);
   } catch { /* the sync already filed the completion; the link is a bonus */ }
+}
+
+// ---- Pull finished courses onto the record, with nobody pressing anything --
+// The webhook is one way in; this is the other, so a completion still reaches
+// the training record if the portal never sends it, or sent it before the
+// course had hours. Each cron run reads a few linked learners' enrollments,
+// taking turns, and files what is finished and not yet on the record.
+export const SYNC_LEARNERS_PER_RUN = 5;
+const SYNC_FILES_PER_RUN = 8;   // the rest wait for the next turn
+export async function syncCompletionsRun(env, now = Date.now()) {
+  const out = { learners: 0, filed: 0 };
+  const [lk, cat] = await Promise.all([
+    REST(env, 'learnupon_learner_links?select=learner_email,staff_id,facility_id,created_at&order=created_at.desc&limit=1000'),
+    REST(env, 'title22_course_catalog?external_ref=not.is.null&select=external_ref'),
+  ]);
+  if (!lk.ok || !cat.ok) return { ...out, error: 'lookup_failed' };
+  const hasHours = new Set((await cat.json()).map(c => String(c.external_ref)));
+  const byEmail = new Map();   // newest link first
+  for (const l of await lk.json()) {
+    if (!l || !l.learner_email) continue;
+    if (!byEmail.has(l.learner_email)) byEmail.set(l.learner_email, []);
+    byEmail.get(l.learner_email).push(l);
+  }
+  const emails = [...byEmail.keys()].sort();
+  if (!emails.length || !hasHours.size) return out;
+  const turns = Math.ceil(emails.length / SYNC_LEARNERS_PER_RUN);
+  const start = (Math.floor(now / 900000) % turns) * SYNC_LEARNERS_PER_RUN;
+
+  for (const email of emails.slice(start, start + SYNC_LEARNERS_PER_RUN)) {
+    out.learners++;
+    const listed = await listEnrollmentsByEmail(env, email).catch(() => ({ error: 'unreachable' }));
+    if (listed.error) continue;
+    const done = listed.enrollments.filter(e => DONE.has(String(e.status || '').toLowerCase())
+      && e.id != null && hasHours.has(String(e.course_id)) && e.date_completed && !isNaN(new Date(e.date_completed)));
+    if (!done.length) continue;
+    const refs = encodeURIComponent('(' + done.map(e => `"learnupon:${e.id}"`).join(',') + ')');
+    const prior = await REST(env, `staff_trainings?source_ref=in.${refs}&select=source_ref`);
+    if (!prior.ok) continue;
+    const filed = new Set((await prior.json()).map(r => r.source_ref));
+    for (const e of done) {
+      if (filed.has(`learnupon:${e.id}`) || out.filed >= SYNC_FILES_PER_RUN) continue;
+      // The same rule as the webhook: the link in place when the course was
+      // finished; if every link is newer, the first one.
+      const links = byEmail.get(email);
+      const link = links.find(l => new Date(l.created_at) <= new Date(e.date_completed)) || links[links.length - 1];
+      const r = await fileCompletion(env, {
+        staffId: link.staff_id, facilityId: link.facility_id, learnerEmail: email,
+        courseId: e.course_id, enrollmentId: e.id, completedAt: e.date_completed, status: e.status,
+      });
+      if (r.status === 'recorded') out.filed++;
+    }
+  }
+  return out;
 }
 
 async function handleStaffSyncCompletions(request, env) {
@@ -1942,6 +2025,11 @@ export default {
   // unsent emails. Does nothing until enrollment is configured.
   async scheduled(event, env, ctx) {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !staffGroupReady(env)) return;
-    ctx.waitUntil(runAllActive(env, autoDeps, 10).then(r => console.log('title22-learnupon: auto training ran for', r.length, 'account(s)')));
+    ctx.waitUntil(runAllActive(env, autoDeps, 10)
+      .then(r => console.log('title22-learnupon: auto training ran for', r.length, 'account(s)'))
+      .catch(e => console.error('title22-learnupon: auto training failed:', (e && e.message) || e))
+      .then(() => syncCompletionsRun(env))
+      .then(r => console.log('title22-learnupon: completion sync read', r.learners, 'learner(s), filed', r.filed, r.error || ''))
+      .catch(e => console.error('title22-learnupon: completion sync failed:', (e && e.message) || e)));
   },
 };
