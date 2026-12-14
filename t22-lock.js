@@ -18,7 +18,7 @@
   function set(k, v) { try { v === null ? localStorage.removeItem(key(k)) : localStorage.setItem(key(k), v); } catch (e) {} }
   function name() {
     var m = currentUser.user_metadata || {};
-    return String(m.full_name || m.name || (currentUser.email || '').split('@')[0]).trim().split(/\s+/)[0];
+    return String(m.full_name || m.name || (currentUser.email || '').split(/[@+]/)[0]).trim().split(/\s+/)[0];
   }
   async function hash(pin, salt) {
     var k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
@@ -27,7 +27,9 @@
   }
 
   var css = document.createElement('style');
-  css.textContent = '#t22-lock{position:fixed;inset:0;z-index:2147483647;background:#0F3D32;display:flex;align-items:center;justify-content:center;padding:20px}'
+  css.textContent = '#t22-lock{position:fixed;inset:0;z-index:2147483647;background:#0F3D32;box-shadow:0 0 0 100vmax #0F3D32;display:flex;align-items:center;justify-content:center;padding:20px}'
+    // Nothing behind may be seen, even if a phone draws the cover short.
+    + 'html.t22-locked,html.t22-locked body{background:#0F3D32!important}body.t22-locked>*:not(#t22-lock){opacity:0!important}'
     + '#t22-lock .show{position:absolute;inset:0}#t22-lock.resting .card{display:none}#t22-lock:not(.resting) .show{display:none}'
     + '#t22-lock .card{background:#fff;border-radius:20px;padding:28px 24px;width:100%;max-width:340px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}'
     + '#t22-lock h2{margin:0 0 6px;font-size:22px}#t22-lock p{margin:0 0 16px;color:#5F5E5A;font-size:15px;min-height:1.4em}'
@@ -38,17 +40,20 @@
 
   function cover(on) {
     document.body.classList.toggle('t22-locked', on);
+    document.documentElement.classList.toggle('t22-locked', on);
     Array.prototype.forEach.call(document.body.children, function (el) { if (el !== box) el.inert = on; });
   }
   // Picture slides until someone touches; the PIN card goes back to them if left.
   function rest() {
     if (!box || mode !== 'pin' || !window.t22Idle) return;
     clearTimeout(back); box.classList.add('resting');
+    if (document.activeElement) document.activeElement.blur(); // put the keyboard away
     window.t22Idle.start(box.querySelector('.show'));
   }
   function ask() {
     if (!box || mode !== 'pin') return;
     if (window.t22Idle) window.t22Idle.stop();
+    box.style.background = ''; box.style.boxShadow = '';
     if (box.classList.contains('resting')) { box.classList.remove('resting'); guard(); }
     clearTimeout(back); back = setTimeout(rest, 30000);
     box.querySelector('input').focus();
