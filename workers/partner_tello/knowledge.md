@@ -231,6 +231,8 @@ dosage advice and never states a licensing requirement as fact.
 - Slides: date and time, tasks due, certificates to renew, a health tip, a
   simple recipe, and the day's menu, activities and notice if typed in on
   that device. Nothing from resident records.
+- Also: an Ask Tello slide, a referral slide pointing to
+  title-22.com/affiliates, and a short Title22 video without sound.
 
 ## Sample homes (checked 2026-10-01: index.html)
 
