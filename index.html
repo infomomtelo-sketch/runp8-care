@@ -99,6 +99,62 @@
   body.t22-no-phi #dash-mar-card,    body.t22-no-phi #qa-add-resident,
   body.t22-no-phi #cl-filter-residents, body.t22-no-phi #cl-filter-medication{display:none!important}
 
+
+  /* Menu and dashboard: colour by section, two weights, the rest folded. */
+  #nav-dashboard,#menu-dashboard,.tile-dashboard{--c:#0F6E56}
+  #nav-binders,#menu-binders,.tile-binders{--c:#0E7490}
+  #nav-staff,#menu-staff,.tile-staff{--c:#2456A6}
+  #nav-checklist,#menu-checklist,.tile-checklist{--c:#6A4C9C}
+  #nav-incidents,#menu-incidents,.tile-incidents{--c:#B23A55}
+  #nav-documents,#menu-documents{--c:#96580A}
+  #nav-forms,#menu-forms{--c:#475569}
+  #nav-training,#menu-training{--c:#3B6D11}
+  #nav-daily,#menu-daily{--c:#A16207}
+  .nav-more-toggle,.menu-more-toggle{color:var(--text2);font-weight:600;font-size:13px!important;text-transform:uppercase;letter-spacing:.6px}
+  .t22-chev{margin-left:auto;transition:transform .2s}
+  [aria-expanded="true"]>.t22-chev{transform:rotate(180deg)}
+  .menu-more-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-family:inherit}
+  #user-menu:not(.more-open) .menu-more:not(.t22-start-here){display:none!important}
+  #user-menu .menu-main,#user-menu .menu-sec{gap:12px!important;padding:8px 12px!important}
+  #user-menu .menu-main svg.ic,#user-menu .menu-sec svg.ic{width:30px;height:30px;padding:6px;border-radius:9px;flex:none}
+  #user-menu .menu-main svg.ic{background:var(--c);color:#fff}
+  #user-menu .menu-sec svg.ic{background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+  #user-menu .menu-main{font-weight:600}
+  #user-menu .t22-mi{text-align:left}
+  .t22-side-hide,.t22-side-show{display:none}
+  @media(min-width:769px){
+    .sidebar{width:250px;background:var(--white);padding:1rem .75rem}
+    .sidebar .nav-item{gap:12px;padding:8px 10px;border-radius:12px}
+    .sidebar .nav-item:hover{background:var(--gray-bg)}
+    .sidebar .nav-main,.sidebar .nav-sec{margin-bottom:6px}
+    .sidebar .nav-main{font-weight:600;color:var(--text)}
+    .sidebar .nav-main svg,.sidebar .nav-sec svg{width:34px;height:34px;padding:7px;border-radius:10px}
+    .sidebar .nav-main svg{background:var(--c);color:#fff}
+    .sidebar .nav-sec svg{background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+    .sidebar .nav-sec{font-size:15px}
+    .sidebar .nav-more{font-size:14px;padding:7px 18px}
+    .sidebar .nav-item.active{background:color-mix(in srgb,var(--c,#0F6E56) 10%,#fff);color:var(--c,#0F6E56);box-shadow:none}
+    .sidebar:not(.more-open) .nav-more:not(.active):not(.t22-start-here){display:none!important}
+    .sidebar .nav-divider{border-top-width:1px}
+    .t22-side-hide{display:block;margin-left:auto;border:none;background:none;color:var(--text2);font-size:13px;cursor:pointer;padding:2px 6px;margin-bottom:6px;font-family:inherit}
+    body.t22-side-hidden .sidebar{display:none}
+    body.t22-side-hidden .t22-side-show{display:block;position:sticky;top:80px;align-self:flex-start;border:1px solid var(--border);border-left:none;border-radius:0 12px 12px 0;background:var(--white);font-size:24px;line-height:1;padding:12px 10px;cursor:pointer;color:var(--teal);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  }
+  @media(max-width:768px){.nav-more-toggle{display:none!important}}
+  .t22-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+  .t22-tile{display:flex;align-items:center;gap:14px;text-align:left;background:var(--white);border:1px solid var(--border);border-radius:16px;padding:18px;cursor:pointer;font-family:inherit;color:var(--text);transition:box-shadow .15s,transform .15s}
+  .t22-tile:hover{box-shadow:0 8px 20px rgba(0,0,0,.08);transform:translateY(-2px)}
+  .t22-tile-ic{width:48px;height:48px;border-radius:14px;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:22px}
+  .t22-tile b{display:block;font-size:16px;line-height:1.3}
+  .t22-tile small{display:block;font-size:13px;color:var(--text2)}
+  @media(max-width:520px){.t22-tiles{grid-template-columns:1fr 1fr;gap:10px}.t22-tile{flex-direction:column;align-items:flex-start;gap:8px;padding:12px}.t22-tile-ic{width:40px;height:40px}.t22-tile small{display:none}}
+  #tab-dashboard .card,#tab-dashboard .stat-card{border-radius:16px}
+  #tab-dashboard .stat-card{border-top:4px solid var(--teal)}
+  #tab-dashboard .stat-card:nth-child(1){border-top-color:#B23A55}
+  #tab-dashboard .stat-card:nth-child(2){border-top-color:#BA7517}
+  #tab-dashboard .stat-card:nth-child(3){border-top-color:#3B6D11}
+  #tab-dashboard .stat-card:nth-child(4){border-top-color:#475569}
+
   /* Launch Hub — the "Start Your Home" tab.
      Built for someone who has never held a licence and may not be reading in
      their first language: three cards, ONE open at a time, one decision per
@@ -835,33 +891,31 @@
           <div style="font-size:12px;font-weight:600;color:var(--text)" id="menu-user-email"></div>
           <div id="facility-switcher" style="margin-top:6px"></div>
         </div>
-        <div data-menu-group="daily" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">On shift</div>
-        <button id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
-        <button id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
-        <button id="menu-mar" onclick="switchTab('mar');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clipboard"/></svg> MAR</button>
-        <button id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
-        <button id="menu-medications" onclick="switchTab('medications');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-pill"/></svg> Medications</button>
-        <button id="menu-daily" onclick="switchTab('daily');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-note"/></svg> Daily log</button>
-        <button id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
-        <div data-menu-group="people" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">People</div>
-        <button id="menu-residents" onclick="switchTab('residents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Residents</button>
-        <button id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
-        <button id="menu-forms" onclick="switchTab('forms');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-printer"/></svg> Forms</button>
-        <button id="menu-inservice" onclick="window.open('/inservice-staff.html','_blank');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clock"/></svg> In-service</button>
-        <button id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
-        <button id="menu-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-file"/></svg> Lessons</button>
-        <button id="menu-team" onclick="switchTab('team');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-user"/></svg> Team access</button>
-        <div data-menu-group="compliance" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">Compliance</div>
-        <button id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Checklist</button>
-        <button id="menu-documents" onclick="switchTab('documents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-folder"/></svg> Documents</button>
-        <button id="menu-ai" onclick="switchTab('ai');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-spark"/></svg> Ask Tello</button>
-        <button id="menu-audit" onclick="switchTab('audit');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-shield"/></svg> Audit log</button>
-        <div data-menu-group="facility" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">Facility</div>
-        <button id="menu-facility" onclick="switchTab('facility');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Facility info</button>
-        <button id="menu-billing" onclick="switchTab('billing');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-card"/></svg> Billing</button>
-        <button id="menu-partners" onclick="switchTab('partners');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Partners</button>
-        <button id="menu-walkthrough" onclick="closeUserMenu();openWalkthrough()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-play"/></svg> Walkthrough</button>
-        <button id="menu-follow" onclick="closeUserMenu();openFollowSheet()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-share"/></svg> Follow Title22</button>
+        <button class="t22-mi menu-main" id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
+        <button class="t22-mi menu-main" id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
+        <button class="t22-mi menu-main" id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
+        <button class="t22-mi menu-main" id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Compliance checklist</button>
+        <button class="t22-mi menu-main" id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
+        <div style="border-top:1px solid var(--border);margin:6px 8px"></div>
+        <button class="t22-mi menu-sec" id="menu-documents" onclick="switchTab('documents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-folder"/></svg> Documents</button>
+        <button class="t22-mi menu-sec" id="menu-forms" onclick="switchTab('forms');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-printer"/></svg> Forms</button>
+        <button class="t22-mi menu-sec" id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
+        <button class="t22-mi menu-sec" id="menu-daily" onclick="switchTab('daily');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-note"/></svg> Daily log</button>
+        <button type="button" class="t22-mi menu-more-toggle" onclick="event.stopPropagation();t22ToggleMenuMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
+        <button class="t22-mi menu-more" id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
+        <button class="t22-mi menu-more" id="menu-inservice" onclick="window.open('/inservice-staff.html','_blank');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clock"/></svg> In-service</button>
+        <button class="t22-mi menu-more" id="menu-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-file"/></svg> Lessons</button>
+        <button class="t22-mi menu-more" id="menu-team" onclick="switchTab('team');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-user"/></svg> Team access</button>
+        <button class="t22-mi menu-more" id="menu-audit" onclick="switchTab('audit');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-shield"/></svg> Audit log</button>
+        <button class="t22-mi menu-more" id="menu-facility" onclick="switchTab('facility');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Facility info</button>
+        <button class="t22-mi menu-more" id="menu-billing" onclick="switchTab('billing');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-card"/></svg> Billing</button>
+        <button class="t22-mi menu-more" id="menu-partners" onclick="switchTab('partners');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Partners</button>
+        <button class="t22-mi menu-more" id="menu-walkthrough" onclick="closeUserMenu();openWalkthrough()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-play"/></svg> Walkthrough</button>
+        <button class="t22-mi menu-more" id="menu-follow" onclick="closeUserMenu();openFollowSheet()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-share"/></svg> Follow Title22</button>
+        <button class="t22-mi menu-more" id="menu-ai" onclick="switchTab('ai');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-spark"/></svg> Ask Tello</button>
+        <button class="t22-mi menu-more" id="menu-mar" onclick="switchTab('mar');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clipboard"/></svg> MAR</button>
+        <button class="t22-mi menu-more" id="menu-medications" onclick="switchTab('medications');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-pill"/></svg> Medications</button>
+        <button class="t22-mi menu-more" id="menu-residents" onclick="switchTab('residents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Residents</button>
         <a href="https://title-22.com" onclick="closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text);text-decoration:none;box-sizing:border-box" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-share"/></svg> title-22.com</a>
         <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px">
           <button id="menu-alerts" onclick="closeUserMenu();t22AlertsToggle()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-bell"/></svg> Phone alerts</button>
@@ -1268,6 +1322,7 @@
 <!-- APP -->
 <div id="page-app" class="page">
   <div class="app-shell">
+    <button type="button" class="t22-side-show" onclick="t22ToggleSide()" title="Show the menu">&#8250;</button>
     <div class="sidebar">
       <div class="sidebar-facility">
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;color:var(--text2)">Facility</div>
@@ -1277,29 +1332,32 @@
         <div id="sidebar-facility-practice" style="display:none;margin-top:5px"><span class="badge badge-amber">Practice home</span></div>
         <div id="sidebar-role" style="display:none;font-size:11px;color:var(--text2);margin-top:4px"></div>
       </div>
-      <div class="nav-group-label">Featured</div>
-      <button class="nav-item active nav-featured" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
-      <button class="nav-item nav-featured" id="nav-mar" onclick="switchTab('mar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR</button>
-      <button class="nav-item nav-featured" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
-      <button class="nav-item nav-featured" id="nav-staff" onclick="switchTab('staff')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Staff</button>
-      <button class="nav-item nav-featured" id="nav-ai" onclick="switchTab('ai')" style="color:var(--teal);font-weight:600;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>Tello</button>
-      <button class="nav-item nav-featured" id="nav-billing" onclick="switchTab('billing')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>Billing</button>
+      <button type="button" class="t22-side-hide" onclick="t22ToggleSide()" title="Hide the menu">&#8249; Hide menu</button>
+      <button class="nav-item nav-main active" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
+      <button class="nav-item nav-main" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
+      <button class="nav-item nav-main" id="nav-staff" onclick="switchTab('staff')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Staff</button>
+      <button class="nav-item nav-main" id="nav-checklist" onclick="switchTab('checklist')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Compliance checklist</button>
+      <button class="nav-item nav-main" id="nav-incidents" onclick="switchTab('incidents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Incidents</button>
       <div class="nav-divider"></div>
-      <button class="nav-item" id="nav-launch" onclick="switchTab('launch')" style="color:var(--teal);font-weight:600;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Start Your Home</button>
-      <button class="nav-item" id="nav-checklist" onclick="switchTab('checklist')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Compliance</button>
-      <button class="nav-item" id="nav-forms" onclick="switchTab('forms')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><rect x="7" y="15" width="10" height="6" rx="1"/></svg>Forms</button>
-      <button class="nav-item" id="nav-inservice" onclick="window.open('/inservice-staff.html','_blank')" title="Staff training &amp; in-service compliance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.7 2 6 2s6-1 6-2v-5"/></svg>In-service</button>
-      <button class="nav-item" id="nav-residents" onclick="switchTab('residents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Residents</button>
-      <button class="nav-item" id="nav-incidents" onclick="switchTab('incidents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Incidents</button>
-      <button class="nav-item" id="nav-facility" onclick="switchTab('facility')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Facility</button>
-      <button class="nav-item" id="nav-documents" onclick="switchTab('documents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Documents</button>
-      <button class="nav-item" id="nav-medications" onclick="switchTab('medications')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5L3 13a4.95 4.95 0 117-7l7.5 7.5a4.95 4.95 0 11-7 7z"/><path d="M8.5 8.5l7 7"/></svg>Medications</button>
-      <button class="nav-item" id="nav-team" onclick="switchTab('team')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Team</button>
-      <button class="nav-item" id="nav-lessons" onclick="switchTab('lessons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Lessons</button>
-      <button class="nav-item" id="nav-audit" onclick="switchTab('audit')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Audit Log</button>
-      <button class="nav-item" id="nav-partners" onclick="switchTab('partners')" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-1a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>Partners</button>
-      <button class="nav-item" id="nav-walkthrough" onclick="openWalkthrough()" title="Take the guided tour, or read it through"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>Walkthrough</button>
-      <button class="nav-item" id="nav-follow" onclick="openFollowSheet()" title="Short how-to videos and DSS tips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>Follow Title22</button>
+      <button class="nav-item nav-sec" id="nav-documents" onclick="switchTab('documents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Documents</button>
+      <button class="nav-item nav-sec" id="nav-forms" onclick="switchTab('forms')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><rect x="7" y="15" width="10" height="6" rx="1"/></svg>Forms</button>
+      <button class="nav-item nav-sec" id="nav-training" onclick="switchTab('training')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.7 2 6 2s6-1 6-2v-5"/></svg>Training</button>
+      <button class="nav-item nav-sec" id="nav-daily" onclick="switchTab('daily')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Daily log</button>
+      <button type="button" class="nav-item nav-more-toggle" onclick="t22ToggleMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
+      <button class="nav-item nav-more" id="nav-launch" onclick="switchTab('launch')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Start Your Home</button>
+      <button class="nav-item nav-more" id="nav-inservice" onclick="window.open('/inservice-staff.html','_blank')" title="Staff training &amp; in-service compliance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/></svg>In-service</button>
+      <button class="nav-item nav-more" id="nav-lessons" onclick="switchTab('lessons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Lessons</button>
+      <button class="nav-item nav-more" id="nav-team" onclick="switchTab('team')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Team access</button>
+      <button class="nav-item nav-more" id="nav-audit" onclick="switchTab('audit')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Audit Log</button>
+      <button class="nav-item nav-more" id="nav-facility" onclick="switchTab('facility')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Facility</button>
+      <button class="nav-item nav-more" id="nav-billing" onclick="switchTab('billing')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>Billing</button>
+      <button class="nav-item nav-more" id="nav-partners" onclick="switchTab('partners')" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-1a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>Partners</button>
+      <button class="nav-item nav-more" id="nav-walkthrough" onclick="openWalkthrough()" title="Take the guided tour, or read it through"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>Walkthrough</button>
+      <button class="nav-item nav-more" id="nav-follow" onclick="openFollowSheet()" title="Short how-to videos and DSS tips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg>Follow Title22</button>
+      <button class="nav-item nav-more" id="nav-ai" onclick="switchTab('ai')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>Tello</button>
+      <button class="nav-item nav-more" id="nav-mar" onclick="switchTab('mar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR</button>
+      <button class="nav-item nav-more" id="nav-medications" onclick="switchTab('medications')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5L3 13a4.95 4.95 0 117-7l7.5 7.5a4.95 4.95 0 11-7 7z"/><path d="M8.5 8.5l7 7"/></svg>Medications</button>
+      <button class="nav-item nav-more" id="nav-residents" onclick="switchTab('residents')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Residents</button>
     </div>
     <div class="main-content">
       <div id="checkout-banner" style="display:none;border-radius:var(--radius);padding:12px 16px;margin-bottom:16px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
@@ -1373,6 +1431,12 @@
             <button id="team-prompt-cta" class="btn btn-primary" style="font-size:13px" onclick="switchTab('team')">Invite your team</button>
             <button class="btn btn-outline" style="font-size:13px" onclick="dismissTeamPrompt()">Not now</button>
           </div>
+        </div>
+        <div class="t22-tiles">
+          <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="switchTab('binders')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small>Medications and daily care</small></span></button>
+          <button type="button" class="t22-tile tile-staff" data-tab="staff" onclick="switchTab('staff')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-users"/></svg></span><span><b>Staff</b><small>Records and certificates</small></span></button>
+          <button type="button" class="t22-tile tile-checklist" data-tab="checklist" onclick="switchTab('checklist')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-check-circle"/></svg></span><span><b>Compliance checklist</b><small>What is due</small></span></button>
+          <button type="button" class="t22-tile tile-incidents" data-tab="incidents" onclick="switchTab('incidents')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-alert"/></svg></span><span><b>Incidents</b><small>Report and review</small></span></button>
         </div>
         <div class="score-banner">
           <div class="score-left"><h2>Inspection readiness score</h2><div class="score-number" id="dash-score">—</div><div class="score-sub" id="dash-score-sub">Loading...</div></div>
@@ -5770,7 +5834,7 @@ async function t22ApplyBinderLevelUI() {
     if (!home || !home.levels) return;
     const open = home.manager || home.lead || home.mar || home.adl;
     if (open) return;
-    ['nav-binders', 'menu-binders'].forEach(function (id) {
+    ['nav-binders', 'menu-binders', 'dash-tile-binders'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
@@ -7092,6 +7156,29 @@ async function switchFacility(facilityId){
 
 // Administrator and supervisor manage the home; everyone else gets the shift view.
 function t22DashManager(){return demoMode||currentUserRole==='administrator'||currentUserRole==='supervisor';}
+// Folded "More" and the slide-away menu (desktop). Remembered on this computer.
+function t22ToggleMore(btn){
+  const open=btn.closest('.sidebar').classList.toggle('more-open');
+  btn.setAttribute('aria-expanded',open);
+}
+function t22ToggleMenuMore(btn){
+  const open=document.getElementById('user-menu').classList.toggle('more-open');
+  btn.setAttribute('aria-expanded',open);
+}
+function t22ToggleSide(){
+  const hidden=document.body.classList.toggle('t22-side-hidden');
+  try{localStorage.setItem('title22_side_hidden',hidden?'1':'');}catch(e){}
+}
+try{if(localStorage.getItem('title22_side_hidden'))document.body.classList.add('t22-side-hidden');}catch(e){}
+// A home tile shows only where the same menu entry would.
+function t22SyncTiles(){
+  const allowed=allowedTabs();
+  document.querySelectorAll('.t22-tile').forEach(el=>{
+    const t=el.dataset.tab;
+    el.style.display=(t==='binders'||allowed.includes(t))?'':'none';
+  });
+}
+
 function applyRoleUI(){
   const allowed=allowedTabs();
   ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','documents'].forEach(t=>{
@@ -7126,6 +7213,7 @@ function applyRoleUI(){
   const miS=document.getElementById('menu-inservice');if(miS)miS.style.display=inSvc?'flex':'none';
   applyLiteMode();
   t22ApplyBinderLevelUI();
+  t22SyncTiles();
   hideEmptyMenuGroups();
   renderRoleUI();
 }
