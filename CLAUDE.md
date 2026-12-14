@@ -1362,6 +1362,15 @@ clock, counts, the menu / activities / notice typed under Idle screen
 named source. No music and no YouTube: public-performance licences and
 personal-use terms. Pictures over words (the owner: busy people hate reading).
 
+Every round also shows an Ask Tello slide, a referral slide and one of
+Title22's own videos from title-22.com/videos, muted. Every customer's staff
+sees these: the referral slide says "referral rewards", no money or rate (the
+owner), and there are no referral "credits" to promise. Check a video's claims
+before adding it to `VIDEOS`.
+
+The dashboard MAR + ADL tile says it is locked until the agreement is signed
+(`t22MarTileNote`, index.html).
+
 ## Known open bugs
 
 None outstanding in the app itself. Everything this list carried has been

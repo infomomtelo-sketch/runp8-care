@@ -3,7 +3,7 @@
    only the clock, counts, what staff type here, and general tips. The typed
    entries are kept on this device only. */
 (function () {
-  var SECONDS = 10, timer = null, stage = null, at = 0, wake = null;
+  var SECONDS = 10, timer = null, stage = null, at = 0, loop = 0, wake = null;
   function fid() { try { return (currentFacility && currentFacility.id) || 'none'; } catch (e) { return 'none'; } }
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function load() { try { return JSON.parse(localStorage.getItem('t22idle_' + fid()) || '{}'); } catch (e) { return {}; } }
@@ -14,6 +14,14 @@
   var TIPS = [['🧼', 'Wash 20 seconds', '👐 🫧 🚿', 'Source: CDC'], ['💧', 'Offer drinks often', '🥛 🫖 🍉', 'Source: health.gov']];
   var RECIPES = [['Fruit yogurt cup', [['🥣', 'Yogurt'], ['🍓', 'Soft fruit'], ['🥄', 'Stir']]], ['Banana oatmeal', [['🌾', 'Cook oats'], ['🍌', 'Mash banana'], ['🥄', 'Mix']]], ['Veggie scramble', [['🥚', 'Whisk eggs'], ['🥕', 'Soft veggies'], ['🍳', 'Cook through']]]];
 
+  // Title22's own short videos, one per round, always silent. Each was checked
+  // for what it says before it went in this list (13 Dec 2026).
+  var SITE = 'https://title-22.com/videos/';
+  var VIDEOS = [['Meet Tello', 'howto/meet-tello.mp4', 'howto/meet-tello.mp4', 23], ['Read your checklist', 'howto/checklist.mp4', 'howto/checklist.mp4', 19], ['Title22 in 30 seconds', 'title22-story-30s.mp4', 'title22-story-30s-vertical.mp4', 30]];
+  // Every round: Tello, and the referral program. Customers' staff see this, so
+  // no money words (the owner, 13 Dec); title-22.com/affiliates has the terms.
+  // There is no "credits" reward, so the slide does not promise one.
+  var PROMOS = [['💬', 'Ask Tello', 'Your AI compliance assistant', 'title22.app/tello', 'linear-gradient(160deg,#155E4B,#082F25)'], ['🎁', 'Know another care home?', 'Learn about referral rewards', 'title-22.com/affiliates', 'linear-gradient(160deg,#92600A,#4A2F03)']];
   function row(cells) {
     var r = el('div', 'si-row');
     cells.forEach(function (c) { var t = el('div', 'si-tile'); t.appendChild(el('b', '', c[0])); t.appendChild(el('span', '', c[1])); if (c[2]) t.appendChild(el('small', '', c[2])); r.appendChild(t); });
@@ -60,11 +68,36 @@
     out.push(slide('linear-gradient(160deg,#0369A1,#063A57)', tip[1], tip[0], strip, tip[3]));
     var rec = RECIPES[day % RECIPES.length];
     out.push(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'));
+    PROMOS.forEach(function (pr) { out.push(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3])); });
+    var v = VIDEOS[loop % VIDEOS.length];
+    var clip = slide('linear-gradient(160deg,#111827,#030712)', v[0]);
+    clip.className += ' si-video';
+    clip.setAttribute('data-src', SITE + (window.innerHeight > window.innerWidth ? v[2] : v[1]));
+    clip.setAttribute('data-seconds', v[3]);
+    out.push(clip);
     return out;
+  }
+  function next() {
+    at++;
+    if (at >= slides().length) { at = 0; loop++; }
+    draw();
+  }
+  function play(s) {
+    var v = el('video');
+    v.muted = true; v.autoplay = true; v.playsInline = true;
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    // Offline, or the phone will not autoplay: move on, never a black slide.
+    v.onerror = function () { if (stage && v.isConnected) next(); };
+    v.src = s.getAttribute('data-src');
+    s.appendChild(v);
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { if (stage && v.isConnected) next(); });
   }
   function draw() {
     if (!stage) return;
+    clearTimeout(timer);
     var all = slides(), s = all[at % all.length];
+    var secs = Number(s.getAttribute('data-seconds')) || SECONDS;
     stage.textContent = '';
     // Slow bubbles behind everything, and each tile arrives one after another.
     for (var j = 0; j < 9; j++) {
@@ -80,17 +113,19 @@
     var dots = el('div', 'si-dots');
     all.forEach(function (x, i) {
       var dot = el('i', i === at % all.length ? 'on' : '');
-      if (dot.className) { var fill = el('s'); fill.style.animationDuration = SECONDS + 's'; dot.appendChild(fill); }
+      if (dot.className) { var fill = el('s'); fill.style.animationDuration = secs + 's'; dot.appendChild(fill); }
       dots.appendChild(dot);
     });
     stage.appendChild(dots);
     stage.appendChild(el('div', 'si-unlock', '🔒 Touch to unlock'));
+    if (s.getAttribute('data-src')) play(s);
+    timer = setTimeout(next, secs * 1000);
   }
   async function stayAwake() {
     try { if (stage && document.visibilityState === 'visible' && navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
-  function start(node) { stage = node; at = 0; draw(); clearInterval(timer); timer = setInterval(function () { at++; draw(); }, SECONDS * 1000); stayAwake(); }
-  function stop() { clearInterval(timer); timer = null; stage = null; try { if (wake) wake.release(); } catch (e) {} wake = null; }
+  function start(node) { stage = node; at = 0; draw(); stayAwake(); }
+  function stop() { clearTimeout(timer); timer = null; stage = null; try { if (wake) wake.release(); } catch (e) {} wake = null; }
   document.addEventListener('visibilitychange', stayAwake);
 
   /* ----- editor ----- */
@@ -159,6 +194,7 @@
     + '.si-tile{background:rgba(255,255,255,.16);border-radius:28px;padding:3vh 2vw;flex:1 1 150px;max-width:300px;display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-end;gap:6px}'
     + '.si-tile b{font-size:clamp(64px,17vh,170px);line-height:1.1;font-weight:400;order:2}.si-tile span{font-size:clamp(18px,2.6vw,32px);font-weight:700}.si-tile small{order:3;font-size:clamp(14px,1.8vw,22px);opacity:.85;font-weight:700}'
     + '@media(max-width:520px){.si-tile{flex-basis:40%;padding:1.5vh 8px}.si-tile b{font-size:52px}}'
+    + '.si-sub{font-size:clamp(20px,3.4vw,40px);font-weight:700;opacity:.92;max-width:900px;line-height:1.4}.si-sub~.si-foot{font-size:clamp(18px,2.6vw,30px);font-weight:700;opacity:1}.si-video{justify-content:flex-start;padding-top:3vh}.si-video h1{font-size:clamp(22px,4vw,44px)}.si-video video{flex:1;min-height:0;max-width:100%;border-radius:16px}'
     + '.si-foot{font-size:14px;opacity:.75}.si-dots{position:absolute;bottom:7vh;left:0;right:0;display:flex;gap:10px;justify-content:center}.si-dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.35)}.si-dots i.on{width:44px;border-radius:5px;overflow:hidden}.si-dots s{display:block;height:100%;background:#fff;transform-origin:left;animation:si-fill linear both}@keyframes si-fill{from{transform:scaleX(0)}to{transform:none}}'
     + '.si-unlock{animation:si-glow 2.6s ease-in-out infinite}@keyframes si-glow{50%{opacity:.35}}'
     + '@media(prefers-reduced-motion:reduce){.si-slide,.si-slide *,.si-unlock{animation:none!important}.si-slide u{display:none}}'

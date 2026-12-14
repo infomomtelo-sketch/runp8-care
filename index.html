@@ -103,6 +103,7 @@
   /* Menu and dashboard: colour by section, two weights, the rest folded. */
   #nav-dashboard,#menu-dashboard,.tile-dashboard{--c:#0F6E56}
   #nav-binders,#menu-binders,.tile-binders{--c:#0E7490}
+  #dash-tile-binders #mar-tile-note.is-locked{display:block!important;font-size:13px;line-height:1.35;opacity:1;font-weight:600}
   #nav-staff,#menu-staff,.tile-staff{--c:#2456A6}
   #nav-checklist,#menu-checklist,.tile-checklist{--c:#6A4C9C}
   #nav-incidents,#menu-incidents,.tile-incidents{--c:#B23A55}
@@ -1439,7 +1440,7 @@
           </div>
         </div>
         <div class="t22-tiles t22-tiles-big">
-          <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="switchTab('binders')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small>Medications and daily care</small></span></button>
+          <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="switchTab('binders')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small id="mar-tile-note">Medications and daily care</small></span></button>
           <button type="button" class="t22-tile tile-training" data-tab="training" onclick="switchTab('training')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-cap"/></svg></span><span><b>Training</b><small>What staff still need</small></span></button>
         </div>
         <div class="t22-tiles">
@@ -5837,6 +5838,30 @@ async function readHomeAddonAccess() {
    entry at all; the door refuses them on the server in any case. The owner
    (readHomeAddonAccess answers null for the owner) and any answer without
    levels keep what applyRoleUI set. */
+// Says on the dashboard why MAR + ADL will not open yet. Anything it cannot
+// check keeps the ordinary line: never call a home locked on a guess.
+async function t22MarTileNote() {
+  const el = document.getElementById('mar-tile-note');
+  if (!el) return;
+  const usual = 'Medications and daily care';
+  el.textContent = usual;
+  el.classList.remove('is-locked');
+  try {
+    const f = currentFacility;
+    if (!f || !currentUser || demoMode || f.is_demo || f.is_practice) return;
+    let note = usual;
+    if (f.user_id !== currentUser.id) {
+      const seat = await readHomeAddonAccess();
+      if (seat && !seat.binder) note = '\uD83D\uDD12 Locked. Ask the home\u2019s owner';
+    } else {
+      const ag = await readBinderAgreement();
+      if (ag.known && !ag.agreement) note = '\uD83D\uDD12 Locked until the agreement is signed';
+      else if (ag.known && !(await readBinderAddonActive())) note = '\uD83D\uDD12 Signed. Tap to finish opening it';
+    }
+    if (currentFacility === f) { el.textContent = note; el.classList.toggle('is-locked', note !== usual); }
+  } catch (e) {}
+}
+
 async function t22ApplyBinderLevelUI() {
   try {
     const home = await readHomeAddonAccess();
@@ -6002,6 +6027,7 @@ async function renderBindersDoor() {
     }
   }
   el.innerHTML = html;
+  t22MarTileNote();
   if (freeTry) {
     t22TryFreeBinderOpen().then(function (r) {
       if (r && r.opened) renderBindersDoor();
@@ -7222,6 +7248,7 @@ function applyRoleUI(){
   const miS=document.getElementById('menu-inservice');if(miS)miS.style.display=inSvc?'flex':'none';
   applyLiteMode();
   t22ApplyBinderLevelUI();
+  t22MarTileNote();
   t22SyncTiles();
   hideEmptyMenuGroups();
   renderRoleUI();
