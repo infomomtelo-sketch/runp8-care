@@ -314,25 +314,6 @@
      paper sheet — the binder's print mirror, pointed at Title22's own
      print area. On paper the sheet reads like the hand-filled page. */
   #t22b-print-area{display:none}
-  @media print{
-    body>*:not(#t22b-print-area){display:none!important}
-    #t22b-print-area{display:block;color:#000;font-size:13px}
-    #t22b-print-area .printsheet{display:block;page:marlandscape}
-    #t22b-print-area .printsheet .sheet-head{text-align:center;margin-bottom:6px}
-    #t22b-print-area .printsheet .sheet-home{font-size:15px;font-weight:700;letter-spacing:.5px}
-    #t22b-print-area .printsheet .sheet-title{font-size:17px;font-weight:800;letter-spacing:.8px}
-    #t22b-print-area .printsheet .sheet-id{display:flex;justify-content:space-between;gap:20px;margin:10px 0 8px;font-size:13px}
-    #t22b-print-area .printsheet table.sheet-table{border-collapse:collapse;width:100%}
-    #t22b-print-area .printsheet table.sheet-table th,#t22b-print-area .printsheet table.sheet-table td{border:1px solid #000;padding:5px 6px;text-align:left;vertical-align:top;font-size:12px;background:#fff}
-    #t22b-print-area .printsheet table.sheet-table th{text-align:center;font-weight:800}
-    #t22b-print-area .printsheet table.sheet-mar th,#t22b-print-area .printsheet table.sheet-mar td{text-align:center;vertical-align:middle;padding:2px 0;font-size:11px}
-    #t22b-print-area .printsheet table.sheet-mar td{height:32px}
-    #t22b-print-area .printsheet table.sheet-mar td.sheet-medcell{text-align:left;vertical-align:top;width:150px;padding:4px 6px}
-    #t22b-print-area .printsheet table.sheet-mar td.sheet-timecell{width:46px;font-weight:700}
-    #t22b-print-area .printsheet table.sheet-mar .medname{font-weight:800;font-size:12px}
-    #t22b-print-area .printsheet table.sheet-mar .medinst{font-size:10px}
-    #t22b-print-area .printsheet .sheet-foot{margin-top:10px;font-size:12px;line-height:1.7}
-    #t22b-print-area .printsheet .sheet-foot b{font-weight:800}
   .t22b .pagenav{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;-webkit-overflow-scrolling:touch}
   .t22b .pagenav button.t22b-pick{border-radius:22px;white-space:nowrap}
   .t22b .pagenav button.t22b-pick.active{background:#0e5a54;border-color:#083f3b;color:#fff;font-weight:800}
@@ -356,9 +337,58 @@
   .t22b button.dayadd{min-height:36px;padding:4px 12px;font-size:13px}
   .t22b .checkline{display:flex;gap:10px;align-items:center;font-size:15px;padding:10px 2px}
   .t22b .checkline input{width:22px;height:22px}
+  /* Binder skin (Dec 15, 2026): match the app's look - soft borders, rounded cards, less wasted space. */
+  .t22b{--bk:#d5dedb;--bk2:#e6ecea}
+  .t22b .page-title{font-family:'Fraunces',Georgia,serif;font-size:22px;border-bottom:0;padding:0 0 4px;margin-bottom:8px}
+  .t22b .passwrap,.t22b .todaystrip{border:1px solid var(--bk);border-radius:16px;box-shadow:0 1px 3px rgba(14,90,84,.08);padding:14px;overflow-x:auto}
+  .t22b .passhead,.t22b .striphead{font-size:16px;color:#0e5a54}
+  .t22b table.passtable{table-layout:fixed;border-radius:12px;overflow:hidden;border:1px solid var(--bk)}
+  .t22b table.passtable th,.t22b table.passtable td{border:0;border-bottom:1px solid var(--bk2);padding:6px 4px}
+  .t22b table.passtable th{background:#e7f1ef;color:#0e5a54;font-size:13px}
+  .t22b table.passtable td.passmed{min-width:0;width:34%;font-size:13px;word-break:normal;overflow-wrap:break-word;hyphens:auto}
+  .t22b table.passtable .passdose{border:1px solid #9fc2bd;border-radius:10px;background:#f3faf8;padding:6px 2px;font-size:13px}
+  .t22b table.passtable .passdose.mark-r{background:#fbe1e1;border-color:#e0a3a3}
+  .t22b table.passtable .passdose.mark-h{background:#fdf3cc;border-color:#e0c874}
+  .t22b .table-wrap{border:1px solid var(--bk);border-radius:16px;box-shadow:0 1px 3px rgba(14,90,84,.08)}
+  .t22b table.mar th{background:#e7f1ef;color:#0e5a54}
+  .t22b table.mar th,.t22b table.mar td{border-color:var(--bk2)}
+  .t22b table.mar th:first-child,.t22b table.mar td:first-child{position:sticky;left:0;z-index:2;background:#fff}
+  .t22b table.mar th:first-child{background:#e7f1ef}
+  .t22b table.form th:first-child,.t22b table.form td:first-child{position:sticky;left:0;z-index:1;background:#fff}
+  .t22b table.form th:first-child{background:#e7f1ef}
+  .t22b .legend b{border:1px solid #9fc2bd;border-radius:8px}
+  .t22b .legend .sw{border:1px solid #9fc2bd}
+  .t22b .stripboxes>*{border-radius:999px}
+  .t22b .addbox,.t22b .signoff,.t22b .signbox{border:1px solid var(--bk);border-radius:16px;box-shadow:0 1px 3px rgba(14,90,84,.08)}
+  .t22b button.t22b-btn{border-radius:12px;min-height:44px}
+  @media (max-width:600px){
+    .t22b .passwrap,.t22b .todaystrip{padding:12px 10px}
+    .t22b table.passtable th{font-size:11px;padding:6px 1px}
+    .t22b table.passtable .passdose .passtime{font-size:11px}
+    .t22b .page-title{font-size:20px}
+  }
     #t22b-print-area .printsheet table.sheet-mar .cellmark{display:block;font-size:14px;font-weight:800;line-height:1.1}
     #t22b-print-area .printsheet table.sheet-mar .cellini{display:block;font-size:8px;font-weight:700}
     #t22b-print-area .printsheet table.sheet-mar .cellnote{display:block;font-size:8px}
+  @media print{
+    body>*:not(#t22b-print-area){display:none!important}
+    #t22b-print-area{display:block;color:#000;font-size:13px}
+    #t22b-print-area .printsheet{display:block;page:marlandscape}
+    #t22b-print-area .printsheet .sheet-head{text-align:center;margin-bottom:6px}
+    #t22b-print-area .printsheet .sheet-home{font-size:15px;font-weight:700;letter-spacing:.5px}
+    #t22b-print-area .printsheet .sheet-title{font-size:17px;font-weight:800;letter-spacing:.8px}
+    #t22b-print-area .printsheet .sheet-id{display:flex;justify-content:space-between;gap:20px;margin:10px 0 8px;font-size:13px}
+    #t22b-print-area .printsheet table.sheet-table{border-collapse:collapse;width:100%}
+    #t22b-print-area .printsheet table.sheet-table th,#t22b-print-area .printsheet table.sheet-table td{border:1px solid #000;padding:5px 6px;text-align:left;vertical-align:top;font-size:12px;background:#fff}
+    #t22b-print-area .printsheet table.sheet-table th{text-align:center;font-weight:800}
+    #t22b-print-area .printsheet table.sheet-mar th,#t22b-print-area .printsheet table.sheet-mar td{text-align:center;vertical-align:middle;padding:2px 0;font-size:11px}
+    #t22b-print-area .printsheet table.sheet-mar td{height:32px}
+    #t22b-print-area .printsheet table.sheet-mar td.sheet-medcell{text-align:left;vertical-align:top;width:150px;padding:4px 6px}
+    #t22b-print-area .printsheet table.sheet-mar td.sheet-timecell{width:46px;font-weight:700}
+    #t22b-print-area .printsheet table.sheet-mar .medname{font-weight:800;font-size:12px}
+    #t22b-print-area .printsheet table.sheet-mar .medinst{font-size:10px}
+    #t22b-print-area .printsheet .sheet-foot{margin-top:10px;font-size:12px;line-height:1.7}
+    #t22b-print-area .printsheet .sheet-foot b{font-weight:800}
   }
   @page marlandscape{size:landscape;margin:10mm}
 
