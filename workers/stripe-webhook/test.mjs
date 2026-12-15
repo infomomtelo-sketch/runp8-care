@@ -236,7 +236,7 @@ ok(cappedPortion(PRICE_PLANS[PKG3], 60) === 100, 'pkg3: 60 beds reaches the $100
 ok(PRICE_PLANS[PKG1].plan === 'lite' && PRICE_PLANS[PKG2].plan === 'multi-home' && PRICE_PLANS[PKG3].plan === 'multi-home',
   'price map: pkg1 -> lite, pkg2/pkg3 -> multi-home (app key: multi)');
 ok(PRICE_PLANS[PKG1].training && PRICE_PLANS[PKG2].training && PRICE_PLANS[PKG3].training
-  && !PRICE_PLANS[LITE].training, 'price map: training flag on packages only, not on Lite');
+  && PRICE_PLANS[LITE].training && PRICE_PLANS[LITE].pkg === 'pkg1', 'price map: every $29 includes training (Eli, 2026-12-14)');
 
 // ---------- subscription events: plan + training flag ----------
 {
@@ -260,8 +260,8 @@ ok(PRICE_PLANS[PKG1].training && PRICE_PLANS[PKG2].training && PRICE_PLANS[PKG3]
 {
   const res = await send(subEvent('sub_d1', LITE, 'D'));
   const p = lastPatchFor(U.D);
-  ok(res.status === 200 && p && p.body.title22_plan === 'lite' && !('title22_training_included' in p.body),
-    'legacy Lite subscription: plan lite, NO training flag key written');
+  ok(res.status === 200 && p && p.body.title22_plan === 'lite' && p.body.title22_training_included === true,
+    'first $29 price: plan lite WITH training flag');
 }
 
 // ---------- cap-fix: title22_package (statement 5) ----------
@@ -286,8 +286,8 @@ ok(PRICE_PLANS[PKG1].training && PRICE_PLANS[PKG2].training && PRICE_PLANS[PKG3]
 {
   const res = await send(subEvent('sub_d2', LITE, 'D'));
   const p = lastPatchFor(U.D);
-  ok(res.status === 200 && p && 'title22_package' in p.body && p.body.title22_package === null,
-    'cap-fix: legacy Lite subscription writes title22_package = null (key present, no package)');
+  ok(res.status === 200 && p && p.body.title22_package === 'pkg1',
+    'cap-fix: first $29 price writes title22_package = pkg1');
 }
 {
   // The downgrade the null exists for: pkg3 first, then a move back to a
@@ -371,9 +371,10 @@ ok(PRICE_PLANS[PKG1].training && PRICE_PLANS[PKG2].training && PRICE_PLANS[PKG3]
     'ceiling: pkg1 single 30-bed home — portion capped at $20 inside the $29 package');
 }
 {
-  const before = db.ledger.length;
+  let before = db.ledger.length;
   await send(invoiceEvent('invoice.payment_succeeded', 'in_d1', 'sub_d1', LITE, 2900, EMAIL.D));
-  ok(db.ledger.length === before, 'non-package invoice (Lite): no ledger row');
+  ok(db.ledger.length === before + 1, 'first $29 price invoice: CTC share is recorded');
+  before = db.ledger.length;
   await send(invoiceEvent('invoice.payment_succeeded', 'in_a0', 'sub_a1', PKG1, 0, EMAIL.A));
   ok(db.ledger.length === before, '$0 package invoice (trial start): no ledger row');
 }

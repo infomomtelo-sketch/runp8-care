@@ -1941,3 +1941,11 @@ TikTok), each opening its account: `SOCIAL` in `t22-idle.js`, kept the same
 as title-22-site `assets/follow.js`. The last slide of each round, "Title22
 links", lists the Title22 pages and the four accounts, each tappable on the
 sign-in pages. Add a new destination there too.
+
+## Every $29 includes training (2026-12-14)
+
+The owner: any paid $29 includes training; $9 is tracking only (the refund
+price). The first $29 price (`price_1UClAi…`) is mapped like the 1-home package
+in `workers/stripe-webhook` (training, `pkg1`, CTC ledger, $9 after a full
+refund). Accounts already on it get the flag at their next subscription event,
+or by hand. A full refund stays $29 (the owner: leave it).
