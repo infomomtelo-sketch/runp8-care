@@ -3231,8 +3231,21 @@ function renderT22BinderSection(kind){
   el.style.display='block';
   const home=currentFacility?esc(currentFacility.name||''):'';
   el.innerHTML='<div class="page-header"><h1>'+info.title+'</h1></div>'
-    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">'+info.label+(home?' \u2014 '+home:'')+'</div><div>Loading the MAR + ADL record\u2026</div></div>';
+    +'<div class="empty t22b-loading" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">'+info.label+(home?' \u2014 '+home:'')+'</div><div>Loading the MAR + ADL record\u2026</div><div class="t22b-wait" style="margin-top:14px"></div></div>';
+  // The record lives on its own secure server, which sleeps when nobody has used it.
+  // Say so instead of leaving a bare "Loading", and offer a retry if it is slow.
+  clearTimeout(t22bWaitTimer1);clearTimeout(t22bWaitTimer2);
+  t22bWaitTimer1=setTimeout(function(){
+    const w=el.querySelector('.t22b-wait');
+    if(w)w.innerHTML='Waking up the secure MAR + ADL server. The first open can take up to a minute. Please keep this page open.';
+  },5000);
+  t22bWaitTimer2=setTimeout(function(){
+    const w=el.querySelector('.t22b-wait');
+    if(w)w.innerHTML='Still waking up. <button type="button" class="btn btn-primary" style="margin-top:10px" onclick="t22bRetry(\''+kind+'\')">Try again</button>';
+  },45000);
 }
+let t22bWaitTimer1=null,t22bWaitTimer2=null;
+function t22bRetry(kind){try{t22bState=null;}catch(e){}switchTab(kind);}
 
 // Leaving binder-corner mode for a tab: the class comes off and the
 // legacy tab is exactly as it was. Runs on the legacy path of all
@@ -3482,10 +3495,11 @@ function t22bStillHere(fid){
   return t22BinderCornerMode()&&!!currentFacility&&currentFacility.id===fid;
 }
 function t22bSectionError(kind,e){
+  clearTimeout(t22bWaitTimer1);clearTimeout(t22bWaitTimer2);
   const info=T22B_SECTION_INFO[kind];if(!info)return;
   const el=document.getElementById(info.el);if(!el)return;
   el.innerHTML='<div class="page-header"><h1>'+info.title+'</h1></div>'
-    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">The binder record could not be loaded</div><div>'+esc(e&&e.message?e.message:'')+'</div></div>';
+    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">The binder record could not be loaded</div><div>'+esc(e&&e.message?e.message:'')+'</div><div style="margin-top:14px"><button type="button" class="btn btn-primary" onclick="t22bRetry(\''+kind+'\')">Try again</button></div></div>';
 }
 
 // --- resident picker: one finger-sized button per resident ---
