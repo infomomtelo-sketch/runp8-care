@@ -409,6 +409,7 @@
   #td-nudge{position:fixed;right:92px;bottom:30px;z-index:900;max-width:210px;background:#123a30;color:#f9f5ed;border:none;border-radius:14px 14px 4px 14px;
     padding:9px 13px;font:600 13px/1.35 inherit;font-family:inherit;text-align:left;cursor:pointer;box-shadow:0 8px 22px rgba(18,58,48,.3);display:none}
   #td-nudge.show{display:block;animation:tdNudge .4s ease}
+  body:has(.modal-overlay.open) #td-nudge{display:none!important}
   #td-nudge b{color:#e8a23d}
   @keyframes tdNudge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){#td-nudge.show{animation:none}}
@@ -925,7 +926,7 @@
           <button class="t22-mi menu-main" id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
           <button class="t22-mi menu-main" id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
           <button class="t22-mi menu-main" id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Checklist</button>
-          <button class="t22-mi menu-main" id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
+          <button class="t22-mi menu-main" id="menu-binders" onclick="t22GoMar();closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
           <button class="t22-mi menu-main" id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
         </div>
         <div class="t22-msec">Set up</div>
@@ -1335,7 +1336,7 @@
       <button type="button" class="t22-side-hide" onclick="t22ToggleSide()" title="Hide the menu">&#8249; Hide menu</button>
       <button class="nav-item nav-main" id="nav-staff-training" onclick="switchTab('lessons')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Training</button>
       <button class="nav-item nav-main active" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
-      <button class="nav-item nav-main" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
+      <button class="nav-item nav-main" id="nav-binders" onclick="t22GoMar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
       <button class="nav-item nav-main" id="nav-training" onclick="switchTab('training')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1 2.7 2 6 2s6-1 6-2v-5"/></svg>Training</button>
       <button class="nav-item nav-main" id="nav-staff" onclick="switchTab('staff')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Staff</button>
       <button class="nav-item nav-main" id="nav-checklist" onclick="switchTab('checklist')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Compliance checklist</button>
@@ -1434,7 +1435,7 @@
           </div>
         </div>
         <div class="t22-tiles t22-tiles-big">
-          <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="switchTab('binders')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small id="mar-tile-note">Medications and daily care</small></span></button>
+          <button type="button" id="dash-tile-binders" class="t22-tile tile-binders" data-tab="binders" onclick="t22GoMar()"><span class="t22-tile-ic"><svg class="ic"><use href="#i-archive"/></svg></span><span><b>MAR + ADL</b><small id="mar-tile-note">Medications and daily care</small></span></button>
           <button type="button" class="t22-tile tile-training" data-tab="training" onclick="switchTab('training')"><span class="t22-tile-ic"><svg class="ic"><use href="#i-cap"/></svg></span><span><b>Training</b><small>What staff still need</small></span></button>
         </div>
         <div class="t22-tiles">
@@ -6015,7 +6016,12 @@ function t22TryFreeBinderOpenSoon() {
    activation the passing state opens the MAR inside Title22 itself
    (title22.app/mar.html — same origin, native session); nothing
    routes to the standalone binder app any more. */
+// One tap from a MAR + ADL entry (menu, sidebar, dashboard tile): when the home's
+// MAR + ADL is open, go straight in. The door still shows for every other state.
+function t22GoMar(){window.__t22GoMar=true;switchTab('binders');}
 async function renderBindersDoor() {
+  const goMar=!!window.__t22GoMar;window.__t22GoMar=false;
+  let opened=false;
   const el = document.getElementById('binders-door');
   if (!el) return;
   if (!currentFacility || currentFacility.is_demo) {
@@ -6044,6 +6050,7 @@ async function renderBindersDoor() {
       <div><div style="font-weight:700;font-size:15px">&#10003; MAR + ADL is open — ${home}</div>
       <div style="font-size:13px;color:var(--text2)">Agreement signed by ${esc(ag.agreement.signer_name)} &middot; subscription active. Resident records live in their own covered corner, never in Title22's staff records.</div></div>
       <button class="btn btn-primary" style="font-size:14px" onclick="openMarApp()">Open MAR</button></div>`;
+    opened = true;
   } else if (signed && !subscribed) {
     // The free home signs too (Eli, Dec 9, 2026): a signed home that
     // owes $0 opens on the agreement alone, with no checkout. Ask the
@@ -6082,6 +6089,7 @@ async function renderBindersDoor() {
       if (seat && seat.levels && !(seat.manager || seat.lead || seat.mar || seat.adl)) {
         html = `<div style="font-size:14px"><div style="font-weight:700;font-size:15px;margin-bottom:6px">MAR + ADL is open for ${home}, but not switched on for you</div>
           <div style="color:var(--text2)">Ask your administrator to switch on MAR or ADL for your login.</div></div>`;
+        opened = false;
       }
     } else {
       html = `<div style="font-size:14px"><div style="font-weight:700;font-size:15px;margin-bottom:6px">MAR + ADL is not open for ${home} yet</div>
@@ -6089,11 +6097,13 @@ async function renderBindersDoor() {
       freeTry = false;
     }
   }
+  if (!canSignHere && !(subscribed && signed)) opened = false;
   el.innerHTML = html;
   t22MarTileNote();
+  if (opened && goMar) { openMarApp(); return; }
   if (freeTry) {
     t22TryFreeBinderOpen().then(function (r) {
-      if (r && r.opened) renderBindersDoor();
+      if (r && r.opened) { if (goMar) window.__t22GoMar = true; renderBindersDoor(); }
     });
   }
 }
