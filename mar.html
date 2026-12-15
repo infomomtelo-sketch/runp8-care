@@ -1024,6 +1024,10 @@
     .t22-print-only{display:block!important}
     .t22-no-print{display:none!important}
   }
+  /* Staff logins: Training first, none of the owner extras. */
+  #menu-staff-training,#nav-staff-training{--c:#0F6E56}
+  body.t22-staff #menu-dashboard,body.t22-staff #nav-dashboard,body.t22-staff #menu-lessons,body.t22-staff #nav-lessons,body.t22-staff #menu-walkthrough,body.t22-staff #menu-follow,body.t22-staff #tab-dashboard,body.t22-staff #menu-inservice,body.t22-staff #nav-inservice,body.t22-staff #user-menu a[href="https://title-22.com"],body.t22-staff #lessons-view,body.t22-staff #lessons-note{display:none!important}
+  body:not(.t22-staff) #menu-staff-training,body:not(.t22-staff) #nav-staff-training{display:none!important}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2a8582694cd940e189c47986d7068ca6"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -1099,6 +1103,7 @@
           <div id="facility-switcher" style="margin-top:6px"></div>
         </div>
         <div data-menu-group="daily" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">On shift</div>
+        <button id="menu-staff-training" onclick="window.location.href='/'" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-cap"/></svg> Training</button>
         <button id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
         <button id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
         <button id="menu-mar" onclick="switchTab('mar');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clipboard"/></svg> MAR</button>
@@ -1542,6 +1547,7 @@
         <div id="sidebar-role" style="display:none;font-size:11px;color:var(--text2);margin-top:4px"></div>
       </div>
       <div class="nav-group-label">Featured</div>
+      <button class="nav-item" id="nav-staff-training" onclick="window.location.href='/'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>Training</button>
       <button class="nav-item active nav-featured" id="nav-dashboard" onclick="switchTab('dashboard')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</button>
       <button class="nav-item nav-featured" id="nav-mar" onclick="switchTab('mar')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR</button>
       <button class="nav-item nav-featured" id="nav-binders" onclick="switchTab('binders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/></svg>MAR + ADL</button>
@@ -8563,6 +8569,10 @@ async function resendEmailConfirmation(btn){
 }
 
 function switchTab(name){
+  // A staff login has no Dashboard: the MAR page opens on the MAR.
+  if(!demoMode&&t22IsStaffLogin()&&name==='dashboard'){
+    name=allowedTabs().includes('mar')?'mar':'forms';
+  }
   // Ahead of the permission check: this is not a role problem, and "you do not
   // have permission" would send an administrator looking for a setting that
   // no longer exists.
@@ -11385,7 +11395,7 @@ async function initFacility(){
         ?'Your ARF checklist has been added. Items written for RCFEs are no longer shown.'
         :'Your compliance checklist was missing — it has been rebuilt.');
     }catch(e){
-      t22Toast('Your compliance checklist could not be loaded. Reload the page, or email hello@title-22.com.');
+      if(!t22IsStaffLogin())t22Toast('Your compliance checklist could not be loaded. Reload the page, or email hello@title-22.com.');
     }
   }
   residents=[];
@@ -11559,6 +11569,19 @@ async function switchFacility(facilityId){
   switchTab('dashboard');
 }
 
+// Staff logins: the class drives the menu (see the t22-staff CSS rules).
+function t22ApplyStaffMenu(){
+  const staff=!demoMode&&t22IsStaffLogin();
+  document.body.classList.toggle('t22-staff',staff);
+  // Hide "More" when a staff login has nothing left under it.
+  const menu=document.getElementById('user-menu'),more=menu&&menu.querySelector('.menu-more-toggle');
+  if(!more)return;
+  if(!staff){more.style.display='';return;}
+  const was=menu.classList.contains('more-open');
+  menu.classList.add('more-open');
+  more.style.display=[...menu.querySelectorAll('.menu-more')].some(b=>getComputedStyle(b).display!=='none')?'':'none';
+  if(!was)menu.classList.remove('more-open');
+}
 function applyRoleUI(){
   const allowed=allowedTabs();
   ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','documents'].forEach(t=>{
@@ -11581,6 +11604,7 @@ function applyRoleUI(){
   const addFac=document.getElementById('menu-add-facility');
   if(addFac)addFac.style.display=(currentUserRole==='administrator'||!currentFacility)?'flex':'none';
   applyLiteMode();
+  t22ApplyStaffMenu();
   hideEmptyMenuGroups();
   renderRoleUI();
 }
