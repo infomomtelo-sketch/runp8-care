@@ -307,7 +307,7 @@
     document.body.appendChild(box);
   }
   function menuButton() {
-    var menu = document.getElementById('user-menu'), after = document.getElementById('menu-training');
+    var menu = document.getElementById('user-menu'), after = document.getElementById('menu-follow');
     if (!menu || !after) return;
     var btn = document.getElementById('menu-idle');
     if (!btn) {
