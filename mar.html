@@ -1028,6 +1028,29 @@
   #menu-staff-training,#nav-staff-training{--c:#0F6E56}
   body.t22-staff #menu-dashboard,body.t22-staff #nav-dashboard,body.t22-staff #menu-lessons,body.t22-staff #nav-lessons,body.t22-staff #menu-walkthrough,body.t22-staff #menu-follow,body.t22-staff #tab-dashboard,body.t22-staff #menu-inservice,body.t22-staff #nav-inservice,body.t22-staff #user-menu a[href="https://title-22.com"],body.t22-staff #lessons-view,body.t22-staff #lessons-note{display:none!important}
   body:not(.t22-staff) #menu-staff-training,body:not(.t22-staff) #nav-staff-training{display:none!important}
+
+  /* MAR + ADL page: the same big tiles as the main app, one menu, no sidebar. */
+  .sidebar{display:none!important}
+  #user-menu{width:min(340px,calc(100vw - 16px))}
+  #user-menu .t22-mgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #user-menu .t22-mgrid .t22-mi{display:flex;align-items:center;gap:10px;min-height:58px;padding:8px 10px;border:1.5px solid #cfd8d5;border-radius:12px;background:#fff;color:#0d1f1a;font-size:15px;font-weight:700;line-height:1.2;text-align:left;cursor:pointer;font-family:inherit}
+  #user-menu .t22-mgrid svg.ic{width:34px;height:34px;padding:7px;border-radius:9px;flex:none;background:#0E7490;color:#fff}
+  #user-menu #menu-incidents svg.ic{background:#B23A55}
+  #user-menu #menu-staff-training svg.ic{background:#3B6D11}
+  #user-menu #menu-back{grid-column:1/-1;background:#0F6E56;border-color:#0F6E56;color:#fff}
+  #user-menu #menu-back svg.ic{background:rgba(255,255,255,.2)}
+  #user-menu .t22-mfoot{display:flex;gap:6px;margin-top:10px;border-top:1px solid #cfd8d5;padding-top:6px}
+  #user-menu .t22-mfoot button{flex:1;padding:12px 4px;border:none;background:none;cursor:pointer;font-size:15px;font-weight:700;color:#0d1f1a;font-family:inherit}
+  #user-menu #menu-logout{color:var(--red)}
+  #user-menu .t22-mlist button{display:flex;align-items:center;gap:8px;width:100%;padding:10px 6px;border:none;background:none;cursor:pointer;font-size:14px;color:var(--text2);font-family:inherit}
+  /* MAR page navigation: four big tiles above the page, replacing the menu entries. */
+  #t22-marnav{display:none;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+  #t22-marnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 6px;border:2px solid #cfd8d5;border-radius:14px;background:#fff;color:#0d1f1a;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+  #t22-marnav button svg.ic{width:30px;height:30px;padding:6px;border-radius:9px;background:#0E7490;color:#fff}
+  #t22-marnav button.on{border-color:#0E7490;background:#e8f4f7}
+  @media(max-width:560px){#t22-marnav{grid-template-columns:1fr 1fr}}
+  /* The setup bubble belongs to the main app, not the MAR page. */
+  #td-nudge{display:none!important}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2a8582694cd940e189c47986d7068ca6"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -1102,40 +1125,19 @@
           <div style="font-size:12px;font-weight:600;color:var(--text)" id="menu-user-email"></div>
           <div id="facility-switcher" style="margin-top:6px"></div>
         </div>
-        <div data-menu-group="daily" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">On shift</div>
-        <button id="menu-staff-training" onclick="window.location.href='/'" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-cap"/></svg> Training</button>
-        <button id="menu-dashboard" onclick="switchTab('dashboard');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-chart"/></svg> Dashboard</button>
-        <button id="menu-launch" onclick="switchTab('launch');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Start Your Home</button>
-        <button id="menu-mar" onclick="switchTab('mar');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clipboard"/></svg> MAR</button>
-        <button id="menu-binders" onclick="switchTab('binders');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
-        <button id="menu-medications" onclick="switchTab('medications');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-pill"/></svg> Medications</button>
-        <button id="menu-daily" onclick="switchTab('daily');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-note"/></svg> Daily log</button>
-        <button id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
-        <div data-menu-group="people" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">People</div>
-        <button id="menu-residents" onclick="switchTab('residents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Residents</button>
-        <button id="menu-staff" onclick="switchTab('staff');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Staff</button>
-        <button id="menu-forms" onclick="switchTab('forms');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-printer"/></svg> Forms</button>
-        <button id="menu-inservice" onclick="window.open('/inservice-staff.html','_blank');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-clock"/></svg> In-service</button>
-        <button id="menu-training" onclick="switchTab('training');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="t22TrainingMenuHover(this,true)" onmouseout="t22TrainingMenuHover(this,false)"><svg class="ic"><use href="#i-cap"/></svg> Training<span id="menu-training-badge" class="badge badge-green" style="display:none;margin-left:auto">Active</span></button>
-        <button id="menu-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-file"/></svg> Lessons</button>
-        <button id="menu-team" onclick="switchTab('team');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-user"/></svg> Team access</button>
-        <div data-menu-group="compliance" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">Compliance</div>
-        <button id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Checklist</button>
-        <button id="menu-documents" onclick="switchTab('documents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-folder"/></svg> Documents</button>
-        <button id="menu-ai" onclick="switchTab('ai');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-spark"/></svg> Ask Tello</button>
-        <button id="menu-audit" onclick="switchTab('audit');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-shield"/></svg> Audit log</button>
-        <div data-menu-group="facility" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);padding:10px 12px 4px">Facility</div>
-        <button id="menu-facility" onclick="switchTab('facility');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-home"/></svg> Facility info</button>
-        <button id="menu-billing" onclick="switchTab('billing');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-card"/></svg> Billing</button>
-        <button id="menu-partners" onclick="switchTab('partners');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-users"/></svg> Partners</button>
-        <button id="menu-walkthrough" onclick="closeUserMenu();openWalkthrough()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-play"/></svg> Walkthrough</button>
-        <button id="menu-follow" onclick="closeUserMenu();openFollowSheet()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-share"/></svg> Follow Title22</button>
-        <a href="https://title-22.com" onclick="closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text);text-decoration:none;box-sizing:border-box" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-share"/></svg> title-22.com</a>
-        <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px">
-          <button id="menu-alerts" onclick="closeUserMenu();t22AlertsToggle()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-bell"/></svg> Phone alerts</button>
-          <button onclick="openAccountModal()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-gear"/></svg> Account settings</button>
-          <button id="menu-add-facility" onclick="addFacilityGuard();closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:500" onmouseover="this.style.background='var(--teal-light)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-plus-square"/></svg> Add new facility</button>
-          <button onclick="handleLogout()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--red)" onmouseover="this.style.background='var(--red-light)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-exit"/></svg> Log out</button>
+        <div class="t22-mbody">
+          <div class="t22-mgrid">
+            <button class="t22-mi" id="menu-mar" onclick="switchTab('mar');closeUserMenu()"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
+            <button class="t22-mi" id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
+            <button class="t22-mi" id="menu-staff-training" onclick="window.location.href='/'"><svg class="ic"><use href="#i-cap"/></svg> Training</button>
+            <button class="t22-mi" id="menu-back" onclick="window.location.href='/'"><svg class="ic"><use href="#i-home"/></svg> Back to Title22</button>
+          </div>
+          <div class="t22-mfoot">
+            <button id="menu-account" onclick="openAccountModal()">Account</button>
+            <button id="menu-logout" onclick="handleLogout()">Log out</button>
+          </div>
+          <div class="t22-mlist"><button id="menu-alerts" onclick="closeUserMenu();t22AlertsToggle()"><svg class="ic" style="width:18px;height:18px"><use href="#i-bell"/></svg> Phone alerts</button></div>
+          <span id="menu-training-badge" class="badge badge-green" style="display:none"></span>
         </div>
       </div>
     </div>
@@ -1601,6 +1603,12 @@
       </div>
 
       <!-- DASHBOARD -->
+      <div id="t22-marnav">
+        <button id="mn-mar" onclick="switchTab('mar')"><svg class="ic"><use href="#i-clipboard"/></svg>MAR</button>
+        <button id="mn-medications" onclick="switchTab('medications')"><svg class="ic"><use href="#i-pill"/></svg>Medications</button>
+        <button id="mn-daily" onclick="switchTab('daily')"><svg class="ic"><use href="#i-note"/></svg>Daily log</button>
+        <button id="mn-residents" onclick="switchTab('residents')"><svg class="ic"><use href="#i-home"/></svg>Residents</button>
+      </div>
       <div id="tab-dashboard">
         <div id="lite-banner" style="background:#fef3c7;padding:12px;border-radius:8px;margin-bottom:16px">Title22 — Facility &amp; staff compliance only (Title 22 Div 6 Ch 8). No MAR / 602A / PHI. No BAA required.</div>
         <div class="page-header"><h1>Compliance dashboard</h1><button class="btn btn-outline" style="font-size:13px" onclick="switchTab('checklist')">View full checklist →</button></div>
@@ -8568,9 +8576,24 @@ async function resendEmailConfirmation(btn){
   if(msg){msg.style.display='block';msg.textContent=error?authErrorText(error,'Could not send the email — please try again or email hello@title-22.com'):'Confirmation email sent to '+currentUser.email+'. It can take a minute — check spam too.';}
 }
 
+// The four MAR + ADL pages as big tiles above the page (not in the menu).
+function t22MarNav(name){
+  const bar=document.getElementById('t22-marnav');if(!bar)return;
+  const ids=['mar','medications','daily','residents'];
+  const allowed=allowedTabs();
+  let any=false;
+  ids.forEach(t=>{
+    const b=document.getElementById('mn-'+t);if(!b)return;
+    const ok=allowed.includes(t);
+    b.style.display=ok?'flex':'none';if(ok)any=true;
+    b.classList.toggle('on',t===name);
+  });
+  bar.style.display=(ids.includes(name)&&any)?'grid':'none';
+}
+function t22MarHome(){return allowedTabs().includes('mar')?'mar':'dashboard';}
 function switchTab(name){
   // A staff login has no Dashboard: the MAR page opens on the MAR.
-  if(!demoMode&&t22IsStaffLogin()&&name==='dashboard'){
+  if(!demoMode&&name==='dashboard'){
     name=allowedTabs().includes('mar')?'mar':'forms';
   }
   // Ahead of the permission check: this is not a role problem, and "you do not
@@ -8629,6 +8652,7 @@ function switchTab(name){
   if(name==='partners')loadPartners();
   if(name==='ai'){renderPortfolioCard();if(!document.getElementById('ai-chat-messages').children.length)addAIMessage('Hi, I’m Tello. Ask me anything — about your facility, or about anything else. I will tell you when I am reading your records and when I am just telling you what I know.','assistant');}
   setupVideoHelpButtons();
+  t22MarNav(name);
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function setupVideoHelpButtons(){
@@ -11287,7 +11311,7 @@ async function welcomeContinue(){
   // Their tier comes from the entitlement, not from users.paid — re-read it
   // so a plan bought a minute ago is the one they land on.
   try{await refreshAccess();}catch(e){}
-  if(currentFacility)switchTab('dashboard');
+  if(currentFacility)switchTab(t22MarHome());
   else showPage('onboard');
 }
 
@@ -11566,7 +11590,7 @@ async function switchFacility(facilityId){
   closeUserMenu();
   document.getElementById('sidebar-facility-name').textContent='Loading...';
   await initFacility();
-  switchTab('dashboard');
+  switchTab(t22MarHome());
 }
 
 // Staff logins: the class drives the menu (see the t22-staff CSS rules).
@@ -15879,6 +15903,7 @@ function telloGuideRefresh(){
 // way-finding intro), not over an open form. Gives up after a minute and a
 // half; the bubble is still there.
 function maybeOpenTelloGuide(){
+  return; // the setup guide belongs to the main app, not the MAR + ADL page
   if(demoMode||!currentFacility)return;
   const fid=currentFacility.id;
   let tries=0;
