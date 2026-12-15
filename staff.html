@@ -59,8 +59,8 @@
   .btn-primary{background:var(--teal);color:#fff;border-color:var(--teal)}
   .btn-primary:hover{background:#0a5442}
   .btn-primary:disabled{opacity:.65;cursor:default}
-  .staff-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem}
-  .staff-brand{font-family:'Fraunces',Georgia,serif;font-size:1.6rem;font-weight:700;color:var(--teal);margin-bottom:18px}
+  .staff-wrap{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem}
+  .staff-brand{font-family:'Fraunces',Georgia,serif;font-size:1.6rem;font-weight:700;color:#fff;margin-bottom:18px}
   .auth-card{background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:2rem;width:100%;max-width:420px}
   .auth-card h2{font-size:1.4rem;font-weight:700;margin-bottom:20px}
   .form-group{margin-bottom:18px}
@@ -75,7 +75,7 @@
   .pw-toggle svg{width:18px;height:18px}
   .error-msg{background:var(--red-light);color:var(--red);font-size:13px;padding:10px 14px;border-radius:var(--radius);margin-top:16px;display:none}
   .staff-note{font-size:13px;color:var(--text2);margin-top:14px;text-align:center}
-  .staff-foot{margin-top:26px;text-align:center;font-size:13px;color:var(--text2)}
+  .staff-foot{margin-top:26px;text-align:center;font-size:13px;color:#d6efe6}.staff-foot,.staff-foot a{color:#fff!important}
   .staff-foot a{color:var(--teal);text-decoration:none}
 </style>
 </head>
@@ -83,6 +83,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </defs></svg>
+<div id="staff-glow" style="position:fixed;inset:0;z-index:0;background:radial-gradient(ellipse at 50% 30%,#14604b,#0b3a2f 75%)"></div>
 <div class="staff-wrap">
   <div class="staff-brand">Title22</div>
   <div class="auth-card">
@@ -104,6 +105,8 @@
     <a href="https://title-22.com">title-22.com</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a>
   </div>
 </div>
+<script src="/t22-wow.js"></script>
+<script>try{T22Wow.mount(document.getElementById("staff-glow"),{scan:false})}catch(e){}</script>
 <script>
 const SUPABASE_URL = 'https://nwlhsshvqmbhemhxcran.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53bGhzc2h2cW1iaGVtaHhjcmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5OTEzOTIsImV4cCI6MjA5NTU2NzM5Mn0.2yASMx57IUNjEW8bMs8FwXnIz4cLsE1ftqD35QAOqE8';
