@@ -13832,7 +13832,8 @@ async function saveStaffLogin(){
     return;
   }
   closeStaffLoginModal();
-  t22Toast('Login saved for '+staffName+' \u2014 username '+username+'. Give them the code; it will not be shown again.');
+  const person=(staffList||[]).find(x=>String(x.id)===String(staffId));
+  showNewStaffLogins([{name:staffName,username,code,phone:person&&person.phone}],[]);
   loadTeam();
 }
 // Every active staff member with no login yet gets a username and code, shown
@@ -13840,7 +13841,7 @@ async function saveStaffLogin(){
 async function makeAllStaffLogins(btn){
   if(demoMode)return;
   if(!canTeam()){alert('Only the Administrator can make staff logins.');return;}
-  const{data:people,error:pErr}=await sb.from('staff').select('id,full_name').eq('facility_id',currentFacility.id).eq('active',true).order('full_name');
+  const{data:people,error:pErr}=await sb.from('staff').select('id,full_name,phone').eq('facility_id',currentFacility.id).eq('active',true).order('full_name');
   const{data:logins,error:lErr}=await sb.rpc('title22_staff_logins_list',{p_facility_id:currentFacility.id});
   if(pErr||lErr){t22Toast('Could not read your staff list. Reload and try again.');return;}
   const have=new Set((logins||[]).map(l=>String(l.staff_id)));
@@ -13862,7 +13863,7 @@ async function makeAllStaffLogins(btn){
         const username=base+(n>1?n:''),code=t22StaffLoginRandomCode();
         const res=await fetch(LEARNUPON_STAFF_LOGIN_WORKER,{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({facility_id:currentFacility.id,staff_id:p.id,username,code})}).catch(()=>null);
         const data=res?await res.json().catch(()=>({})):{};
-        if(res&&res.ok){made.push({name:p.full_name||'Staff member',username,code});done=true;}
+        if(res&&res.ok){made.push({name:p.full_name||'Staff member',username,code,phone:p.phone});done=true;}
         else if(data.error!=='username_taken')break;
       }
       if(!done)failed.push(p.full_name||'Staff member');
@@ -13873,18 +13874,33 @@ async function makeAllStaffLogins(btn){
     loadTeam();
   }
 }
+// The message one staff member needs to sign in: the address, their username and code.
+function t22StaffLoginMessage(x){
+  const first=String(x.name||'').trim().split(/\s+/)[0]||'there';
+  return 'Hi '+first+', here is your Title22 staff sign in.\nhttps://title22.app/staff\nUsername: '+x.username+'\nCode: '+x.code;
+}
+function t22SmsHref(x){
+  const phone=String(x.phone||'').replace(/[^0-9+]/g,'');
+  return 'sms:'+phone+'?&body='+encodeURIComponent(t22StaffLoginMessage(x));
+}
 function showNewStaffLogins(made,failed){
   const old=document.getElementById('staff-logins-new');if(old)old.remove();
   const m=document.createElement('div');m.id='staff-logins-new';m.className='modal-overlay open';
-  const text=made.map(x=>x.name+'\ntitle22.app/staff\nUsername: '+x.username+'\nCode: '+x.code).join('\n\n');
+  const text=made.map(x=>x.name+'\nhttps://title22.app/staff\nUsername: '+x.username+'\nCode: '+x.code).join('\n\n');
   m.innerHTML='<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:6px">'+made.length+' login'+(made.length===1?'':'s')+' made</div>'
-    +'<div style="font-size:13px;color:var(--text2);margin-bottom:10px">Copy these now. The codes are not shown again. Give each person only their own.</div>'
-    +made.map(x=>'<div style="background:var(--teal-light);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:8px"><div style="font-weight:600">'+esc(x.name)+'</div>Username: '+esc(x.username)+'<br>Code: '+esc(x.code)+'</div>').join('')
+    +'<div style="font-size:13px;color:var(--text2);margin-bottom:10px">Copy or send now. The codes are not shown again. Give each person only their own.</div>'
+    +made.map((x,i)=>'<div style="background:var(--teal-light);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:8px"><div style="font-weight:600">'+esc(x.name)+'</div>title22.app/staff<br>Username: '+esc(x.username)+'<br>Code: '+esc(x.code)
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-primary btn-sm" data-one="'+i+'">Copy</button>'
+      +(navigator.share?'<button class="btn btn-outline btn-sm" data-share="'+i+'">Share</button>':'')
+      +'<a class="btn btn-outline btn-sm" style="text-decoration:none" data-sms href="'+esc(t22SmsHref(x))+'">Text it</a></div></div>').join('')
     +(failed.length?'<div style="font-size:13px;color:var(--red);margin-bottom:8px">Not made: '+failed.map(esc).join(', ')+'. Use Make login for them.</div>':'')
-    +'<div class="modal-footer"><button class="btn btn-outline" data-close>Close</button>'+(made.length?'<button class="btn btn-primary" data-copy>Copy all</button>':'')+'</div></div>';
+    +'<div class="modal-footer"><button class="btn btn-outline" data-close>Close</button>'+(made.length>1?'<button class="btn btn-primary" data-copy>Copy all</button>':'')+'</div></div>';
   let copied=false;
   const copy=m.querySelector('[data-copy]');
   if(copy)copy.onclick=()=>navigator.clipboard.writeText(text).then(()=>{copied=true;copy.textContent='Copied';}).catch(()=>t22Toast('Could not copy. Write them down.'));
+  m.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(t22StaffLoginMessage(made[b.dataset.one])).then(()=>{copied=true;b.textContent='Copied';}).catch(()=>t22Toast('Could not copy. Write them down.')));
+  m.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>navigator.share({text:t22StaffLoginMessage(made[b.dataset.share])}).then(()=>{copied=true;}).catch(()=>{}));
+  m.querySelectorAll('[data-sms]').forEach(a=>a.addEventListener('click',()=>{copied=true;}));
   m.querySelector('[data-close]').onclick=()=>{if(!made.length||copied||confirm('Close? The codes will not be shown again.'))m.remove();};
   document.body.appendChild(m);
 }
