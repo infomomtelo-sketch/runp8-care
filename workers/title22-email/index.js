@@ -81,6 +81,7 @@ function emailTemplate(template, payload) {
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">
           <h2 style="margin:0 0 12px">Welcome to Title22, ${name}.</h2>
           <p>Your home is free — no time limit, no card taken, and nothing will be charged. Add your facility, invite your team, and start tracking the records an inspector will ask to see. Your home stays free for as long as you use it.</p>
+          <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
           <p><a href="${payload.onboarding_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p>The one step up is staff training. When your team needs their courses, that is the moment a package starts — one price covering tracking <strong>and</strong> staff training. Until then, nothing is owed and nothing expires: the free home is yours, records and all.</p>
           <div style="border:1px solid #d8e2dc;border-radius:10px;padding:14px 16px;margin-top:20px">
@@ -132,6 +133,7 @@ function emailTemplate(template, payload) {
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active at <strong>${info.price}</strong>. It renews monthly until you cancel.</p>
           <p>Staff training is now on in your Title22 account. The courses are provided by CTC, a CDSS-approved training provider, and every certificate goes straight onto the staff record in Title22.</p>
           <p>Your staff's training is set up from inside Title22: open Training and set up training for all staff in one tap. Each person gets their own training link, and their courses are enrolled and waiting. There is no order check to wait for, and nothing to do by email.</p>
+          <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
         </div>
@@ -145,6 +147,7 @@ function emailTemplate(template, payload) {
           <h2 style="margin:0 0 12px">Subscription confirmed.</h2>
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active${info.price ? ` at <strong>${info.price}</strong>` : ''}. It renews monthly until you cancel — and nothing else is charged unless you choose an add-on yourself.</p>
           ${info.training ? '<p>Staff training is included in your package: your team can start the courses inside Title22, and every completion files itself into their staff record.</p>' : ''}
+          <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
           <p>One more thing, only if you want it: Tello Staff — the schedule board for your homes — is free during a 30-day proof, then $10/month per home, and only if you turn it on.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
@@ -486,6 +489,7 @@ function trainingHomeReadyEmail(p) {
     html: TRAIN_WRAP(`<h2 style="margin:0 0 12px">${esc(subject)}</h2>`
       + `<p style="margin:6px 0">Staff training is now turned on for <strong>${esc(home)}</strong> in Title22.</p>`
       + '<p style="margin:6px 0">To start your staff: sign in to Title22, open <strong>Training</strong>, and send each person their training link. They open it on their own phone.</p>'
+      + '<p style="margin:6px 0">Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>'
       + '<p style="margin:6px 0">Finished courses are added to each person\'s training record in Title22. Title22 shows what is recorded; it does not decide whether any requirement is met.</p>'),
   };
 }
