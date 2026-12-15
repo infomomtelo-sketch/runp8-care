@@ -8590,16 +8590,21 @@ function t22MarNav(name){
   let any=false;
   ids.forEach(t=>{
     const b=document.getElementById('mn-'+t);if(!b)return;
-    const ok=allowed.includes(t);
+    // A home on the binder keeps its daily care (ADL Tracker, Toileting, Food, Hygiene,
+    // Shower Log, Sleep, 24/7 checks) inside the MAR page; the old Daily log reads a
+    // resident list that is empty there, so it gets no tile.
+    const ok=allowed.includes(t)&&!(t==='daily'&&t22BinderCornerMode());
     b.style.display=ok?'flex':'none';if(ok)any=true;
     b.classList.toggle('on',t===name);
   });
-  bar.style.display=(ids.includes(name)&&any)?'grid':'none';
+  const shown=ids.filter(t=>{const e=document.getElementById('mn-'+t);return e&&e.style.display!=='none';}).length;
+  bar.style.display=(ids.includes(name)&&any&&shown>1)?'grid':'none';
 }
 function t22MarHome(){return allowedTabs().includes('mar')?'mar':'dashboard';}
 function switchTab(name){
   if(name!=='dashboard')window.__t22MarLanding=false;  // any page chosen by hand cancels the landing jump
   // A staff login has no Dashboard: the MAR page opens on the MAR.
+  if(name==='daily'&&t22BinderCornerMode()&&allowedTabs().includes('mar'))name='mar';
   if(!demoMode&&name==='dashboard'){
     name=allowedTabs().includes('mar')?'mar':'forms';
     window.__t22MarLanding=(name!=='mar');
