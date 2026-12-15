@@ -3162,6 +3162,12 @@ async function refreshT22BinderGate(){
     // the same pass a facility init uses. Closing needs no repaint: a
     // tab left visible is refused by switchTab's own showMAR check.
     if(changed&&passed){try{applyRoleUI();}catch(e){}}
+    // This page lands before the gate is read, when the MAR tab does not exist yet,
+    // so the first screen was the old Compliance dashboard. Once the gate opens,
+    // move off it to the MAR (only if no other page was chosen in the meantime).
+    // The dashboard has no menu entry on this page, so seeing it means it is still the landing screen.
+    const dashUp=(function(){const d=document.getElementById('tab-dashboard');return !!d&&getComputedStyle(d).display!=='none'&&document.getElementById('page-app').classList.contains('active');})();
+    if(passed&&(window.__t22MarLanding||dashUp)){window.__t22MarLanding=false;try{switchTab('mar');}catch(e){}}
   }catch(e){
     // A failed read is "couldn't check", never "not signed": record it
     // as unknown for this home (passed stays false — fail closed) and
@@ -8592,9 +8598,11 @@ function t22MarNav(name){
 }
 function t22MarHome(){return allowedTabs().includes('mar')?'mar':'dashboard';}
 function switchTab(name){
+  if(name!=='dashboard')window.__t22MarLanding=false;  // any page chosen by hand cancels the landing jump
   // A staff login has no Dashboard: the MAR page opens on the MAR.
   if(!demoMode&&name==='dashboard'){
     name=allowedTabs().includes('mar')?'mar':'forms';
+    window.__t22MarLanding=(name!=='mar');
   }
   // Ahead of the permission check: this is not a role problem, and "you do not
   // have permission" would send an administrator looking for a setting that
