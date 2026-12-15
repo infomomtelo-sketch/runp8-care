@@ -6019,6 +6019,20 @@ function t22TryFreeBinderOpenSoon() {
 // One tap from a MAR + ADL entry (menu, sidebar, dashboard tile): when the home's
 // MAR + ADL is open, go straight in. The door still shows for every other state.
 function t22GoMar(){window.__t22GoMar=true;switchTab('binders');}
+// The MAR + ADL record sits on its own secure server, which sleeps when idle and
+// takes up to a minute to wake. Ask it for the record the moment the home is known
+// to be open, so it is awake by the time the MAR page asks. Result is ignored.
+async function t22WarmBinder(){
+  try{
+    if(window.__t22Warm&&Date.now()-window.__t22Warm<240000)return;
+    if(!currentFacility)return;
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session||!session.access_token)return;
+    window.__t22Warm=Date.now();
+    fetch('https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com/binder/state?facility='+encodeURIComponent(currentFacility.id),
+      {headers:{'Authorization':'Bearer '+session.access_token},keepalive:true}).catch(function(){});
+  }catch(e){}
+}
 async function renderBindersDoor() {
   const goMar=!!window.__t22GoMar;window.__t22GoMar=false;
   let opened=false;
@@ -6100,6 +6114,7 @@ async function renderBindersDoor() {
   if (!canSignHere && !(subscribed && signed)) opened = false;
   el.innerHTML = html;
   t22MarTileNote();
+  if (opened) t22WarmBinder();
   if (opened && goMar) { openMarApp(); return; }
   if (freeTry) {
     t22TryFreeBinderOpen().then(function (r) {
