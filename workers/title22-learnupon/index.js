@@ -223,10 +223,18 @@ export function splitName(full) {
 // inv is the shape joinStaffGroup needs (learner_email, first_name,
 // last_name) — or { error: 'link_failed' }. The caller decides what the
 // link is for.
+// The address a staff member's learner signs in under. The portal's sign-on
+// reads the address straight from the link, and a "+" in it did not sign the
+// person in (2026-12-14), so those use the made-up address, as blank ones do.
+export function staffSignOnEmail(email, staffId) {
+  const e = String(email || '').trim().toLowerCase();
+  return e && !e.includes('+') ? e : staffLearnerEmail(staffId);
+}
+
 async function makeStaffInvite(staffId, facilityId, userId, name, emailArg, env) {
   // One email per person: the staff record's email when it has one, the
   // made-up address only for staff with no email on file.
-  const email = (emailArg || '').trim().toLowerCase() || staffLearnerEmail(staffId);
+  const email = staffSignOnEmail(emailArg, staffId);
   // One live link per staff member: a new one switches the old one off.
   const off = await REST(env, `learnupon_staff_invites?staff_id=eq.${staffId}&revoked_at=is.null`, {
     method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
@@ -1685,7 +1693,7 @@ export async function ensureLearnerByEmail(env, email, name) {
   return { user: u, created: true };
 }
 
-const ownLearnerEmail = (staff) => String(staff.email || '').trim().toLowerCase() || staffLearnerEmail(staff.id);
+const ownLearnerEmail = (staff) => staffSignOnEmail(staff.email, staff.id);
 
 // Enrolls an active staff member of a paid home in whatever their bundle still
 // lacks. True when something was asked for. A failure only logs: the list of
