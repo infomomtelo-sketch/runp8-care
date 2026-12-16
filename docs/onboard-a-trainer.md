@@ -90,3 +90,20 @@ Written up in `docs/classroom-practice-mar.md`.
 Say that plainly to a trainer. "You can practise charting on it, and you cannot
 put a real resident in it" is the honest sentence, and it is also the selling
 point for a classroom.
+
+## Class link (2026-12-16)
+
+A Classroom trainer's Lessons tab has a **Class link** button (only in their own
+sample class). It gives `title22.app/?class=<code>`, one reusable code per class.
+
+A student who opens it, signs up or signs in, and is joined to the trainer's
+sample class as a **Caregiver**, then lands on Lessons. Server side:
+`title22_join_class` (migrations/2026-12-16_title22_class_link.sql). It joins
+ONLY a facility named `Sunrise Demo Home (Sample)` owned by an `edu` account, so
+a real home can never be reached with a class code. The trainer can turn the
+link off and on.
+
+The class link does NOT carry the trainer's `?ref=` code: no longer trial, no
+commission. That stays with the `?ref=` link. A student with their own trial
+plan sees the lessons in the class but not the practice MAR, because the MAR
+gate reads the student's own plan (`edu` only). Not changed.
