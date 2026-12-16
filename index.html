@@ -15796,8 +15796,17 @@ async function deleteQuestion(id){
 async function lessonMemberEmails(){
   const map={};
   if(currentUser&&currentUser.id)map[currentUser.id]=currentUser.email||'';
-  const{data}=await sb.from('facility_members').select('user_id, profiles(email)').eq('facility_id',currentFacility.id);
-  (data||[]).forEach(m=>{ if(m.user_id&&m.profiles&&m.profiles.email)map[m.user_id]=m.profiles.email; });
+  // Two plain reads, the same way the Team page does it. The one-request embed
+  // (facility_members -> profiles) needs a foreign key between those tables;
+  // without it the whole read fails and every student showed as "Unknown".
+  try{
+    const{data}=await sb.from('facility_members').select('user_id').eq('facility_id',currentFacility.id);
+    const ids=(data||[]).map(m=>m.user_id).filter(Boolean);
+    if(ids.length){
+      const{data:profs}=await sb.from('profiles').select('id,email').in('id',ids);
+      (profs||[]).forEach(pr=>{ if(pr.id&&pr.email)map[pr.id]=pr.email; });
+    }
+  }catch(e){/* names are a convenience; the results still show */}
   return map;
 }
 
