@@ -107,3 +107,22 @@ The class link does NOT carry the trainer's `?ref=` code: no longer trial, no
 commission. That stays with the `?ref=` link. A student with their own trial
 plan sees the lessons in the class but not the practice MAR, because the MAR
 gate reads the student's own plan (`edu` only). Not changed.
+
+## Trainer self sign-up (2026-12-16)
+
+`title22.app/?trainer=1#signup`. A trainer signs up from that link and, on first
+sign-in, the app does the setup by itself: Classroom (edu) account, the sample
+class, the starter lessons, and Lessons opens with the **Class link** showing.
+Nothing for Eli to grant.
+
+- Server: `title22_become_trainer()` (migrations/2026-12-16b_title22_trainer_self_signup.sql).
+  Only a Free Trial or Free account is converted. An account that already pays
+  is refused (`has_plan`) and told to use another email. Never a downgrade.
+- It does NOT make a trainer code: a code carries a commission, agreed by hand.
+- Every auto-grant is logged in `title22_trainer_self_signups`. To review:
+  `select * from title22_trainer_self_signups_list();` as a partner admin.
+  To undo one: set that profile's `title22_plan` back to `trial`.
+- Risk to know: `edu` never expires and allows one real home, so anyone who
+  finds the `?trainer=1` link gets a free account. Keep the link for trainers.
+- Students who join by class link are now Supervisors (was Caregiver), so the
+  starter lessons' Staff and Compliance steps work.
