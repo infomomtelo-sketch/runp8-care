@@ -14363,6 +14363,32 @@ function t22GuideClose(){const m=document.getElementById('t22-guide-modal');if(m
 // open Lessons with the class link showing. Everything already exists as a
 // button; this presses them in order. Returns false if it could not finish, and
 // the caller falls back to the normal first screen.
+// The one message a trainer sends to students. It names no student and carries
+// no data. When the trainer's code rides in the link, it says the trainer may
+// earn a commission, so the student is told before they sign up.
+function t22ClassMessage(link,hasCode){
+  return 'Join our Title22 practice class. It uses made-up people only, so nothing real can break. Open this link, sign up, and your lessons are ready: '+link+(hasCode?'\n\n(I may earn a commission from Title22 if you subscribe later.)':'');
+}
+async function t22ClassLinkInfo(){
+  const{data,error}=await sb.rpc('title22_class_code',{p_facility_id:currentFacility.id,p_action:'get'});
+  const r=Array.isArray(data)?data[0]:data;
+  if(error||!r||!r.ok)return null;
+  let tcode=null;
+  try{const{data:tc}=await sb.rpc('title22_my_trainer_code');if(typeof tc==='string'&&tc)tcode=tc.toLowerCase().replace(/[^a-z0-9-]/g,'');}catch(e){}
+  return{link:'https://title22.app/?class='+encodeURIComponent(r.code)+(tcode?'&ref='+encodeURIComponent(tcode):''),hasCode:!!tcode,active:!!r.active};
+}
+// Share (phone share sheet) or copy the ready message.
+async function t22ShareClassLink(){
+  try{
+    const i=await t22ClassLinkInfo();
+    if(!i){t22Toast('Could not make the class link. Try again from Lessons.');return;}
+    if(!i.active){t22Toast('The class link is turned off. Turn it on from Lessons.');return;}
+    const msg=t22ClassMessage(i.link,i.hasCode);
+    if(navigator.share){try{await navigator.share({text:msg});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+    await navigator.clipboard.writeText(msg);
+    t22Toast('Message copied. Paste it to your students.');
+  }catch(e){t22Toast('Could not share. Use Copy link on the Lessons page.');}
+}
 async function t22TrainerSetup(){
   try{
     if(t22Plan!=='edu'||!t22EntitlementVerified)return false;
@@ -14376,10 +14402,10 @@ async function t22TrainerSetup(){
     const code=t22TrainerCode;
     t22ShowGuide('trainer','Welcome, trainer',[
       'Your practice class is ready, with starter lessons already in it.',
-      'Send your <strong>class link</strong> (open on the Lessons page) to your students. They sign up or sign in and land in your class.',
+      'Tap <strong>Share class link</strong> below and send it to your students. They sign up or sign in and land in your class.',
       'Open a lesson to see what your students see. Edit it or add your own.',
       'When students finish, <strong>Results</strong> shows who answered what.'
-    ],code?('<strong>Your trainer code: '+esc(code)+'</strong><br>Students who join with your class link get a 90-day free trial. You earn 20% on students who subscribe through your link. The Title22 team handles payouts. Your first home also stays free.'):'Your first home stays free.');
+    ],(code?('<strong>Your trainer code: '+esc(code)+'</strong><br>Students who join with your class link get a 90-day free trial. You earn 20% on students who subscribe through your link. The Title22 team handles payouts. Your first home also stays free.'):'Your first home stays free.')+'<div style="margin-top:10px"><button class="btn btn-primary" style="font-size:14px;padding:10px 16px" onclick="t22ShareClassLink()">Share class link</button></div>');
     return true;
   }catch(e){return false;}
 }
@@ -15501,6 +15527,7 @@ async function toggleClassLink(action){
     <div style="font-family:monospace;word-break:break-all;margin-bottom:8px">${esc(link)}</div>
     <div style="color:var(--text2);margin-bottom:10px">${r.active?'Send it to your students. They sign up or sign in, and land in this practice class as Supervisors.'+(tcode?' New students also get your trainer code\u2019s free trial.':'')+' It is the same link for every class. It never opens a real home.':'This link is turned off. Nobody new can join with it.'}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" style="font-size:12px" onclick="t22ShareClassLink()">Share to students</button>
       <button class="btn btn-outline" style="font-size:12px" onclick="navigator.clipboard.writeText('${esc(link)}').then(()=>t22Toast('Link copied'))">Copy link</button>
       <button class="btn btn-outline" style="font-size:12px" onclick="toggleClassLink('${r.active?'off':'on'}')">${r.active?'Turn link off':'Turn link on'}</button>
     </div>`;
