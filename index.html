@@ -1935,7 +1935,8 @@
       </div>
       <!-- LESSONS -->
       <div id="tab-lessons" style="display:none">
-        <div class="page-header"><h1>Lessons</h1><button class="btn btn-primary" id="lesson-new-btn" style="font-size:13px;display:none" onclick="showLessonModal()">+ New Lesson</button></div>
+        <div class="page-header"><h1>Lessons</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline" id="class-link-btn" style="font-size:13px;display:none" onclick="toggleClassLink()">Class link</button><button class="btn btn-primary" id="lesson-new-btn" style="font-size:13px;display:none" onclick="showLessonModal()">+ New Lesson</button></div></div>
+        <div id="class-link-panel" style="display:none;background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;margin-bottom:16px;font-size:13px"></div>
         <!-- Staff whose role has no Training tab (a caregiver signed in with a
              staff login) still need their own courses. The My courses card
              is moved here for them by t22PlaceMyCourses; everyone else keeps
@@ -3554,6 +3555,11 @@ document.addEventListener('visibilitychange',()=>{
   // ?ref=JSmith link always got the trainer's trial length; but the payout
   // report joins profiles.referred_by = title22_trainers.code EXACTLY, so the
   // same signup was then missing from the trainer's count.
+  // A trainer's class link (?class=<code>). Held in localStorage like an
+  // invitation, because sign-up and the confirmation email can end in another
+  // tab. Only ever joins the trainer's practice class; see title22_join_class.
+  const cls = (params.get('class') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
+  if (cls) { try { localStorage.setItem('title22_class', JSON.stringify({ c: cls, at: Date.now() })); } catch (e) {} }
   const ref = (params.get('ref') || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '') || null;
   if (ref) {
     sessionStorage.setItem('title22_ref', ref);
@@ -5268,6 +5274,8 @@ function ownedFacilityCount(){
 
 let t22Entitled=false;                    // fail closed: locked until verified this session
 let t22Plan='trial';
+// Set when a ?class= link has just put this person into a trainer's practice class.
+let t22ClassJoined=null;
 let t22Limits={facilities:0,ai:false};    // fail closed
 let t22TrialDaysLeft=0;
 let t22TrainingIncluded=false;    // profiles.title22_training_included, stamped by the webhook when a bundle package (tracking + training in one payment) is bought. Opens the courses on any plan and hides the Training Add-On prompts for that account.
@@ -6923,6 +6931,7 @@ async function loadAppInner(){
   // An invitation is addressed to an email. Signed in as that email is the
   // person it was written for, link or no link.
   else if(await acceptInviteForThisEmail())await readFacilities();
+  if(currentUser&&await t22JoinClassFromLink())await readFacilities();
   // checkInviteToken can end the session: signing out to continue as the
   // invited address does exactly that. Everything below here assumes somebody
   // is signed in — initFacility reads currentUser.email on its second line —
@@ -6932,6 +6941,8 @@ async function loadAppInner(){
   // Somebody with a facility already: ?mode=sandbox is not for them. Drop it
   // so it cannot fire on some later visit.
   try{localStorage.removeItem('title22_explore');}catch(e){}
+  // Just joined a class by its link: open the class, not whatever home they own.
+  if(t22ClassJoined){const cf=allFacilities.find(f=>f.id===t22ClassJoined);if(cf)currentFacility=cf;}
   if(!currentFacility||!allFacilities.find(f=>f.id===currentFacility.id)){currentFacility=allFacilities[0];}
   await initFacility();
 }
@@ -7085,6 +7096,13 @@ function t22FirstLanding(){
       return;
     }
     if(!t22Entitled)return;
+    // Came in on a class link: the lessons are what they are here for.
+    if(t22ClassJoined&&currentFacility&&currentFacility.id===t22ClassJoined){
+      t22ClassJoined=null;
+      try{sessionStorage.setItem('title22_first_landing','1');}catch(e){}
+      if(allowedTabs().includes('lessons'))switchTab('lessons');
+      return;
+    }
     if(sessionStorage.getItem('title22_first_landing'))return;
     sessionStorage.setItem('title22_first_landing','1');
 
@@ -14187,6 +14205,32 @@ async function acceptInviteForThisEmail(){
   }catch(e){unanswered();return false;}
 }
 
+// Redeems a ?class= link: joins the trainer's practice class as a Caregiver.
+// Server-side (title22_join_class) so it can only ever reach a Classroom
+// account's sample facility. Returns true when a membership now exists, so the
+// caller re-reads the facility list. Never throws: a failed join leaves the
+// person exactly where they were.
+async function t22JoinClassFromLink(){
+  try{
+    if(!currentUser)return false;
+    let v=null;
+    try{v=JSON.parse(localStorage.getItem('title22_class')||'null');}catch(e){}
+    if(!v||!v.c||Date.now()-v.at>14*86400000){try{localStorage.removeItem('title22_class');}catch(e){}return false;}
+    const{data,error}=await sb.rpc('title22_join_class',{p_code:v.c});
+    if(error)return false; // not run yet, or offline: keep the link and retry next time
+    const r=Array.isArray(data)?data[0]:data;
+    try{localStorage.removeItem('title22_class');}catch(e){}
+    if(r&&r.ok&&r.facility_id){
+      t22ClassJoined=r.facility_id;
+      try{track('class_joined',{});}catch(e){}
+      if(r.reason==='joined')setTimeout(()=>{try{t22Toast('You joined your trainer\u2019s practice class.');}catch(e){}},1500);
+      return r.reason==='joined';
+    }
+    setTimeout(()=>{try{t22Toast('That class link is not active. Ask your trainer for a new one.');}catch(e){}},1500);
+    return false;
+  }catch(e){return false;}
+}
+
 // Redeems an ?invite= link. Returns true only when a membership now exists, so
 // the caller knows to re-read the facility list.
 //
@@ -15256,6 +15300,31 @@ function lessonChoices(q){return Array.isArray(q&&q.choices)?q.choices:[];}
 function lessonsEl(){return document.getElementById('lessons-view');}
 function lessonBackBtn(){return '<button class="btn btn-outline" style="font-size:13px;margin-bottom:16px" onclick="loadLessons()">&larr; All lessons</button>';}
 
+// Trainer: the one reusable link that puts students into this practice class.
+async function toggleClassLink(action){
+  const box=document.getElementById('class-link-panel');
+  if(!box)return;
+  if(typeof action!=='string'){
+    if(box.style.display==='block'){box.style.display='none';return;}
+    action='get';
+  }
+  box.style.display='block';box.textContent='Loading...';
+  const{data,error}=await sb.rpc('title22_class_code',{p_facility_id:currentFacility.id,p_action:action});
+  const r=Array.isArray(data)?data[0]:data;
+  if(error||!r||!r.ok){
+    box.innerHTML='Could not make the class link'+(error?' ('+esc(error.message)+')':'')+'. If this keeps happening, tell the Title22 team.';
+    return;
+  }
+  const link='https://title22.app/?class='+encodeURIComponent(r.code);
+  box.innerHTML=`<div style="font-weight:600;margin-bottom:6px">Your class link</div>
+    <div style="font-family:monospace;word-break:break-all;margin-bottom:8px">${esc(link)}</div>
+    <div style="color:var(--text2);margin-bottom:10px">${r.active?'Send it to your students. They sign up or sign in, and land in this practice class as Caregivers. It is the same link for every class. It never opens a real home.':'This link is turned off. Nobody new can join with it.'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-outline" style="font-size:12px" onclick="navigator.clipboard.writeText('${esc(link)}').then(()=>t22Toast('Link copied'))">Copy link</button>
+      <button class="btn btn-outline" style="font-size:12px" onclick="toggleClassLink('${r.active?'off':'on'}')">${r.active?'Turn link off':'Turn link on'}</button>
+    </div>`;
+}
+
 async function loadLessons(){
   const el=lessonsEl();
   if(!el)return;
@@ -15263,6 +15332,9 @@ async function loadLessons(){
   lessonOpenId=null;
   const newBtn=document.getElementById('lesson-new-btn');
   if(newBtn)newBtn.style.display=isFacilityOwner()?'':'none';
+  // The class link exists only for a Classroom account's own sample class.
+  const clBtn=document.getElementById('class-link-btn');
+  if(clBtn)clBtn.style.display=(!demoMode&&isFacilityOwner()&&t22Plan==='edu'&&currentFacility&&currentFacility.name===SAMPLE_FACILITY_NAME)?'':'none';
   if(!currentFacility){el.innerHTML='<div class="empty">No facility selected.</div>';return;}
   el.innerHTML='<div class="empty">Loading...</div>';
   let q=sb.from('title22_lessons').select('*').eq('facility_id',currentFacility.id);
