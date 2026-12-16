@@ -158,3 +158,13 @@ not in `T22_CV_KEEP`, and removes it again outside the class.
 - Not for staff logins (they have their own menu) or the public sandbox.
 - Part 2 (not built): lesson step buttons that open a screen with a "Back to the lesson" bar,
   and Title22's own videos inside lessons (each checked first; never CTC's without written OK).
+
+## Class start card (2026-12-16)
+
+In the practice class (`t22ClassViewKind()` true), Lessons opens with `t22ClassStartCard()`: a short
+video (`videos/title22-whats-new.mp4`, 1:18, invented people, plays only when tapped) and buttons that
+open Staff, Compliance and Training, only those the role may already open. `t22OpenFromLesson` sets
+`t22LessonReturn`, and `t22SyncLessonBar` shows a "Back to the lesson" button on every other screen until
+the person returns to Lessons. The card states no requirement. No SQL, no access rule changed.
+The clip shows no partner name or logo. Its text says MAR + ADL is an optional add-on: recheck that
+line if the add-on changes. The trainer video (TikTok watermark) is NOT in the app yet.

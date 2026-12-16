@@ -3865,6 +3865,7 @@ function switchTab(name){
     // gates (subscriber + signed agreement), so the door may be read by
     // anyone signed in.
   }else if(!allowedTabs().includes(name)){alert('You do not have permission to access this section.');return;}
+  t22SyncLessonBar(name);
   closeUserMenu();
   t22SetDockAway('ai',name==='ai');
   if(name!=='ai')closeAiCabinet(true);
@@ -15871,7 +15872,45 @@ async function loadStarterLesson(btn){
   await loadLessons();
 }
 
+// ===== CLASS START CARD (2026-12-16) =====
+// Inside the practice class, Lessons opens with a short video and three buttons
+// that open the screens a lesson talks about. The video plays only when tapped.
+// Everything it names is made up; it states no requirement. A button opens a
+// screen the person's role may already open, and a bar brings them back.
+let t22LessonReturn=false;
+function t22ClassStartCard(){
+  if(!t22ClassViewKind())return '';
+  const steps=[['staff','Staff','Add a person and file a certificate'],['checklist','Compliance','Tick off what is done'],['training','Training','Log a training session']]
+    .filter(x=>allowedTabs().includes(x[0]));
+  const btns=steps.map(x=>`<button class="btn btn-outline" style="font-size:13px;padding:8px 12px;text-align:left" onclick="t22OpenFromLesson('${x[0]}')"><strong>Open ${x[1]}</strong><br><span style="font-size:11px;color:var(--text2)">${x[2]}</span></button>`).join('');
+  return `<div class="card" style="margin-bottom:12px">
+    <div style="font-weight:600;margin-bottom:6px">Start here: a short look at Title22</div>
+    <video controls preload="none" playsinline poster="/videos/title22-whats-new.jpg" style="width:100%;border-radius:8px;background:#f4f1ea"><source src="/videos/title22-whats-new.mp4" type="video/mp4"></video>
+    <div style="font-size:12px;color:var(--text2);margin:6px 0 10px">1:18. Made-up people only.</div>
+    ${btns?`<div style="font-size:13px;margin-bottom:6px">Then try it in this practice home:</div><div style="display:flex;gap:8px;flex-wrap:wrap">${btns}</div>`:''}
+  </div>`;
+}
+function t22OpenFromLesson(tab){t22LessonReturn=true;switchTab(tab);}
+function t22SyncLessonBar(name){
+  let bar=document.getElementById('t22-lesson-back');
+  const show=t22LessonReturn&&name!=='lessons'&&!!t22ClassViewKind();
+  if(name==='lessons')t22LessonReturn=false;
+  if(!show){if(bar)bar.style.display='none';return;}
+  if(!bar){
+    bar=document.createElement('div');bar.id='t22-lesson-back';
+    bar.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:950;';
+    bar.innerHTML='<button class="btn btn-primary" style="font-size:14px;padding:10px 18px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)" onclick="switchTab(\'lessons\')">\u2039 Back to the lesson</button>';
+    document.body.appendChild(bar);
+  }
+  bar.style.display='';
+}
 function renderLessonsList(){
+  renderLessonsList0();
+  const el=lessonsEl();
+  const card=t22ClassStartCard();
+  if(el&&card)el.insertAdjacentHTML('afterbegin',card);
+}
+function renderLessonsList0(){
   const el=lessonsEl();
   if(!el)return;
   const owner=isFacilityOwner();
