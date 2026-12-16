@@ -3560,6 +3560,9 @@ document.addEventListener('visibilitychange',()=>{
   // tab. Only ever joins the trainer's practice class; see title22_join_class.
   const cls = (params.get('class') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
   if (cls) { try { localStorage.setItem('title22_class', JSON.stringify({ c: cls, at: Date.now() })); } catch (e) {} }
+  // The trainer sign-up link (?trainer=1): the account becomes a Classroom
+  // account and its practice class is set up for it. See t22TrainerFromLink.
+  if (params.get('trainer')) { try { localStorage.setItem('title22_trainer', JSON.stringify({ at: Date.now() })); } catch (e) {} }
   const ref = (params.get('ref') || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '') || null;
   if (ref) {
     sessionStorage.setItem('title22_ref', ref);
@@ -4297,7 +4300,7 @@ async function handleSignup(){
   try{
     // utm_source rides in the metadata like referred_by: the confirmation
     // link usually opens a new tab, where sessionStorage is empty.
-    ({data,error}=await sb.auth.signUp({email,password:pass,options:{emailRedirectTo:'https://title22.app',data:{referred_by:referredBy,utm_source:sessionStorage.getItem('title22_utm_source')||null}}}));
+    ({data,error}=await sb.auth.signUp({email,password:pass,options:{emailRedirectTo:'https://title22.app',data:{referred_by:referredBy,utm_source:sessionStorage.getItem('title22_utm_source')||null,trainer:(()=>{try{return localStorage.getItem('title22_trainer')?true:undefined;}catch(e){return undefined;}})()}}}));
   }catch(e){error=e;}
   if(btn){btn.textContent='Create account';btn.disabled=false;}
   if(error){
@@ -5276,6 +5279,9 @@ let t22Entitled=false;                    // fail closed: locked until verified 
 let t22Plan='trial';
 // Set when a ?class= link has just put this person into a trainer's practice class.
 let t22ClassJoined=null;
+// Set when a trainer sign-up has just made this account a Classroom account and
+// its practice class still has to be set up.
+let t22TrainerPending=false;
 let t22Limits={facilities:0,ai:false};    // fail closed
 let t22TrialDaysLeft=0;
 let t22TrainingIncluded=false;    // profiles.title22_training_included, stamped by the webhook when a bundle package (tracking + training in one payment) is bought. Opens the courses on any plan and hides the Training Add-On prompts for that account.
@@ -6932,11 +6938,17 @@ async function loadAppInner(){
   // person it was written for, link or no link.
   else if(await acceptInviteForThisEmail())await readFacilities();
   if(currentUser&&await t22JoinClassFromLink())await readFacilities();
+  if(currentUser)await t22TrainerFromLink();
   // checkInviteToken can end the session: signing out to continue as the
   // invited address does exactly that. Everything below here assumes somebody
   // is signed in — initFacility reads currentUser.email on its second line —
   // so stop rather than initialise a facility for nobody.
   if(!currentUser)return;
+  if(!allFacilities.length&&t22TrainerPending){
+    t22TrainerPending=false;
+    await resolveTierLimits();
+    if(await t22TrainerSetup())return;
+  }
   if(!allFacilities.length){await resolveTierLimits();renderInviteWaiting();applyRoleUI();applyLiteMode();showPage('onboard');maybeAutoExplore();return;}
   // Somebody with a facility already: ?mode=sandbox is not for them. Drop it
   // so it cannot fire on some later visit.
@@ -9679,7 +9691,10 @@ async function seedDemoData(opts){
     }
     reuse=existing;
   }
-  if(!confirm((reuse
+  // quick: a brand-new trainer account with no facility at all, being set up
+  // automatically. Nothing to protect, so no confirm and no closing alert.
+  const quickClass=!!(opts&&opts.quick)&&!(allFacilities||[]).length;
+  if(!quickClass&&!confirm((reuse
       ?'A previous attempt at the sample facility did not finish. This clears out what it left behind and loads it again'
       :'This creates a separate sample facility ("Sunrise Demo Home")')
     +' with 8 residents, 5 staff, medications, and 30 days of MAR history. Your real facilities are not touched. Continue?'))return;
@@ -9795,6 +9810,7 @@ async function seedDemoData(opts){
     currentFacility=fac;
     await initFacility();
     switchTab('dashboard');
+    if(quickClass)return;
     alert(ownedFacilityCount()>1
    ? 'Demo facility loaded! You\'re now viewing "Sunrise Demo Home (Sample)". Switch back to your own facility any time from the user menu.'
    : 'Your practice facility is ready — "Sunrise Demo Home (Sample)". Everyone in it is invented; nothing here is a real person. Add your own home any time from the user menu.');
@@ -14205,7 +14221,49 @@ async function acceptInviteForThisEmail(){
   }catch(e){unanswered();return false;}
 }
 
-// Redeems a ?class= link: joins the trainer's practice class as a Caregiver.
+// Trainer sign-up (?trainer=1). Server-side (title22_become_trainer) turns a
+// free-trial account into a Classroom account, and refuses to touch an account
+// that already pays. Never throws; a failure leaves the account as it was.
+async function t22TrainerFromLink(){
+  try{
+    if(!currentUser)return;
+    const doneKey='title22_trainer_done_'+currentUser.id;
+    let want=false;
+    try{const v=JSON.parse(localStorage.getItem('title22_trainer')||'null');want=!!(v&&Date.now()-v.at<14*86400000);}catch(e){}
+    if(!want&&currentUser.user_metadata&&currentUser.user_metadata.trainer===true&&!localStorage.getItem(doneKey))want=true;
+    if(!want)return;
+    const{data,error}=await sb.rpc('title22_become_trainer');
+    if(error)return; // not run yet, or offline: keep the flag and try next time
+    const r=Array.isArray(data)?data[0]:data;
+    if(r&&r.reason==='no_profile')return; // profile not written yet; next load
+    try{localStorage.removeItem('title22_trainer');localStorage.setItem(doneKey,'1');}catch(e){}
+    if(r&&r.ok){
+      if(r.reason==='granted'){t22TrainerPending=true;try{track('trainer_self_signup',{});}catch(e){}}
+    }else if(r&&r.reason==='has_plan'){
+      setTimeout(()=>{try{t22Toast('This account already has a paid plan, so it cannot become a Classroom account. Use a different email for your class.');}catch(e){}},1500);
+    }
+  }catch(e){}
+}
+
+// A brand-new trainer: build the practice class, add the starter lessons, and
+// open Lessons with the class link showing. Everything already exists as a
+// button; this presses them in order. Returns false if it could not finish, and
+// the caller falls back to the normal first screen.
+async function t22TrainerSetup(){
+  try{
+    if(t22Plan!=='edu'||!t22EntitlementVerified)return false;
+    t22Toast('Setting up your classroom\u2026');
+    await seedDemoData({quick:true});
+    if(!currentFacility||currentFacility.name!==SAMPLE_FACILITY_NAME)return false;
+    await loadStarterLesson(null);
+    switchTab('lessons');
+    await toggleClassLink();
+    t22Toast('Your class is ready. Send the class link to your students.');
+    return true;
+  }catch(e){return false;}
+}
+
+// Redeems a ?class= link: joins the trainer's practice class as a Supervisor.
 // Server-side (title22_join_class) so it can only ever reach a Classroom
 // account's sample facility. Returns true when a membership now exists, so the
 // caller re-reads the facility list. Never throws: a failed join leaves the
@@ -15318,7 +15376,7 @@ async function toggleClassLink(action){
   const link='https://title22.app/?class='+encodeURIComponent(r.code);
   box.innerHTML=`<div style="font-weight:600;margin-bottom:6px">Your class link</div>
     <div style="font-family:monospace;word-break:break-all;margin-bottom:8px">${esc(link)}</div>
-    <div style="color:var(--text2);margin-bottom:10px">${r.active?'Send it to your students. They sign up or sign in, and land in this practice class as Caregivers. It is the same link for every class. It never opens a real home.':'This link is turned off. Nobody new can join with it.'}</div>
+    <div style="color:var(--text2);margin-bottom:10px">${r.active?'Send it to your students. They sign up or sign in, and land in this practice class as Supervisors. It is the same link for every class. It never opens a real home.':'This link is turned off. Nobody new can join with it.'}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-outline" style="font-size:12px" onclick="navigator.clipboard.writeText('${esc(link)}').then(()=>t22Toast('Link copied'))">Copy link</button>
       <button class="btn btn-outline" style="font-size:12px" onclick="toggleClassLink('${r.active?'off':'on'}')">${r.active?'Turn link off':'Turn link on'}</button>
@@ -15701,7 +15759,7 @@ function renderLessonsList(){
        +'<div style="margin-top:16px"><button class="btn btn-outline" onclick="loadStarterLesson(this)">Load starter lessons</button></div>'
        +'<div style="font-size:11px;color:var(--text2);margin-top:10px;max-width:46ch;margin-left:auto;margin-right:auto;line-height:1.5">'
        +'Working examples added to this facility \u2014 the record-keeping habit, hiring and onboarding, preparing for a visit. Edit or delete any of them. They teach how to use the system, not what the regulations require \u2014 your curriculum stays yours.'
-       +'<br><br>Invite students as <strong>supervisor</strong> so they can follow the practice steps: Staff and Compliance are not on a caregiver\u2019s menu, and a view-only account cannot submit answers.</div>'
+       +'<br><br>Send students your <strong>Class link</strong> (the button at the top). They join this practice class as supervisors, so they can follow the practice steps: Staff and Compliance are not on a caregiver\u2019s menu, and a view-only account cannot submit answers.</div>'
       :'Your trainer has not posted a lesson yet.')+'</div>';
     return;
   }
