@@ -108,21 +108,36 @@ commission. That stays with the `?ref=` link. A student with their own trial
 plan sees the lessons in the class but not the practice MAR, because the MAR
 gate reads the student's own plan (`edu` only). Not changed.
 
-## Trainer self sign-up (2026-12-16)
+## Trainer self sign-up (2026-12-16, questions added same day)
 
-`title22.app/?trainer=1#signup`. A trainer signs up from that link and, on first
-sign-in, the app does the setup by itself: Classroom (edu) account, the sample
-class, the starter lessons, and Lessons opens with the **Class link** showing.
-Nothing for Eli to grant.
+`title22.app/?trainer=1#signup`. A trainer signs up from that link. On first
+sign-in the app asks 4 short questions: where they train (school or company),
+city, are they teaching now, how many students, what they teach. Then, if
+"teaching now" is Yes, it does the setup by itself: Classroom (edu) account,
+a trainer code, the sample class, the starter lessons, a short welcome guide,
+and Lessons opens with the **Class link** showing. Nothing for Eli to grant.
 
-- Server: `title22_become_trainer()` (migrations/2026-12-16b_title22_trainer_self_signup.sql).
-  Only a Free Trial or Free account is converted. An account that already pays
-  is refused (`has_plan`) and told to use another email. Never a downgrade.
-- It does NOT make a trainer code: a code carries a commission, agreed by hand.
-- Every auto-grant is logged in `title22_trainer_self_signups`. To review:
+- Server: `title22_become_trainer(school, city, teaching, students, teaches)`
+  (migrations/2026-12-16c_title22_trainer_questions.sql). Only a Free Trial or
+  Free account is converted. An account that already pays is never asked and
+  never changed (`has_plan`).
+- **Teaching now = No:** nothing is granted, the account stays on the normal
+  trial, and the answers are saved as a lead (`granted = false`). Coming back to
+  the link later and answering Yes grants it.
+- **Trainer code:** made automatically, `<school letters>-<4 random>`, 20%
+  commission record, 90-day trial. The class link carries it (`&ref=`), so a
+  student who signs up through the link gets 90 days and is counted on the
+  trainer. The commission is a RECORD: payouts are still a manual step by the
+  Title22 team, and no screen says otherwise.
+- The answers are self-reported and NOT verified. They filter casual sign-ups
+  and give a list of leads (school and city). They do not stop someone who lies.
+- Every sign-up is logged in `title22_trainer_self_signups`. To review the leads:
   `select * from title22_trainer_self_signups_list();` as a partner admin.
-  To undo one: set that profile's `title22_plan` back to `trial`.
+  To undo one: set that profile's `title22_plan` back to `trial` and set the
+  code inactive in `title22_trainers`.
 - Risk to know: `edu` never expires and allows one real home, so anyone who
-  finds the `?trainer=1` link gets a free account. Keep the link for trainers.
-- Students who join by class link are now Supervisors (was Caregiver), so the
-  starter lessons' Staff and Compliance steps work.
+  finds the `?trainer=1` link and answers Yes gets a free account.
+- Students who join by class link are Supervisors, so the starter lessons'
+  Staff and Compliance steps work. They get a short welcome guide once. It says
+  "your first home stays free" (the terms say so) and never ties that to
+  certification.
