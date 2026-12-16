@@ -168,3 +168,12 @@ open Staff, Compliance and Training, only those the role may already open. `t22O
 the person returns to Lessons. The card states no requirement. No SQL, no access rule changed.
 The clip shows no partner name or logo. Its text says MAR + ADL is an optional add-on: recheck that
 line if the add-on changes. The trainer video (TikTok watermark) is NOT in the app yet.
+
+## One-tap share to students (2026-12-16)
+
+The trainer's welcome guide and the Lessons class-link panel carry a **Share class link** / **Share to students**
+button (`t22ShareClassLink`). It opens the phone's share sheet with one ready message (`t22ClassMessage`), or
+copies it where there is no share sheet. The message names no student and sends nothing from Title22: the trainer
+sends it from their own phone to their own roster. When the trainer's code rides in the link, the message says the
+trainer may earn a commission (keep that line). It refuses if the link is turned off. The class setup (practice
+home, starter lessons, link) already ran on sign-up; this only adds the button. No SQL.
