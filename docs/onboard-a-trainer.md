@@ -141,3 +141,20 @@ and Lessons opens with the **Class link** showing. Nothing for Eli to grant.
   Staff and Compliance steps work. They get a short welcome guide once. It says
   "your first home stays free" (the terms say so) and never ties that to
   certification.
+
+## Class view: a short menu inside the practice class (2026-12-16)
+
+Inside a Classroom account's sample home (`Sunrise Demo Home (Sample)`), the menu is short.
+`t22ClassViewKind()` decides: the owner on the `edu` plan = trainer; any other member = student.
+`t22ApplyClassView()` (called from `applyRoleUI`) adds `t22-cv-hide` to every menu and sidebar entry
+not in `T22_CV_KEEP`, and removes it again outside the class.
+
+- Student: Lessons, My own home, Account, Log out.
+- Trainer: Lessons, Staff, Checklist, Training, Team, My own home, Account, Log out.
+- The facility switcher is hidden inside the class. **My own home** opens the person's own real
+  home, or starts one (`addFacilityGuard`, so the plan's home limit still applies).
+- Display only. `allowedTabs()` is unchanged, so no access rule moved, and a lesson step can
+  still open any screen the role may open. The class always opens on Lessons.
+- Not for staff logins (they have their own menu) or the public sandbox.
+- Part 2 (not built): lesson step buttons that open a screen with a "Back to the lesson" bar,
+  and Title22's own videos inside lessons (each checked first; never CTC's without written OK).
