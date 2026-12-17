@@ -6961,6 +6961,16 @@ async function loadAppInner(){
     await resolveTierLimits();
     if(await t22TrainerSetup())return;
   }
+  // Repair (2026-12-16): a Classroom account that owns no home and is only a
+  // member of a sample class got there by the bug above. Build its own class.
+  if(allFacilities.length&&!t22TrainerPending&&!allFacilities.some(f=>f.user_id===currentUser.id)&&allFacilities.every(f=>f.name===SAMPLE_FACILITY_NAME)){
+    await resolveTierLimits();
+    if(t22Plan==='edu'&&t22EntitlementVerified){
+      const keep=allFacilities;allFacilities=[];
+      if(await t22TrainerSetup())return;
+      allFacilities=keep;
+    }
+  }
   if(!allFacilities.length){await resolveTierLimits();renderInviteWaiting();applyRoleUI();applyLiteMode();showPage('onboard');maybeAutoExplore();return;}
   // Somebody with a facility already: ?mode=sandbox is not for them. Drop it
   // so it cannot fire on some later visit.
@@ -14320,6 +14330,7 @@ async function t22TrainerFromLink(){
     clear();
     if(r&&r.reason==='granted'){
       t22TrainerPending=true;t22TrainerCode=r.code||null;
+      try{localStorage.removeItem('title22_class');}catch(e){}
       try{track('trainer_self_signup',{});}catch(e){}
     }else if(r&&r.reason==='not_teaching'){
       setTimeout(()=>{try{t22Toast('Thank you. Your account is a normal free trial. Come back to this link when you have students.');}catch(e){}},1500);
@@ -14526,6 +14537,14 @@ async function t22TrainerSetup(){
 async function t22JoinClassFromLink(){
   try{
     if(!currentUser)return false;
+    // Somebody signing up as a TRAINER is building a class, not joining one. An
+    // old class link on this phone must not win: it used to put the new trainer
+    // into another class as a Supervisor, so no class of their own was built.
+    try{
+      let tv=null;try{tv=JSON.parse(localStorage.getItem('title22_trainer')||'null');}catch(e){}
+      const meta=currentUser.user_metadata&&currentUser.user_metadata.trainer===true&&!localStorage.getItem('title22_trainer_done_'+currentUser.id);
+      if((tv&&Date.now()-tv.at<14*86400000)||meta){localStorage.removeItem('title22_class');return false;}
+    }catch(e){}
     let v=null;
     try{v=JSON.parse(localStorage.getItem('title22_class')||'null');}catch(e){}
     if(!v||!v.c||Date.now()-v.at>14*86400000){try{localStorage.removeItem('title22_class');}catch(e){}return false;}

@@ -197,3 +197,19 @@ screen) and Dropbox-style in-product prompts.
   message carries `title22.app/?trainer=1#signup` only: no referral code, so it
   makes no commission claim. Do not add one without a decision on trainer-to-trainer rewards.
 - Written in the page: no AI call, nothing sent. Not tested in a live browser.
+
+## Trainer sign-up beats an old class link (2026-12-16)
+
+Found in the owner's live test: a phone that still held an old `?class=` link
+joined the NEW trainer account to that class as a Supervisor before the trainer
+setup ran. The account was Classroom but only a member, so it saw the student
+view and no class of its own was built (`facility_members` showed one
+`supervisor` row and nothing owned).
+
+- `t22JoinClassFromLink` now does nothing while a trainer sign-up is pending
+  (`title22_trainer` flag, or `user_metadata.trainer` not yet done) and drops the
+  stored class link. A granted trainer also drops it.
+- Repair at sign-in: a Classroom account that owns no home and is only a member
+  of sample classes gets its own practice class built (`t22TrainerSetup`).
+  It stays a member of the other class.
+- Not tested in a live browser; syntax check only.
