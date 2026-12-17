@@ -945,6 +945,7 @@
         </div>
         <div class="t22-mfoot">
           <button type="button" class="t22-mi menu-more-toggle" onclick="event.stopPropagation();t22ToggleMenuMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
+          <button id="menu-class-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-cap"/></svg> Lessons</button>
           <button id="menu-own-home" onclick="t22GoOwnHome()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-home"/></svg> My own home</button>
           <button id="menu-account" onclick="openAccountModal()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-gear"/></svg> Account</button>
           <button id="menu-logout" onclick="handleLogout()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--red)" onmouseover="this.style.background='var(--red-light)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-exit"/></svg> Log out</button>
@@ -7406,8 +7407,8 @@ function t22ApplyStaffMenu(){
 // unchanged, so a lesson step can still open any screen the role may open.
 // Outside the sample home, or for a staff login, nothing here applies.
 const T22_CV_KEEP={
-  student:['lessons','own-home','account','logout'],
-  trainer:['lessons','staff','checklist','training','team','own-home','account','logout']
+  student:['lessons','class-lessons','own-home','account','logout'],
+  trainer:['lessons','class-lessons','staff','checklist','training','team','own-home','account','logout']
 };
 function t22ClassViewKind(){
   try{
@@ -7429,6 +7430,8 @@ function t22ApplyClassView(){
   if(sw)sw.classList.toggle('t22-cv-hide',!!kind);
   const mo=document.getElementById('menu-own-home'),no=document.getElementById('nav-own-home');
   if(mo)mo.style.display=kind?'flex':'none';
+  const ml=document.getElementById('menu-class-lessons');
+  if(ml)ml.style.display=kind?'flex':'none';
   if(no)no.style.display=kind?'':'none';
 }
 // Leaves the class for the person's own home, or starts one.
@@ -16048,13 +16051,13 @@ function t22ClassStartCard(){
 function t22OpenFromLesson(tab){t22LessonReturn=true;switchTab(tab);}
 function t22SyncLessonBar(name){
   let bar=document.getElementById('t22-lesson-back');
-  const show=t22LessonReturn&&name!=='lessons'&&!!t22ClassViewKind();
+  const show=name!=='lessons'&&!!t22ClassViewKind();
   if(name==='lessons')t22LessonReturn=false;
   if(!show){if(bar)bar.style.display='none';return;}
   if(!bar){
     bar=document.createElement('div');bar.id='t22-lesson-back';
     bar.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:950;';
-    bar.innerHTML='<button class="btn btn-primary" style="font-size:14px;padding:10px 18px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)" onclick="switchTab(\'lessons\')">\u2039 Back to the lesson</button>';
+    bar.innerHTML='<button class="btn btn-primary" style="font-size:14px;padding:10px 18px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25)" onclick="switchTab(\'lessons\')">\u2039 Back to Lessons</button>';
     document.body.appendChild(bar);
   }
   bar.style.display='';
