@@ -7061,6 +7061,7 @@ async function initFacility(){
   mountTelloDock();
   maybeIntroNav();
   maybeOpenTelloGuide();
+  maybeOpenTrainerInvite();
   // After staff has loaded, so the announcement can name the person.
   setTimeout(telloPartnerNews,2500);
   if(demoMode){
@@ -11996,7 +11997,8 @@ function telloGuideNudge(){
   let n=document.getElementById('td-nudge');
   const host=document.getElementById('page-app');
   const panel=document.getElementById('tello-dock');
-  const want=telloGuideWanted()&&panel&&!panel.classList.contains('open');
+  const tn=t22TrainerNudgeText();
+  const want=(telloGuideWanted()||!!tn)&&panel&&!panel.classList.contains('open');
   if(!want){if(n)n.classList.remove('show');return;}
   if(!n&&host){
     n=document.createElement('button');n.id='td-nudge';n.type='button';
@@ -12005,7 +12007,7 @@ function telloGuideNudge(){
   }
   if(!n)return;
   const left=telloGuideSteps().filter(s=>!s.done).length;
-  n.innerHTML='Let’s set up your home. <b>'+left+' step'+(left===1?'':'s')+' left</b>';
+  n.innerHTML=tn||('Let’s set up your home. <b>'+left+' step'+(left===1?'':'s')+' left</b>');
   n.classList.add('show');
 }
 // Staff and documents load after the dock is mounted, so both renders call
@@ -12109,6 +12111,8 @@ function renderTelloDock(){
     g.innerHTML=classGuideHtml();
     box.appendChild(g.firstElementChild);
   }
+  const tcard=t22TrainerCardHtml();
+  if(tcard){const g=document.createElement('div');g.innerHTML=tcard;box.appendChild(g.firstElementChild);}
   if(telloGuideWanted()){
     const g=document.createElement('div');
     g.innerHTML=telloGuideHtml();
@@ -14389,6 +14393,105 @@ async function t22ShareClassLink(){
     t22Toast('Message copied. Paste it to your students.');
   }catch(e){t22Toast('Could not share. Use Copy link on the Lessons page.');}
 }
+// ===== TRAINER AUTO-INVITE (2026-12-16) =====
+// The class link is never something a trainer has to hunt for. Until the first
+// student joins, it sits on top of Lessons, in Tello's dock (which opens by
+// itself once) and in a bubble beside Tello. When the first student has joined,
+// Tello says so, and only then offers "Invite another trainer". Written in the
+// page: no AI call, nothing sent. The count is facility_members rows that are
+// not the trainer, in the practice class only.
+let t22Joined=null; // students in the class; null = not read yet
+const T22_TRAINER_SIGNUP='https://title22.app/?trainer=1&utm_source=trainer-invite#signup';
+function t22TrainerMessage(){
+  return 'I teach with Title22. It has a practice class for care home staff that uses made-up people only, so nothing real can break. If you train staff too, you can sign up as a trainer here: '+T22_TRAINER_SIGNUP;
+}
+async function t22ShareTrainerInvite(){
+  const msg=t22TrainerMessage();
+  try{
+    if(navigator.share){try{await navigator.share({text:msg});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+    await navigator.clipboard.writeText(msg);
+    t22Toast('Message copied. Paste it to the trainer.');
+  }catch(e){t22Toast('Could not share. Try again.');}
+}
+async function t22CopyClassLink(){
+  try{
+    const i=await t22ClassLinkInfo();
+    if(!i){t22Toast('Could not make the class link. Try again from Lessons.');return;}
+    if(!i.active){t22Toast('The class link is turned off. Turn it on from Lessons.');return;}
+    await navigator.clipboard.writeText(t22ClassMessage(i.link,i.hasCode));
+    t22Toast('Message copied. Paste it to your students.');
+  }catch(e){t22Toast('Could not copy. Use Copy link on the Lessons page.');}
+}
+function t22TrainerCardHtml(){
+  if(t22ClassViewKind()!=='trainer'||t22Joined===null)return '';
+  const b='font-size:13px;padding:9px 14px';
+  if(t22Joined===0)return `<div class="t22-invite" style="border:2px solid var(--teal);background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px">
+    <div style="font-weight:600;margin-bottom:4px">Invite students</div>
+    <div style="font-size:13px;line-height:1.5;margin-bottom:10px">Your class link is ready. Send it to your students. They tap it, sign up, and their lessons are ready.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" style="${b}" onclick="t22ShareClassLink()">Share class link</button><button class="btn btn-outline" style="${b}" onclick="t22CopyClassLink()">Copy</button></div></div>`;
+  return `<div class="t22-invite" style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px">
+    <div style="font-weight:600;margin-bottom:4px">${t22Joined} student${t22Joined===1?'':'s'} in your class</div>
+    <div style="font-size:13px;line-height:1.5;margin-bottom:10px">Know another trainer who would use this? Send them a ready message.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" style="${b}" onclick="t22ShareTrainerInvite()">Invite another trainer</button><button class="btn btn-outline" style="${b}" onclick="t22ShareClassLink()">Share class link</button></div></div>`;
+}
+// Bubble text beside Tello's button: only while no student has joined.
+function t22TrainerNudgeText(){
+  return(t22ClassViewKind()==='trainer'&&t22Joined===0)?'Your class link is ready. <b>Tap to share</b>':'';
+}
+function t22RenderInviteCard(){
+  const old=document.getElementById('t22-invite-wrap');
+  if(old)old.innerHTML=t22TrainerCardHtml();
+}
+function t22TrainerNews(was,n){
+  if(!(n>0)||!currentFacility)return;
+  const k=telloGuideKey('first_student');
+  try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(e){return;}
+  telloDockMessages.push({role:'assistant',content:'**Your first student joined your class.** Their progress shows under Results in Lessons. Know another trainer who would use this? The button above sends them a ready message.'});
+  writeTelloDockHistory();
+  track('trainer_first_student',null);
+  const panel=document.getElementById('tello-dock');
+  const busy=document.querySelector('.modal-overlay.open')||tourIdx>=0;
+  if(panel&&!panel.classList.contains('open')&&!busy)toggleTelloDock();
+}
+let t22JoinedAt=0;
+async function t22RefreshJoined(force){
+  if(t22ClassViewKind()!=='trainer'||!currentFacility)return;
+  if(!force&&Date.now()-t22JoinedAt<10000)return;
+  t22JoinedAt=Date.now();
+  const fid=currentFacility.id;
+  try{
+    const{data,error}=await sb.from('facility_members').select('user_id').eq('facility_id',fid);
+    if(error||!currentFacility||currentFacility.id!==fid)return;
+    const n=(data||[]).filter(r=>r.user_id!==currentUser.id).length;
+    const was=t22Joined;t22Joined=n;
+    t22TrainerNews(was,n);
+  }catch(e){return;}
+  t22RenderInviteCard();telloGuideRefresh();
+}
+// Opens Tello by itself once per class, while no student has joined.
+function maybeOpenTrainerInvite(){
+  if(t22ClassViewKind()!=='trainer'||!currentFacility)return;
+  const fid=currentFacility.id;let tries=0;
+  const attempt=async()=>{
+    if(!currentFacility||currentFacility.id!==fid)return;
+    await t22RefreshJoined(true);
+    if(t22Joined!==0)return;
+    const k=telloGuideKey('trainer_opened');
+    try{if(localStorage.getItem(k))return;}catch(e){return;}
+    const menu=document.getElementById('user-menu');
+    const busy=(menu&&menu.style.display!=='none')||document.querySelector('.modal-overlay.open')||tourIdx>=0;
+    if(busy){if(++tries<100)setTimeout(attempt,900);return;}
+    const panel=document.getElementById('tello-dock');
+    if(!panel)return;
+    try{localStorage.setItem(k,'1');}catch(e){}
+    if(!panel.classList.contains('open'))toggleTelloDock();
+    track('trainer_invite_shown',null);
+  };
+  setTimeout(attempt,2200);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')t22RefreshJoined();
+});
 async function t22TrainerSetup(){
   try{
     if(t22Plan!=='edu'||!t22EntitlementVerified)return false;
@@ -14568,6 +14671,7 @@ async function loadPartners(){
     <div style="color:var(--text2);font-size:12px">${r.latest_signup?new Date(r.latest_signup).toLocaleDateString():'—'}</div>
     <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px">
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="sharePartnerLink('${esc(r.code)}',this)">Share your link</button>
+      <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22ShareTrainerInvite()">Invite a trainer</button>
       <a class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none" href="https://title-22.com/partner-kit/?code=${encodeURIComponent(r.code)}" target="_blank" rel="noopener">Partner kit ↗</a>
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="openFollowSheet()">Follow Title22</button>
     </div>
@@ -15936,6 +16040,10 @@ function renderLessonsList(){
   const el=lessonsEl();
   const card=t22ClassStartCard();
   if(el&&card)el.insertAdjacentHTML('afterbegin',card);
+  if(el&&t22ClassViewKind()==='trainer'){
+    el.insertAdjacentHTML('afterbegin','<div id="t22-invite-wrap">'+t22TrainerCardHtml()+'</div>');
+    t22RefreshJoined();
+  }
 }
 function renderLessonsList0(){
   const el=lessonsEl();

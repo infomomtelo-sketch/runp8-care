@@ -177,3 +177,23 @@ copies it where there is no share sheet. The message names no student and sends 
 sends it from their own phone to their own roster. When the trainer's code rides in the link, the message says the
 trainer may earn a commission (keep that line). It refuses if the link is turned off. The class setup (practice
 home, starter lessons, link) already ran on sign-up; this only adds the button. No SQL.
+
+## Trainer auto-invite (2026-12-16)
+
+The class link is never something a trainer hunts for (the owner: users leave).
+Modelled on Google Classroom / Duolingo for Schools (one link, shown on the main
+screen) and Dropbox-style in-product prompts.
+
+- Until the first student joins: an "Invite students" card on top of Lessons,
+  the same card in Tello's dock (which opens by itself once per class,
+  `maybeOpenTrainerInvite`), and a bubble "Your class link is ready. Tap to
+  share" beside Tello. Buttons: Share class link, Copy.
+- The count is `facility_members` rows in the practice class that are not the
+  trainer (`t22RefreshJoined`, re-read when the tab comes back into view).
+- First student joined: Tello says so once (`title22_tello_setup_first_student_<facility>`),
+  the card turns into "N students in your class" and only then offers
+  "Invite another trainer".
+- "Invite a trainer" also sits beside "Share your link" in the Partners tab. The
+  message carries `title22.app/?trainer=1#signup` only: no referral code, so it
+  makes no commission claim. Do not add one without a decision on trainer-to-trainer rewards.
+- Written in the page: no AI call, nothing sent. Not tested in a live browser.
