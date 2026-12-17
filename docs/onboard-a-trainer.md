@@ -213,3 +213,12 @@ view and no class of its own was built (`facility_members` showed one
   of sample classes gets its own practice class built (`t22TrainerSetup`).
   It stays a member of the other class.
 - Not tested in a live browser; syntax check only.
+
+## Always a way back to Lessons (2026-12-16)
+
+Owner's live test: after tapping a menu item in the class view there was no way
+back to the class. The "Back to the lesson" pill only showed after the start
+card's buttons. Now, in the class view (trainer and student):
+
+- the pill "‹ Back to Lessons" shows on every screen except Lessons;
+- the account menu has a **Lessons** button in its footer (`menu-class-lessons`).
