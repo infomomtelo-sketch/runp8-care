@@ -98,6 +98,14 @@
     // Our recipes have no page of their own, so this one opens the site.
     out.push(linked(slide('linear-gradient(160deg,#BE185D,#6B0C33)', rec[0], '', row(rec[1].map(function (s, i) { return [s[0], s[1], String(i + 1)]; })), 'Follow each diet order'), 'https://title-22.com/'));
     PROMOS.forEach(function (pr) { out.push(linked(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3]), 'https://' + pr[3])); });
+    // Add-ons Eli offers (18 Dec 2026). Customers' staff see this screen,
+    // so the no-money-words rule above holds: name and use only, no prices.
+    // Prices live on the add-on page and the pricing page the slides open.
+    [['🎓', 'Staff training', 'Courses for your staff. Completion and hours file onto the record by themselves', 'title22-addon-pay.pages.dev', 'linear-gradient(160deg,#1D4ED8,#0C2A75)'],
+     ['📅', 'Tello Staff', "Schedule board, Today's Board, directory, Ask Tello", 'title22-addon-pay.pages.dev', 'linear-gradient(160deg,#0F766E,#083F3A)'],
+     ['📒', 'Resident Binder', 'MAR + ADL, page by page like the paper binder', 'title-22.com/pricing', 'linear-gradient(160deg,#7C3AED,#3B1470)'],
+     ['🏠', 'More homes', 'Records for every home, one account', 'title-22.com/pricing', 'linear-gradient(160deg,#B45309,#5C2A05)']]
+      .forEach(function (pr) { out.push(linked(slide(pr[4], pr[1], pr[0], el('div', 'si-sub', pr[2]), pr[3]), 'https://' + pr[3])); });
     out.push(linked(slide('linear-gradient(160deg,#4338CA,#1E1B5E)', 'Practice exam', '🎓', el('div', 'si-sub', 'Free RCFE Administrator practice exam, 100 questions'), 'title-22.com/exam-practice'), 'https://title-22.com/exam-practice/'));
     var post = POSTS[round % POSTS.length];
     out.push(linked(slide('linear-gradient(160deg,#334155,#0F172A)', post[0], '📰', el('div', 'si-sub', 'From the Title22 blog'), 'title-22.com/blog'), 'https://title-22.com/blog/' + post[1] + '/'));
@@ -114,7 +122,7 @@
     out.push(linked(clip, clip.getAttribute('data-src')));
     // Last of all, every link in one place, before the round starts again.
     var list = el('div', 'si-links');
-    [['Website', 'https://title-22.com/'], ['Ask Tello', 'https://title22.app/tello'], ['Practice exam', 'https://title-22.com/exam-practice/'], ['Blog', 'https://title-22.com/blog/'], ['Referral rewards', 'https://title-22.com/affiliates']]
+    [['Website', 'https://title-22.com/'], ['Ask Tello', 'https://title22.app/tello'], ['Practice exam', 'https://title-22.com/exam-practice/'], ['Blog', 'https://title-22.com/blog/'], ['Referral rewards', 'https://title-22.com/affiliates'], ['Add-ons', 'https://title22-addon-pay.pages.dev/']]
       .concat(SOCIAL.map(function (a) { return [a[1], a[2]]; }))
       .forEach(function (a) { var r = el('div', 'si-link', a[0]); r.setAttribute('data-href', a[1]); list.appendChild(r); });
     out.push(slide('linear-gradient(160deg,#155E4B,#0F172A)', 'Title22 links', '', list));
