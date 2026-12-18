@@ -3134,6 +3134,9 @@ async function t22ReadBinderGate(){
     const passed=!!(res[1]&&res[0].known&&res[0].agreement);
     const changed=t22BinderGateState.fid!==fid||t22BinderGateState.passed!==passed;
     t22BinderGateState={fid:fid,passed:passed,known:!!res[0].known,agreement:!!res[0].agreement,addon:!!res[1]};
+    // The secure MAR server sleeps; wake it now, while the person is still on
+    // the dashboard, so Open MAR is not the first thing to knock on it.
+    if(passed)t22WarmBinder();
     // Opening the gate changes which tabs exist, so repaint the nav the
     // way a facility init does. Closing needs no repaint here: the
     // facility's own init already painted from the closed answer.
@@ -6145,6 +6148,9 @@ async function t22WarmBinder(){
       {headers:{'Authorization':'Bearer '+session.access_token},keepalive:true}).catch(function(){});
   }catch(e){}
 }
+// Keep it awake while an open-binder home has the app open (one cheap read
+// every 4 minutes, only while the tab is showing).
+setInterval(function(){try{if(document.visibilityState==='visible'&&t22BinderGateState&&t22BinderGateState.passed)t22WarmBinder();}catch(e){}},240000);
 async function renderBindersDoor() {
   const goMar=!!window.__t22GoMar;window.__t22GoMar=false;
   let opened=false;
