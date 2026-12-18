@@ -3174,6 +3174,18 @@ function t22BinderCornerMode(){
   }catch(e){return false;}
 }
 
+async function t22WarmBinder(){
+  try{
+    if(window.__t22Warm&&Date.now()-window.__t22Warm<240000)return;
+    if(!currentFacility)return;
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session||!session.access_token)return;
+    window.__t22Warm=Date.now();
+    fetch(T22_BINDER_API_URL+'/binder/state?facility='+encodeURIComponent(currentFacility.id),
+      {headers:{'Authorization':'Bearer '+session.access_token},keepalive:true}).catch(function(){});
+  }catch(e){}
+}
+setInterval(function(){try{if(document.visibilityState==='visible'&&t22BinderGateState&&t22BinderGateState.passed)t22WarmBinder();}catch(e){}},240000);
 async function refreshT22BinderGate(){
   const fac=currentFacility;
   if(!fac||fac.is_demo){t22BinderGateState={fid:fac?fac.id:null,passed:false,known:false,agreement:false,addon:false};try{t22MarPageGuard();}catch(e){}return;}
@@ -3188,6 +3200,7 @@ async function refreshT22BinderGate(){
     // missing step — and can tell "couldn't check" (known:false) apart
     // from "not signed", which P8 risk 2 requires it never confuse.
     t22BinderGateState={fid:fid,passed:passed,known:!!res[0].known,agreement:!!res[0].agreement,addon:!!res[1]};
+    if(passed)t22WarmBinder();  // wake the secure server while the page finishes loading
     // Opening the gate changes which tabs exist, so repaint the nav from
     // the same pass a facility init uses. Closing needs no repaint: a
     // tab left visible is refused by switchTab's own showMAR check.
@@ -3237,11 +3250,16 @@ function renderT22BinderSection(kind){
   clearTimeout(t22bWaitTimer1);clearTimeout(t22bWaitTimer2);
   t22bWaitTimer1=setTimeout(function(){
     const w=el.querySelector('.t22b-wait');
-    if(w)w.innerHTML='Waking up the secure MAR + ADL server. The first open can take up to a minute. Please keep this page open.';
+    if(!w)return;
+    w.innerHTML='Waking up the secure MAR + ADL server. The first open can take a minute or two, and it keeps trying by itself. Please keep this page open.'
+      +'<div class="auth-slides t22b-slides" style="position:relative;height:300px;max-width:560px;margin:16px auto 0;border-radius:16px;overflow:hidden;container-type:size;background:#0F3D32"></div>'
+      +'<div style="font-size:12px;opacity:.7;margin-top:6px">Something to look at while you wait. Your MAR opens by itself the moment it is ready.</div>';
   },5000);
   t22bWaitTimer2=setTimeout(function(){
     const w=el.querySelector('.t22b-wait');
-    if(w)w.innerHTML='Still waking up. <button type="button" class="btn btn-primary" style="margin-top:10px" onclick="t22bRetry(\''+kind+'\')">Try again</button>';
+    // Still trying by itself, so no button here. One appears only if every try fails.
+    const h=el.querySelector('.t22b-loading > div:nth-child(2)');
+    if(h)h.textContent='Still waking up the secure server\u2026 almost there.';
   },45000);
 }
 let t22bWaitTimer1=null,t22bWaitTimer2=null;
@@ -3376,8 +3394,11 @@ async function t22bEnsureState(force){
   }
   if(!force&&t22bState&&t22bStateFid===fid)return t22bState;
   if(force)t22bAccess=null;
-  await t22bLoadAccess(fid);
+  // The access read is Supabase and never throws; the state read is the slow
+  // one (the secure server may be asleep), so start it first instead of after.
+  const accessRead=t22bLoadAccess(fid);
   const j=await t22BinderFetch('/binder/state');
+  await accessRead;
   if(!currentFacility||currentFacility.id!==fid)throw new Error('The home changed while the binder record was loading.');
   t22bState=j||{};t22bStateFid=fid;
   t22bSeedStaffIfEmpty(fid);  // step 4: first-fill the corner staff list (fire-and-forget, fail-closed)
@@ -3491,6 +3512,25 @@ async function t22bSeedStaffIfEmpty(fid){
   }catch(e){/* fail closed: the MAR renders read-only; nothing else changes */}
 }
 
+// The secure server sleeps when nobody has used it and can take a minute or two
+// to wake. A slow answer is not a failure: keep asking by itself, and only show
+// an error (with a button) after several patient tries (Eli, Dec 17, 2026:
+// "opening MAR takes time and always says try again").
+async function t22bEnsureStateKeepTrying(fid){
+  let last;
+  for(let i=0;i<4;i++){
+    try{return await t22bEnsureState();}
+    catch(e){
+      last=e;
+      const st=e&&e.status;
+      const slow=!!e&&(e.name==='AbortError'||e.name==='TypeError'||st===429||(st>=500&&st<=599));
+      if(!slow||!t22bStillHere(fid))throw e;
+      await new Promise(function(r){setTimeout(r,2500);});
+      if(!t22bStillHere(fid))throw e;
+    }
+  }
+  throw last;
+}
 function t22bStillHere(fid){
   return t22BinderCornerMode()&&!!currentFacility&&currentFacility.id===fid;
 }
@@ -3499,7 +3539,7 @@ function t22bSectionError(kind,e){
   const info=T22B_SECTION_INFO[kind];if(!info)return;
   const el=document.getElementById(info.el);if(!el)return;
   el.innerHTML='<div class="page-header"><h1>'+info.title+'</h1></div>'
-    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">The binder record could not be loaded</div><div>'+esc(e&&e.message?e.message:'')+'</div><div style="margin-top:14px"><button type="button" class="btn btn-primary" onclick="t22bRetry(\''+kind+'\')">Try again</button></div></div>';
+    +'<div class="empty" style="margin-top:40px"><div style="font-weight:600;margin-bottom:6px">The binder record could not be loaded</div><div>'+esc((e&&(e.name==='AbortError'||e.name==='TypeError'))?'The secure server is taking longer than usual to wake up. Nothing is lost.':(e&&e.message?e.message:''))+'</div><div style="margin-top:14px"><button type="button" class="btn btn-primary" onclick="t22bRetry(\''+kind+'\')">Try again</button></div></div>';
 }
 
 // --- resident picker: one finger-sized button per resident ---
@@ -6181,7 +6221,7 @@ async function loadT22BinderMAR(){
   renderT22BinderSection('mar');
   t22bSection='mar';t22bPage='mar';t22bMenu=true;
   const fid=currentFacility?currentFacility.id:null;
-  try{await t22bEnsureState();}
+  try{await t22bEnsureStateKeepTrying(fid);}
   catch(e){if(t22bStillHere(fid))t22bSectionError('mar',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderMAR();
@@ -6191,7 +6231,7 @@ async function loadT22BinderMeds(){
   renderT22BinderSection('medications');
   t22bSection='medications';t22bPage='meds622';t22bMenu=false;
   const fid=currentFacility?currentFacility.id:null;
-  try{await t22bEnsureState();}
+  try{await t22bEnsureStateKeepTrying(fid);}
   catch(e){if(t22bStillHere(fid))t22bSectionError('medications',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderMeds();
@@ -6201,7 +6241,7 @@ async function loadT22BinderResidents(){
   renderT22BinderSection('residents');
   t22bSection='residents';t22bPage='roster';t22bMenu=false;
   const fid=currentFacility?currentFacility.id:null;
-  try{await t22bEnsureState();}
+  try{await t22bEnsureStateKeepTrying(fid);}
   catch(e){if(t22bStillHere(fid))t22bSectionError('residents',e);return;}
   if(!t22bStillHere(fid))return;
   t22bRenderResidents();
