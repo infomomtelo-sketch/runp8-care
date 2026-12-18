@@ -85,7 +85,7 @@ function emailTemplate(template, payload) {
           <p><a href="${payload.onboarding_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p>The one step up is staff training. When your team needs their courses, that is the moment a package starts — one price covering tracking <strong>and</strong> staff training. Until then, nothing is owed and nothing expires: the free home is yours, records and all.</p>
           <div style="border:1px solid #d8e2dc;border-radius:10px;padding:14px 16px;margin-top:20px">
-            <p style="margin:0 0 6px"><strong>Staff training is built in.</strong> The courses inside Title22 come from our partner CTC, a CDSS-approved training provider. Pick any package and your staff train online, and each completion files itself into their Title22 staff record — no separate system, no chasing certificates.</p>
+            <p style="margin:0 0 6px"><strong>Staff training is built in.</strong> The courses inside Title22 come from our training partner. Pick any package and your staff train online, and each completion files itself into their Title22 staff record — no separate system, no chasing certificates.</p>
             <p style="margin:0"><a href="https://title22-addon-pay.pages.dev/">See the training courses</a></p>
           </div>
           <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
@@ -131,7 +131,7 @@ function emailTemplate(template, payload) {
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">
           <h2 style="margin:0 0 12px">Training is on.</h2>
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active at <strong>${info.price}</strong>. It renews monthly until you cancel.</p>
-          <p>Staff training is now on in your Title22 account. The courses are provided by CTC, a CDSS-approved training provider, and every finished course and its hours go straight onto the staff record in Title22. Attaching the certificate file is one quick step.</p>
+          <p>Staff training is now on in your Title22 account. The courses are provided by our training partner, and every finished course and its hours go straight onto the staff record in Title22. Attaching the certificate file is one quick step.</p>
           <p>Your staff's training is set up from inside Title22: open Training and set up training for all staff in one tap. Each person gets their own training link, and their courses are enrolled and waiting. There is no order check to wait for, and nothing to do by email.</p>
           <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
@@ -279,7 +279,7 @@ function emailTemplate(template, payload) {
           <h2 style="margin:0 0 12px">Your home is running, ${name}.</h2>
           <p>Your records are in one place now, and your home stays free for as long as you use it — that does not change. This is just the short list of what else Title22 can carry when you want it carried. Nothing here is required, and nothing is on a timer.</p>
           <div style="border:1px solid #d8e2dc;border-radius:10px;padding:14px 16px;margin-top:20px">
-            <p style="margin:0 0 6px"><strong>1. Staff training, handled.</strong> The courses inside Title22 come from our partner CTC, a CDSS-approved training provider. Your staff train online, and every completion files itself into their Title22 staff record — no separate system, no chasing certificates.</p>
+            <p style="margin:0 0 6px"><strong>1. Staff training, handled.</strong> The courses inside Title22 come from our training partner. Your staff train online, and every completion files itself into their Title22 staff record — no separate system, no chasing certificates.</p>
             <p style="margin:0 0 6px">Training comes with a package — one price covering tracking <strong>and</strong> staff training: <strong>$29/month for 1 home, $79/month for 2–5 homes, $139/month for 6 or more</strong>.</p>
             <p style="margin:0"><a href="${payload.upgrade_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">See the packages</a></p>
           </div>
