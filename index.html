@@ -1003,6 +1003,7 @@
           <button type="button" class="t22-mi menu-more-toggle" onclick="event.stopPropagation();t22ToggleMenuMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
           <button id="menu-class-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-cap"/></svg> Lessons</button>
           <button id="menu-own-home" onclick="t22GoOwnHome()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-home"/></svg> My own home</button>
+          <button id="menu-trainer" onclick="switchTab('trainer');closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-users"/></svg> Trainer dashboard</button>
           <button id="menu-my-class" onclick="t22GoClass()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-file"/></svg> My classroom</button>
           <button id="menu-account" onclick="openAccountModal()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-gear"/></svg> Account</button>
           <button id="menu-logout" onclick="handleLogout()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--red)" onmouseover="this.style.background='var(--red-light)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-exit"/></svg> Log out</button>
@@ -1408,6 +1409,7 @@
       <button class="nav-item nav-sec" id="nav-forms" onclick="switchTab('forms')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><rect x="7" y="15" width="10" height="6" rx="1"/></svg>Forms</button>
       <button class="nav-item nav-sec" id="nav-daily" onclick="switchTab('daily')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Daily log</button>
       <button class="nav-item nav-main" id="nav-own-home" onclick="t22GoOwnHome()" style="display:none"><svg class="ic"><use href="#i-home"/></svg> My own home</button>
+      <button class="nav-item nav-main" id="nav-trainer" onclick="switchTab('trainer')" style="display:none"><svg class="ic"><use href="#i-users"/></svg> Trainer dashboard</button>
       <button class="nav-item nav-main" id="nav-my-class" onclick="t22GoClass()" style="display:none"><svg class="ic"><use href="#i-file"/></svg> My classroom</button>
       <button type="button" class="nav-item nav-more-toggle" onclick="t22ToggleMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
       <button class="nav-item nav-more" id="nav-launch" onclick="switchTab('launch')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Start Your Home</button>
@@ -2111,6 +2113,10 @@
       </div>
 
       <!-- PARTNERS (trainer codes) — visible only to title22_is_partner_admin -->
+      <div id="tab-trainer" style="display:none">
+        <div class="page-header"><h1>Trainer dashboard</h1></div>
+        <div id="trainer-dash"><div class="empty">Loading...</div></div>
+      </div>
       <div id="tab-partners" style="display:none">
         <div class="page-header"><h1>Trainer partners</h1><span class="badge badge-teal">Owner only</span></div>
         <div class="card" style="margin-bottom:20px">
@@ -3953,6 +3959,11 @@ function switchTab(name){
   // not a per-facility role — gated separately from allowedTabs().
   if(name==='partners'){
     if(!isPartnerAdmin){alert('You do not have permission to access this section.');return;}
+  }else if(name==='trainer'){
+    // A Classroom account's own page. The numbers on it come from a database
+    // function that returns only the caller's own code, so this gate is about
+    // what to show, not what is safe.
+    if(!t22TrainerDashAllowed()){alert('You do not have permission to access this section.');return;}
   }else if(name==='binders'){
     // The Binders door is a status surface — it names the two gates and
     // routes to them. The binder itself stays behind the corner's own
@@ -3965,7 +3976,7 @@ function switchTab(name){
   if(name!=='ai')closeAiCabinet(true);
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-app').classList.add('active');
-  ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','partners','documents','binders'].forEach(t=>{
+  ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','partners','trainer','documents','binders'].forEach(t=>{
     const tab=document.getElementById('tab-'+t);
     const nav=document.getElementById('nav-'+t);
     if(tab)tab.style.display='none';
@@ -4001,6 +4012,7 @@ function switchTab(name){
   if(name==='binders')renderBindersDoor();
   if(name==='audit')loadAuditLog();
   if(name==='partners')loadPartners();
+  if(name==='trainer')loadTrainerDash();
   if(name==='ai'){renderPortfolioCard();if(!document.getElementById('ai-chat-messages').children.length)addAIMessage('Hi, I’m Tello. Ask me anything — about your facility, or about anything else. I will tell you when I am reading your records and when I am just telling you what I know.','assistant');}
   setupVideoHelpButtons();
   window.scrollTo({top:0,behavior:'smooth'});
@@ -7499,7 +7511,7 @@ function t22ApplyStaffMenu(){
 // Outside the sample home, or for a staff login, nothing here applies.
 const T22_CV_KEEP={
   student:['lessons','class-lessons','my-class','own-home','account','logout'],
-  trainer:['lessons','class-lessons','staff','checklist','training','team','my-class','own-home','account','logout']
+  trainer:['lessons','class-lessons','staff','checklist','training','team','trainer','my-class','own-home','account','logout']
 };
 function t22ClassViewKind(){
   try{
@@ -7527,6 +7539,10 @@ function t22ApplyClassView(){
   // Shown inside the class too: Lessons sits under "More", which the class
   // view hides, so this is the one way back to it.
   const back=!!t22ClassHome();
+  const td=t22TrainerDashAllowed();
+  const mt=document.getElementById('menu-trainer'),nt=document.getElementById('nav-trainer');
+  if(mt)mt.style.display=td?'flex':'none';
+  if(nt)nt.style.display=td?'':'none';
   const mc=document.getElementById('menu-my-class'),nc=document.getElementById('nav-my-class');
   if(mc)mc.style.display=back?'flex':'none';
   if(nc)nc.style.display=back?'':'none';
@@ -14597,8 +14613,8 @@ function t22GuideClose(){const m=document.getElementById('t22-guide-modal');if(m
 function t22ClassMessage(link,hasCode){
   return 'Join our Title22 practice class. It uses made-up people only, so nothing real can break. Open this link, sign up, and your lessons are ready: '+link+(hasCode?'\n\n(I may earn a commission from Title22 if you subscribe later.)':'');
 }
-async function t22ClassLinkInfo(){
-  const{data,error}=await sb.rpc('title22_class_code',{p_facility_id:currentFacility.id,p_action:'get'});
+async function t22ClassLinkInfo(fid){
+  const{data,error}=await sb.rpc('title22_class_code',{p_facility_id:fid||currentFacility.id,p_action:'get'});
   const r=Array.isArray(data)?data[0]:data;
   if(error||!r||!r.ok)return null;
   let tcode=null;
@@ -14645,6 +14661,126 @@ async function t22CopyClassLink(){
     await navigator.clipboard.writeText(t22ClassMessage(i.link,i.hasCode));
     t22Toast('Message copied. Paste it to your students.');
   }catch(e){t22Toast('Could not copy. Use Copy link on the Lessons page.');}
+}
+// ===== TRAINER DASHBOARD (2026-12-18) =====
+// A Classroom account's own page: students, the class link, the videos to send,
+// the marketing kit and an estimated commission. The numbers come from
+// title22_my_partner_report(), which returns ONE code, the caller's own, and
+// has no argument to change that. Students are shown as a sign-up date and a
+// status word only: no name, no email.
+// The commission is list price x the trainer's rate on subscriptions active in
+// Title22's own table. It is an estimate and says so on the page. Nothing here
+// moves money, and nothing here says Title22 or CDSS approves a trainer.
+// Not shown to a student, a staff login, the sandbox or any paying account.
+function t22TrainerDashAllowed(){
+  try{return !demoMode&&!!currentUser&&!t22IsStaffLogin()&&t22Plan==='edu';}catch(e){return false;}
+}
+const T22_TRAINER_VIDEOS=[
+  ['Classroom setup guide','1:41. Set up your class and invite students.','https://title-22.com/videos/title22-classroom-guide.mp4'],
+  ['For trainers','34 s. Short, for a phone.','https://title-22.com/videos/title22-trainer-pitch.mp4'],
+  ['3-minute overview','Title22, plus a tour of the app.','https://title-22.com/videos/title22-overview.mp4'],
+  ['Your readiness checklist','19 s how-to.','https://title-22.com/videos/howto/checklist.mp4']
+];
+const T22_STUDENT_STATUS={'trial':'On trial','paying':'Subscribed','classroom':'Classroom account','trial ended':'Trial ended','signed up':'Signed up'};
+function t22Usd(n){return '$'+Number(n||0).toFixed(2);}
+async function t22DashClass(mode){
+  try{
+    const c=t22ClassHome();
+    if(!c){t22Toast('Your practice class is not ready yet.');return;}
+    const i=await t22ClassLinkInfo(c.id);
+    if(!i){t22Toast('Could not make the class link. Try again from Lessons.');return;}
+    if(!i.active){t22Toast('The class link is turned off. Turn it on from Lessons.');return;}
+    const msg=t22ClassMessage(i.link,i.hasCode);
+    if(mode==='share'&&navigator.share){try{await navigator.share({text:msg});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+    await navigator.clipboard.writeText(msg);
+    t22Toast('Message copied. Paste it to your students.');
+  }catch(e){t22Toast('Could not share. Use the Class link button on Lessons.');}
+}
+function t22DashCopy(url){
+  try{navigator.clipboard.writeText(url).then(()=>t22Toast('Link copied'),()=>t22Toast('Could not copy.'));}catch(e){t22Toast('Could not copy.');}
+}
+async function loadTrainerDash(){
+  const el=document.getElementById('trainer-dash');
+  if(!el)return;
+  if(!t22TrainerDashAllowed()){el.innerHTML='';return;}
+  el.innerHTML='<div class="empty">Loading...</div>';
+  let rep=null,err=null;
+  try{
+    const r=await sb.rpc('title22_my_partner_report');
+    if(r.error)err=r.error;else rep=r.data;
+  }catch(e){err=e;}
+  const card=(title,body)=>`<div class="card" style="margin-bottom:16px"><div class="card-title">${title}</div>${body}</div>`;
+  const btn=(label,on,primary)=>`<button class="btn ${primary?'btn-primary':'btn-outline'}" style="font-size:13px;padding:8px 14px" onclick="${on}">${label}</button>`;
+  const has=!!(rep&&rep.has_code);
+  const code=has?String(rep.code||'').toLowerCase().replace(/[^a-z0-9-]/g,''):'';
+  let html='';
+
+  // Numbers
+  if(err){
+    console.log('Trainer report:',err.message||err);
+    html+=card('Your numbers','<div style="font-size:13px;color:var(--text2)">Your numbers are not available right now. Everything else on this page still works. Try again later.</div>');
+  }else if(!has){
+    html+=card('Your numbers','<div style="font-size:13px;line-height:1.5">There is no trainer code on your account yet, so students are not counted. Your class link and lessons work without one. To get a code, email <a href="mailto:hello@title-22.com" style="color:var(--teal)">hello@title-22.com</a>.</div>');
+  }else{
+    const stat=(n,l)=>`<div style="flex:1;min-width:92px"><div style="font-size:24px;font-weight:700">${n}</div><div style="font-size:12px;color:var(--text2)">${l}</div></div>`;
+    html+=card('Your numbers',
+      `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">${stat(rep.signups|0,'students signed up')}${stat(rep.trials|0,'on a free trial')}${stat(rep.paying|0,'subscribed')}</div>
+       <div style="background:var(--gray-bg);border-radius:var(--radius);padding:12px 14px;font-size:13px;line-height:1.5">
+         <div><b>Estimated commission this month: ${t22Usd(rep.commission_month_usd)}</b> <span style="color:var(--text2)">(${Math.round((rep.commission_rate||0)*100)}% of list price)</span></div>
+         <div style="color:var(--text2);margin-top:4px">Paid to you so far: ${t22Usd(rep.paid_out_usd)}</div>
+         <div style="color:var(--text2);margin-top:6px;font-size:12px">${esc(rep.note||'')}</div>
+       </div>
+       ${rep.active===false?'<div style="font-size:12px;color:var(--text2);margin-top:8px">Your code is paused, so new sign-ups are not counted.</div>':''}`);
+  }
+
+  // Students
+  if(has){
+    const st=Array.isArray(rep.students)?rep.students:[];
+    html+=card('Your students',
+      (st.length?st.map(r=>{
+        const d=r.signed_up?new Date(r.signed_up).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+        return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:8px 0;border-bottom:1px solid var(--border)"><span>${esc(d)}</span><span>${esc(T22_STUDENT_STATUS[r.status]||r.status||'')}</span></div>`;
+      }).join(''):'<div class="empty" style="padding:8px 0">No one has signed up with your link yet.</div>')
+      +'<div style="font-size:12px;color:var(--text2);margin-top:8px">Date and status only. Names and emails are not shown.</div>');
+  }
+
+  // Training kit
+  const haveClass=!!t22ClassHome();
+  html+=card('Training kit',
+    `<div style="font-size:13px;line-height:1.5;margin-bottom:10px">Your practice class uses made-up people only. Students join with your class link and find the lessons ready.</div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap">
+       ${haveClass?btn('Share class link',"t22DashClass('share')",true)+btn('Copy message',"t22DashClass('copy')")+btn('Open my classroom','t22GoClass()')+btn('Lessons',"switchTab('lessons')"):'<span style="font-size:13px;color:var(--text2)">Your practice class is not ready yet.</span>'}
+     </div>`);
+
+  // Video kit
+  html+=card('Video kit',
+    T22_TRAINER_VIDEOS.map(v=>`<div style="padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="font-size:14px;font-weight:600">${esc(v[0])}</div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:6px">${esc(v[1])}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none" href="${esc(v[2])}" target="_blank" rel="noopener">Watch</a>
+        <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22DashCopy('${esc(v[2])}')">Copy link</button>
+      </div></div>`).join(''));
+
+  // Marketing kit
+  if(has&&code){
+    const ref='https://title-22.com/r/'+code;
+    html+=card('Marketing kit',
+      `<div style="font-size:13px;line-height:1.5;margin-bottom:10px">Pictures, a handout and ready posts, with your link already in them. Your own link, for anywhere you post:</div>
+       <div style="font-family:monospace;word-break:break-all;font-size:13px;margin-bottom:10px">${esc(ref)}</div>
+       <div style="display:flex;gap:8px;flex-wrap:wrap">
+         <a class="btn btn-primary" style="font-size:13px;padding:8px 14px;text-decoration:none" href="https://title-22.com/partner-kit/?code=${encodeURIComponent(code)}" target="_blank" rel="noopener">Open the marketing kit</a>
+         <button class="btn btn-outline" style="font-size:13px;padding:8px 14px" onclick="t22DashCopy('${esc(ref)}')">Copy my link</button>
+       </div>
+       <div style="font-size:12px;color:var(--text2);margin-top:10px">When you share it, say that you may earn a commission if someone subscribes.</div>`);
+  }
+
+  // Payouts
+  const po=has&&Array.isArray(rep.payouts)?rep.payouts:[];
+  if(po.length){
+    html+=card('Payments to you',po.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:8px 0;border-bottom:1px solid var(--border)"><span>${esc(x.period||'')}${x.method?' · '+esc(x.method):''}</span><span>${t22Usd(x.amount_usd)}</span></div>`).join(''));
+  }
+  el.innerHTML=html;
 }
 // ── Sample questions inside the practice class (Eli, 2026-12-17) ────────────
 // Tap a question and Tello answers at once. The answers are written here, in the

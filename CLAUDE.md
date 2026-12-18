@@ -1949,3 +1949,14 @@ price). The first $29 price (`price_1UClAi…`) is mapped like the 1-home packag
 in `workers/stripe-webhook` (training, `pkg1`, CTC ledger, $9 after a full
 refund). Accounts already on it get the flag at their next subscription event,
 or by hand. A full refund stays $29 (the owner: leave it).
+
+## Trainer dashboard (2026-12-18)
+
+`tab-trainer`, `loadTrainerDash` in `index.html`; menu/nav `menu-trainer` / `nav-trainer`,
+shown only to a Classroom (`edu`) account (`t22TrainerDashAllowed`). Reads
+`title22_my_partner_report()` (`migrations/2026-12-18_title22_my_partner_report.sql`,
+the owner runs it): ONE code, the caller's own, no argument. Students are a
+date and a status word only, never a name or email. Commission is list price x
+rate from our table, labelled an estimate. Without the SQL the page still shows
+the class link, videos and kit, and says the numbers are unavailable.
+No tello.live hooks on this page, by decision.
