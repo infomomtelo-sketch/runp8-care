@@ -1582,10 +1582,10 @@
         <div id="staff-search-wrap" class="t22-search" style="display:none"><input type="search" id="staff-search" placeholder="Search staff by name" aria-label="Search staff by name" autocomplete="off" oninput="t22SearchInput('staff-search',renderStaff)"/><span id="staff-search-count" class="t22-search-count" aria-live="polite"></span></div>
         <div id="staff-expiry-banner" style="margin-bottom:16px"></div>
         <div id="staff-summary" style="display:none;background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1rem 1.25rem;margin-bottom:20px;gap:24px;flex-wrap:wrap">
-          <div style="text-align:center"><div style="font-size:1.4rem;font-weight:700;color:var(--teal)" id="staff-count">0</div><div style="font-size:11px;color:var(--text2)">Active staff</div></div>
-          <div style="text-align:center"><div style="font-size:1.4rem;font-weight:700;color:var(--green)" id="staff-certs-ok">0</div><div style="font-size:11px;color:var(--text2)">Fully certified</div></div>
-          <div style="text-align:center"><div style="font-size:1.4rem;font-weight:700;color:var(--amber)" id="staff-certs-soon">0</div><div style="font-size:11px;color:var(--text2)">Action needed</div></div>
-          <div style="text-align:center"><div style="font-size:1.4rem;font-weight:700;color:var(--red)" id="staff-certs-expired">0</div><div style="font-size:11px;color:var(--text2)">Expired</div></div>
+          <button type="button" class="stat-filter" id="staff-filter-all" aria-pressed="true" onclick="setStaffFilter('all')"><div style="font-size:1.4rem;font-weight:700;color:var(--teal)" id="staff-count">0</div><div style="font-size:11px;color:var(--text2)">Active staff</div></button>
+          <button type="button" class="stat-filter" id="staff-filter-ok" aria-pressed="false" onclick="setStaffFilter('ok')"><div style="font-size:1.4rem;font-weight:700;color:var(--green)" id="staff-certs-ok">0</div><div style="font-size:11px;color:var(--text2)">Fully certified</div></button>
+          <button type="button" class="stat-filter" id="staff-filter-action" aria-pressed="false" onclick="setStaffFilter('action')"><div style="font-size:1.4rem;font-weight:700;color:var(--amber)" id="staff-certs-soon">0</div><div style="font-size:11px;color:var(--text2)">Action needed</div></button>
+          <button type="button" class="stat-filter" id="staff-filter-expired" aria-pressed="false" onclick="setStaffFilter('expired')"><div style="font-size:1.4rem;font-weight:700;color:var(--red)" id="staff-certs-expired">0</div><div style="font-size:11px;color:var(--text2)">Expired</div></button>
         </div>
         <div id="staff-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px"></div>
         <div id="staff-empty" class="empty" style="margin-top:40px;display:none"><div style="font-size:2.5rem;margin-bottom:12px"><svg class="ic ic-lg"><use href="#i-users"/></svg></div><div style="font-weight:600;margin-bottom:6px">No staff added yet</div><div style="margin-bottom:20px">Add caregivers to track certifications, TB tests, CPR, and training hours</div><button class="btn btn-primary" onclick="openStaffModal()">+ Add first staff member</button></div>
@@ -8820,6 +8820,87 @@ async function loadStaff(){
   staffList=data||[];if(demoMode){try{demoPracticeApply();}catch(e){}}renderStaff();
 }
 
+
+// ===== EVERY ALERT IS A DOOR (Dec 17, 2026) =====
+// Tap the alert -> exact need -> how to complete -> finish moment.
+// One derivation (staffNeeds) feeds the badge, the counts, the filters, the
+// card rows and the needs sheet. The banner chips above the list still come
+// from staffCertStatus (dated expiries only). Not-set dates count as needs
+// (they were invisible to the badge before: a card could read Compliant
+// with TB/CPR/First Aid unset).
+function staffNeeds(s){
+  const today=new Date().toISOString().split('T')[0];
+  const in30=new Date(Date.now()+30*86400000).toISOString().split('T')[0];
+  const arf=t22FacType()==='arf';
+  const dated=(key,label,date,docType,steps)=>{
+    if(!date)return{key,label,status:'Not set',kind:'action',docType,steps};
+    if(date<today)return{key,label,status:'Expired '+date,kind:'expired',docType,steps};
+    if(date<=in30)return{key,label,status:'Due '+date,kind:'action',docType,steps};
+    return null;
+  };
+  // The Free plan has no online courses (canSendTrainingLink says the same), so
+  // it is told to get the certificate from whoever trained the person instead of
+  // being sent to a link it does not have.
+  const hasCourses=(t22Plan!=='free'||t22TrainingIncluded);
+  const courseSteps=hasCourses
+    ?['Send the training link. It goes to the email on this record. No email yet? Open the record and add their own email first.','They open the link on their own phone and finish the course.','Finished? The completion and hours land on their record by themselves.','One hand step: download the certificate and attach it to the entry. Then it reads Certificate on file.']
+    :['Get the certificate from whoever trained them.','Open the record and upload it, then set the completion date.','Log the hours on the Training tab.'];
+  const cardSteps=(what)=>['Ask them for '+what+'. Most people photograph it.','Open the record. Scan or Upload it there.','Set the date on the record. Title22 watches the expiry from that date and warns you before it lapses.'];
+  return [
+    dated('tb','TB Test',s.tb_test_due||s.tb_test_expiry,'tb_test',['Get the test done. A clinic, physician or pharmacy reads it and gives a signed result.','Open the record and type the test date and the next due date. The signed result stays in the staff file.','Title22 watches the due date and warns you before it lapses.']),
+    arf?null:dated('cpr','CPR',s.cpr_cert_expiry,'cpr_card',cardSteps('their CPR card')),
+    dated('firstaid','First Aid',s.first_aid_cert_expiry,'first_aid',cardSteps('their First Aid card')),
+    s.livescan_cleared?null:{key:'livescan',label:'LiveScan',status:'Missing',kind:'action',docType:'livescan',steps:['They get fingerprinted at a Live Scan location.','The clearance comes back after that. Open the record and Scan or Upload it.','Set the cleared date. Done. On file.']},
+    s.mandated_reporter_completed?null:{key:'mandated',label:'Mandated Reporter',status:'Missing',kind:'action',docType:'mandated_reporter',course:true,steps:courseSteps},
+    (arf||t22InitialDone(s))?null:{key:'initial',label:'Initial training',status:'Missing',kind:'action',docType:'training_cert',course:true,steps:courseSteps},
+  ].filter(Boolean);
+}
+function staffBucket(s){
+  const n=staffNeeds(s);
+  if(n.some(x=>x.kind==='expired'))return 'expired';
+  return n.length?'action':'ok';
+}
+let staffFilter='all';
+function setStaffFilter(f){
+  staffFilter=(staffFilter===f&&f!=='all')?'all':f;
+  renderStaff();
+}
+function openStaffNeeds(staffId,focusKey){
+  const s=(staffList||[]).find(x=>x.id===staffId);
+  if(!s)return;
+  const name=s.full_name||s.name||'Staff';
+  const needs=staffNeeds(s);
+  let m=document.getElementById('staff-needs-modal');
+  if(!m){
+    m=document.createElement('div');m.id='staff-needs-modal';m.className='modal-overlay';
+    m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});
+    document.body.appendChild(m);
+  }
+  const body=!needs.length
+    ? '<div style="background:var(--green-light);border-radius:var(--radius);padding:16px;text-align:center"><div style="font-size:22px;color:var(--green)">✓</div><div style="font-weight:700;color:var(--green)">Nothing needed.</div><div style="font-size:13px;color:var(--text2);margin-top:4px">Done. On file. Watched before anything expires.</div></div>'
+    : needs.map(n=>{
+        const open=!focusKey||focusKey===n.key;
+        const col=n.kind==='expired'?'var(--red)':'var(--amber)';
+        return '<div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:10px">'
+          +'<button type="button" onclick="openStaffNeeds(\''+esc(s.id)+'\',\''+n.key+'\')" style="background:none;border:none;padding:0;font:inherit;cursor:pointer;display:flex;justify-content:space-between;width:100%;text-align:left"><span style="font-weight:600">'+esc(n.label)+'</span><span style="color:'+col+';font-weight:600;font-size:13px">'+esc(n.status)+'</span></button>'
+          +(open?'<ol style="margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:var(--text2)">'+n.steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>'
+            +'<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">'
+            +(n.course&&canSendTrainingLink()&&s.active===true?'<button class="btn btn-primary" style="font-size:13px" onclick="document.getElementById(\'staff-needs-modal\').classList.remove(\'open\');openStaffTrainingLink(\''+esc(s.id)+'\')">Send training link</button>':'')
+            +'<button class="btn btn-outline" style="font-size:13px" onclick="openStaffNeedRecord(\''+esc(s.id)+'\',\''+n.docType+'\')">Open record</button>'
+            +'</div>'
+            +'<div style="font-size:12px;color:var(--text2);margin-top:10px">When it lands: Done. On file. Watched until it expires.</div>':'')
+          +'</div>';
+      }).join('');
+  m.innerHTML='<div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-weight:600;font-size:16px">'+esc(name)+'</div><button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'staff-needs-modal\').classList.remove(\'open\')">Close</button></div>'
+    +'<div style="font-size:13px;color:var(--text2);margin-bottom:14px">'+(needs.length?needs.length+' thing'+(needs.length>1?'s':'')+' to finish. Tap one. Steps for that one only.':'')+'</div>'+body+'</div>';
+  m.classList.add('open');
+}
+function openStaffNeedRecord(staffId,docType){
+  const m=document.getElementById('staff-needs-modal');if(m)m.classList.remove('open');
+  openStaffModal(staffId);
+  setTimeout(()=>{const el=document.getElementById('docslot-'+docType);if(el)el.scrollIntoView({block:'center'});},80);
+}
+
 function staffCertStatus(s){
   const today=new Date().toISOString().split('T')[0];
   const in30=new Date(Date.now()+30*86400000).toISOString().split('T')[0];
@@ -8865,8 +8946,8 @@ function renderStaff(){
     let allExpired=[],allSoon=[];
     staffList.filter(s=>s.active===true).forEach(s=>{
       const st=staffCertStatus(s);
-      st.expired.forEach(c=>allExpired.push({...c,staff:s.full_name||s.name||'Staff'}));
-      st.soon.forEach(c=>allSoon.push({...c,staff:s.full_name||s.name||'Staff'}));
+      st.expired.forEach(c=>allExpired.push({...c,staff:s.full_name||s.name||'Staff',staffId:s.id}));
+      st.soon.forEach(c=>allSoon.push({...c,staff:s.full_name||s.name||'Staff',staffId:s.id}));
     });
     if(!allExpired.length&&!allSoon.length){
       // Green only when nothing is missing or unset for anyone active.
@@ -8875,8 +8956,8 @@ function renderStaff(){
       banner.innerHTML=allCurrent?`<div style="background:var(--green-light);border:1px solid #b7d68e;border-radius:var(--radius-lg);padding:1rem;display:flex;align-items:center;gap:12px"><span><svg class="ic"><use href="#i-check-circle"/></svg></span><div style="font-weight:600;color:var(--green)">All staff certifications are current</div></div>`:'';
     }else{
       let html='';
-      if(allExpired.length)html+=`<div style="background:var(--red-light);border:1.5px solid #e8a0a0;border-radius:var(--radius-lg);padding:1rem;margin-bottom:10px"><div style="font-weight:700;color:var(--red);margin-bottom:8px"><svg class="ic"><use href="#i-alert"/></svg> ${allExpired.length} certification${allExpired.length>1?'s':''} EXPIRED</div><div style="display:flex;flex-wrap:wrap;gap:8px">${allExpired.map(c=>`<div style="background:#fff;border:1px solid #e8a0a0;border-radius:8px;padding:6px 12px;font-size:12px;color:var(--red);font-weight:600"><svg class="ic"><use href="#i-alert"/></svg> ${esc(c.staff)} — ${esc(c.label)} (${esc(c.date)})</div>`).join('')}</div></div>`;
-      if(allSoon.length)html+=`<div style="background:var(--amber-light);border:1.5px solid #e6c170;border-radius:var(--radius-lg);padding:1rem;margin-bottom:10px"><div style="font-weight:700;color:var(--amber);margin-bottom:8px"><svg class="ic"><use href="#i-clock"/></svg> ${allSoon.length} expiring within 30 days</div><div style="display:flex;flex-wrap:wrap;gap:8px">${allSoon.map(c=>`<div style="background:#fff;border:1px solid #e6c170;border-radius:8px;padding:6px 12px;font-size:12px;color:var(--amber);font-weight:600"><svg class="ic"><use href="#i-clipboard"/></svg> ${esc(c.staff)} — ${esc(c.label)} (${esc(c.date)})</div>`).join('')}</div></div>`;
+      if(allExpired.length)html+=`<div style="background:var(--red-light);border:1.5px solid #e8a0a0;border-radius:var(--radius-lg);padding:1rem;margin-bottom:10px"><div style="font-weight:700;color:var(--red);margin-bottom:8px"><svg class="ic"><use href="#i-alert"/></svg> ${allExpired.length} certification${allExpired.length>1?'s':''} EXPIRED</div><div style="display:flex;flex-wrap:wrap;gap:8px">${allExpired.map(c=>`<button type="button" onclick="openStaffNeeds('${esc(c.staffId)}')" style="background:#fff;border:1px solid #e8a0a0;border-radius:8px;padding:6px 12px;font-size:12px;color:var(--red);font-weight:600;cursor:pointer;font-family:inherit"><svg class="ic"><use href="#i-alert"/></svg> ${esc(c.staff)} — ${esc(c.label)} (${esc(c.date)})</button>`).join('')}</div></div>`;
+      if(allSoon.length)html+=`<div style="background:var(--amber-light);border:1.5px solid #e6c170;border-radius:var(--radius-lg);padding:1rem;margin-bottom:10px"><div style="font-weight:700;color:var(--amber);margin-bottom:8px"><svg class="ic"><use href="#i-clock"/></svg> ${allSoon.length} expiring within 30 days</div><div style="display:flex;flex-wrap:wrap;gap:8px">${allSoon.map(c=>`<button type="button" onclick="openStaffNeeds('${esc(c.staffId)}')" style="background:#fff;border:1px solid #e6c170;border-radius:8px;padding:6px 12px;font-size:12px;color:var(--amber);font-weight:600;cursor:pointer;font-family:inherit"><svg class="ic"><use href="#i-clipboard"/></svg> ${esc(c.staff)} — ${esc(c.label)} (${esc(c.date)})</button>`).join('')}</div></div>`;
       // While searching, one line of totals (still over all staff) so the
       // matching cards are not pushed screens below the full list.
       if(q)html=`<div style="background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:13px">${allExpired.length?`<strong style="color:var(--red)">${allExpired.length} expired</strong>`:''}${allExpired.length&&allSoon.length?' · ':''}${allSoon.length?`<strong style="color:var(--amber)">${allSoon.length} expiring within 30 days</strong>`:''} across all staff. Clear the search to see the list.</div>`;
@@ -8888,7 +8969,8 @@ function renderStaff(){
   if(!staffList.length){grid.style.display='none';empty.style.display='block';summary.style.display='none';if(sw)sw.style.display='none';return;}
   grid.style.display='grid';empty.style.display='none';summary.style.display='flex';if(sw)sw.style.display='flex';
   let certsOk=0,certsSoon=0,certsExpired=0;
-  active.forEach(s=>{const st=staffCertStatus(s);if(st.expired.length)certsExpired++;else if(st.soon.length||st.missingDocs.length)certsSoon++;else certsOk++;});
+  active.forEach(s=>{const b=staffBucket(s);if(b==='expired')certsExpired++;else if(b==='action')certsSoon++;else certsOk++;});
+  ['all','ok','action','expired'].forEach(f=>{const b=document.getElementById('staff-filter-'+f);if(b)b.setAttribute('aria-pressed',staffFilter===f?'true':'false');});
   document.getElementById('staff-count').textContent=active.length;
   document.getElementById('staff-certs-ok').textContent=certsOk;
   document.getElementById('staff-certs-soon').textContent=certsSoon;
@@ -8896,7 +8978,8 @@ function renderStaff(){
   const today=new Date().toISOString().split('T')[0];
   const in30=new Date(Date.now()+30*86400000).toISOString().split('T')[0];
   const colors=['#0F6E56','#1D9E75','#BA7517','#3B6D11','#A32D2D','#2d5ba3'];
-  const shown=q?staffList.filter(s=>t22Matches(q,s.full_name,s.name)):staffList;
+  let shown=q?staffList.filter(s=>t22Matches(q,s.full_name,s.name)):staffList;
+  if(staffFilter!=='all')shown=shown.filter(s=>s.active===true&&staffBucket(s)===staffFilter);
   t22SearchCount('staff-search-count',q,shown.length,staffList.length,'staff');
   if(!shown.length){grid.innerHTML=t22NoMatch(q);return;}
   grid.innerHTML=shown.map(s=>{
@@ -8905,18 +8988,21 @@ function renderStaff(){
     const initials=nameField.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
     const color=colors[nameField.charCodeAt(0)%colors.length];
     let statusBadge='';
+    const needs=staffNeeds(s);
+    const expiredCount=needs.filter(n=>n.kind==='expired').length;
+    const badgeBtn=(cls,label)=>`<button type="button" class="badge ${cls}" style="border:none;cursor:pointer;font-family:inherit" onclick="openStaffNeeds('${esc(s.id)}')">${label}</button>`;
     if(s.active!==true)statusBadge='<span class="badge badge-gray">Inactive</span>';
-    else if(st.expired.length)statusBadge=`<span class="badge badge-red">${st.expired.length} expired</span>`;
-    else if(st.soon.length||st.missingDocs.length)statusBadge='<span class="badge badge-amber">Action needed</span>';
-    else statusBadge='<span class="badge badge-green">✓ Compliant</span>';
+    else if(expiredCount)statusBadge=badgeBtn('badge-red',expiredCount+' expired');
+    else if(needs.length)statusBadge=badgeBtn('badge-amber','Action needed');
+    else statusBadge=badgeBtn('badge-green','✓ Compliant');
     const tbDue=s.tb_test_due||s.tb_test_expiry;
     const certRows=[
-      {label:'TB Test',date:tbDue,done:!!s.tb_test_date},
-      ...(t22FacType()==='arf'?[]:[{label:'CPR',date:s.cpr_cert_expiry,done:!!s.cpr_cert_date}]),
-      {label:'First Aid',date:s.first_aid_cert_expiry,done:!!s.first_aid_cert_date},
-      {label:'LiveScan',done:s.livescan_cleared===true,noDate:true},
-      {label:'Mandated Reporter',done:s.mandated_reporter_completed===true,noDate:true},
-      ...(t22FacType()==='arf'?[]:[{label:'Initial training',done:t22InitialDone(s),noDate:true}]),
+      {key:'tb',label:'TB Test',date:tbDue,done:!!s.tb_test_date},
+      ...(t22FacType()==='arf'?[]:[{key:'cpr',label:'CPR',date:s.cpr_cert_expiry,done:!!s.cpr_cert_date}]),
+      {key:'firstaid',label:'First Aid',date:s.first_aid_cert_expiry,done:!!s.first_aid_cert_date},
+      {key:'livescan',label:'LiveScan',done:s.livescan_cleared===true,noDate:true},
+      {key:'mandated',label:'Mandated Reporter',done:s.mandated_reporter_completed===true,noDate:true},
+      ...(t22FacType()==='arf'?[]:[{key:'initial',label:'Initial training',done:t22InitialDone(s),noDate:true}]),
     ];
     const certHtml=certRows.map(c=>{
       let icon,col,text;
@@ -8925,7 +9011,11 @@ function renderStaff(){
       else if(c.date<today){icon='<svg class="ic"><use href="#i-alert"/></svg>';col='var(--red)';text='Expired '+esc(c.date);}
       else if(c.date<=in30){icon='<svg class="ic"><use href="#i-clock"/></svg>';col='var(--amber)';text='Due '+esc(c.date);}
       else{icon='✓';col='var(--green)';text='Valid to '+esc(c.date);}
-      return`<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0"><span style="color:var(--text2)">${esc(c.label)}</span><span style="color:${col};font-weight:500">${icon} ${text}</span></div>`;
+      const isNeed=needs.some(n=>n.key===c.key);
+      const rowInner=`<span style="color:var(--text2)">${esc(c.label)}</span><span style="color:${col};font-weight:500">${icon} ${text}</span>`;
+      return isNeed&&s.active===true
+        ?`<button type="button" onclick="openStaffNeeds('${esc(s.id)}','${c.key}')" style="display:flex;justify-content:space-between;width:100%;font-size:12px;padding:3px 0;background:none;border:none;cursor:pointer;font-family:inherit;text-align:left">${rowInner}</button>`
+        :`<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0">${rowInner}</div>`;
     }).join('');
     return`<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;${s.active!==true?'opacity:.5':''}">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
@@ -13364,9 +13454,9 @@ const DOC_SLOT_HOWTO={
   livescan:{label:'LiveScan clearance',
     text:'The clearance that comes back after the staff member is fingerprinted at a Live Scan location. Upload it here when it arrives and set the cleared date.'},
   mandated_reporter:{label:'Mandated Reporter training',
-    text:'The certificate the training provider issues at completion. Upload it here and set the completion date.'},
+    text:'If your plan includes the online courses, send the training link to the email on this record. They finish the course on their own phone, and the completion and hours land on the record by themselves. One hand step: download the certificate and attach it here, then set the completion date. Training done somewhere else? Upload that certificate here instead.'},
   training_cert:{label:'Initial training certificate',
-    text:'The certificate or transcript from whoever delivered the training. Upload it here, and log the hours on the Training tab.'},
+    text:'If your plan includes the online courses, send the training link to the email on this record. They finish the course on their own phone, and the completion and hours land on the record by themselves. One hand step: download the certificate and attach it here. Training done somewhere else? Upload that certificate or transcript here, and log the hours on the Training tab.'},
   lic601:{label:'LIC 601 — Identification and Emergency Information',
     text:'A CDSS form the facility fills in with the resident and their emergency contacts. Complete it, then upload the signed copy here.'},
   lic602a:{label:'LIC 602A — Medical Assessment',
