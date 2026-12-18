@@ -1003,6 +1003,7 @@
           <button type="button" class="t22-mi menu-more-toggle" onclick="event.stopPropagation();t22ToggleMenuMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
           <button id="menu-class-lessons" onclick="switchTab('lessons');closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-cap"/></svg> Lessons</button>
           <button id="menu-own-home" onclick="t22GoOwnHome()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-home"/></svg> My own home</button>
+          <button id="menu-my-class" onclick="t22GoClass()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--teal);font-weight:600"><svg class="ic"><use href="#i-file"/></svg> My classroom</button>
           <button id="menu-account" onclick="openAccountModal()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-gear"/></svg> Account</button>
           <button id="menu-logout" onclick="handleLogout()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--red)" onmouseover="this.style.background='var(--red-light)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-exit"/></svg> Log out</button>
         </div>
@@ -1271,6 +1272,7 @@
 <div id="page-onboard" class="page">
   <div class="onboard-wrap">
     <div class="onboard-card">
+        <button type="button" class="btn btn-outline" id="ob-back-class" onclick="t22GoClass()" style="display:none;margin-bottom:14px">&larr; Back to my classroom</button>
       <div id="ob-invite-waiting" style="display:none;background:var(--amber-light);color:var(--amber);font-size:13px;line-height:1.5;padding:12px 14px;border-radius:var(--radius);margin-bottom:16px;text-align:left"></div>
       <!-- Shown INSTEAD of the setup form to someone who was invited. Being asked
            to build a facility when you were invited to somebody else's is the
@@ -1406,6 +1408,7 @@
       <button class="nav-item nav-sec" id="nav-forms" onclick="switchTab('forms')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2"/><rect x="7" y="15" width="10" height="6" rx="1"/></svg>Forms</button>
       <button class="nav-item nav-sec" id="nav-daily" onclick="switchTab('daily')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Daily log</button>
       <button class="nav-item nav-main" id="nav-own-home" onclick="t22GoOwnHome()" style="display:none"><svg class="ic"><use href="#i-home"/></svg> My own home</button>
+      <button class="nav-item nav-main" id="nav-my-class" onclick="t22GoClass()" style="display:none"><svg class="ic"><use href="#i-file"/></svg> My classroom</button>
       <button type="button" class="nav-item nav-more-toggle" onclick="t22ToggleMore(this)" aria-expanded="false">More <span class="t22-chev">&#9662;</span></button>
       <button class="nav-item nav-more" id="nav-launch" onclick="switchTab('launch')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Start Your Home</button>
       <button class="nav-item nav-more" id="nav-inservice" onclick="window.open('/inservice-staff.html','_blank')" title="Staff training &amp; in-service compliance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="10"/></svg>In-service</button>
@@ -7467,8 +7470,8 @@ function t22ApplyStaffMenu(){
 // unchanged, so a lesson step can still open any screen the role may open.
 // Outside the sample home, or for a staff login, nothing here applies.
 const T22_CV_KEEP={
-  student:['lessons','class-lessons','own-home','account','logout'],
-  trainer:['lessons','class-lessons','staff','checklist','training','team','own-home','account','logout']
+  student:['lessons','class-lessons','my-class','own-home','account','logout'],
+  trainer:['lessons','class-lessons','staff','checklist','training','team','my-class','own-home','account','logout']
 };
 function t22ClassViewKind(){
   try{
@@ -7493,6 +7496,25 @@ function t22ApplyClassView(){
   const ml=document.getElementById('menu-class-lessons');
   if(ml)ml.style.display=kind?'flex':'none';
   if(no)no.style.display=kind?'':'none';
+  // Shown inside the class too: Lessons sits under "More", which the class
+  // view hides, so this is the one way back to it.
+  const back=!!t22ClassHome();
+  const mc=document.getElementById('menu-my-class'),nc=document.getElementById('nav-my-class');
+  if(mc)mc.style.display=back?'flex':'none';
+  if(nc)nc.style.display=back?'':'none';
+}
+// The practice class this person can go back to: a trainer's own sample home,
+// or the trainer's sample home a student joined.
+function t22ClassHome(){
+  if(demoMode||!currentUser||t22IsStaffLogin())return null;
+  return (allFacilities||[]).find(f=>f&&f.name===SAMPLE_FACILITY_NAME&&(f.user_id!==currentUser.id||t22Plan==='edu'))||null;
+}
+function t22GoClass(){
+  closeUserMenu();
+  const c=t22ClassHome();
+  if(!c)return;
+  if(currentFacility&&c.id===currentFacility.id){showPage('app');switchTab('lessons');return;}
+  switchFacility(c.id);
 }
 // Leaves the class for the person's own home, or starts one.
 function t22GoOwnHome(){
@@ -7919,6 +7941,8 @@ function addFacilityGuard(){
   // Asked for on purpose by someone already inside a facility, so the setup
   // form is what they want — never the join panel left over from a load.
   t22PendingInvite=null;renderInviteWaiting();
+  const bk=document.getElementById('ob-back-class');
+  if(bk)bk.style.display=t22ClassHome()?'':'none';
   showPage('onboard');
 }
 
