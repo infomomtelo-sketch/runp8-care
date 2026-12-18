@@ -846,6 +846,68 @@
   body:not(.t22-staff) #menu-staff-training,body:not(.t22-staff) #nav-staff-training{display:none!important}
   /* Class view (2026-12-16): the practice class shows a short menu. JS adds this class to what is left out and removes it again outside the class. */
   .t22-cv-hide{display:none!important}
+
+  /* Title/name hierarchy (Eli, 2026-12-17): names, subject lines and titles
+     were the same size and colour as body text, so nothing read as a title.
+     One hierarchy on every app page: page titles largest in darker blue,
+     section/card/block titles green, names and subject lines darker blue
+     above body text — all bold. Body text unchanged. Eli tried lighter
+     blue #2563EB and chose the darker blues back (2026-12-17): title blue
+     #1D4ED8 (6.70:1 on white, 6.09:1 on light gray #F3F4F6, 5.90:1 on
+     the teal-light Courses box #E1F5EE), name blue #1E40AF (8.72:1 on
+     white, 7.93:1 on the gray, 7.68:1 on the box). Green #147A4D: 5.36:1 on white,
+     4.72:1 on the box. Tradeoff, named plainly: bold colour can look
+     tappable; real links in the app stay teal and underlined or
+     button-shaped, titles carry no underline. Trainers' lessons inside
+     the classroom are NOT touched: #tab-lessons is reverted below and
+     lesson content markup was not edited. */
+  :root{--title-blue:#1D4ED8;--name-blue:#1E40AF;--title-green:#147A4D}
+  .page-header h1{font-size:1.65rem;font-weight:800;color:var(--title-blue);line-height:1.15}
+  .card-title{font-size:1.125rem;font-weight:800;color:var(--title-green);line-height:1.3}
+  .modal-header h3{font-size:1.125rem;font-weight:800;color:var(--title-green);line-height:1.3}
+  .checklist-section-title{font-size:14px;font-weight:800;color:var(--title-green)}
+  .checklist-title{font-size:15px;font-weight:700;color:var(--name-blue);line-height:1.35}
+  .doc-slot-title{font-size:15px;font-weight:700;color:var(--name-blue)}
+  .fm-group h3{font-size:1.125rem;font-weight:800;color:var(--title-green)}
+  .fm-name{font-size:16px;font-weight:700;color:var(--name-blue)}
+  .lh-title{color:var(--title-green)}
+  .lh-step-title{font-size:19px;font-weight:700;color:var(--name-blue)}
+  .t22-tile b{font-size:17px;color:var(--title-blue)}
+  .t22-tiles-big .t22-tile b{color:#fff}
+  .alert-text strong{font-size:14px;font-weight:700;color:var(--name-blue)}
+  .t22-name{font-size:1.0625rem;font-weight:800;color:var(--name-blue);line-height:1.3;overflow-wrap:anywhere}
+  .t22-block-title{font-size:1rem;font-weight:800;color:var(--title-green);line-height:1.3;overflow-wrap:anywhere}
+  .t22-course-name{font-weight:700;color:var(--name-blue)}
+  @media(max-width:640px){
+    .page-header h1{font-size:1.35rem}
+    .card-title,.modal-header h3,.fm-group h3{font-size:1.0625rem}
+  }
+  /* Classroom boundary: trainers' lessons keep their exact old look. */
+  #tab-lessons .page-header h1{font-size:1.4rem;font-weight:700;color:inherit;line-height:inherit}
+  #tab-lessons .modal-header h3{font-size:1rem;font-weight:700;color:inherit;line-height:inherit}
+  @media(max-width:640px){#tab-lessons .page-header h1{font-size:1.1rem}}
+
+  /* Light gray page + darker gray sentences (Eli, 2026-12-17): the page
+     behind the cards was near-white #F8F7F4, so white cards barely lifted,
+     and sentences sat in medium gray #5F5E5A. App pages now sit on light
+     gray #F3F4F6, cards/sheets stay white, sentence text unifies to dark
+     gray #1F2937 with muted text #4B5563 (was #5F5E5A). Contrast:
+     #1F2937 14.68:1 on white, 13.34:1 on #F3F4F6; #4B5563 7.56:1 on
+     white, 6.87:1 on #F3F4F6. Titles keep darker blue #1D4ED8 (6.09:1
+     on the gray), names #1E40AF (7.93:1), green #147A4D (4.87:1). Scoped to #page-app and app
+     sheets only: signed-out landing/auth keep their exact old colours,
+     dark surfaces (score banner, big tiles) are untouched, and trainers'
+     lessons keep their old text colours via the revert below. */
+  #page-app,
+  .modal-overlay:not(#lesson-modal):not(#lesson-question-modal):not(#trainer-q-modal):not(#card-preview){
+    --gray-bg:#F3F4F6;--gray-light:#E5E7EB;
+    --text:#1F2937;--text2:#4B5563;--gray:#4B5563;--border:#D7DEE8;
+    color:var(--text);
+  }
+  #page-app .app-shell,#page-app .main-content,#page-app .sidebar{background:var(--gray-bg)}
+  #page-app .card,#page-app .stat-card{box-shadow:0 1px 3px rgba(31,41,55,.07)}
+  /* Classroom boundary: lesson text keeps its exact old colours. */
+  #tab-lessons{--gray-bg:#F8F7F4;--gray-light:#F1EFE8;--text:#1a1a18;--text2:#5F5E5A;--gray:#5F5E5A;--border:#e0ddd6;color:var(--text)}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2a8582694cd940e189c47986d7068ca6"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -2836,7 +2898,7 @@ async function loadMyCourses(){
         : '<button type="button" class="btn btn-primary btn-sm" style="font-size:12px;margin-top:8px" onclick="openMyCourse(' + Number(c.enrollment_id || 0) + ',' + Number(c.course_id || 0) + ')">Open course</button>';
       const hoursLine = Number(c.hours) > 0 ? '<div style="font-size:12px;color:var(--text2);margin-top:4px">' + Number(c.hours) + ' h on your training record</div>' : '';
       return '<div style="background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;font-size:13px">'
-        + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-weight:600">' + esc(c.course_name || 'A course') + '</span>' + badge + '</div>'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="t22-course-name">' + esc(c.course_name || 'A course') + '</span>' + badge + '</div>'
         + sampleTag + hoursLine
         + action
         + '</div>';
@@ -2934,7 +2996,7 @@ function openTrainingChoice(staffId){
   if(!m){m=document.createElement('div');m.id='training-choice-modal';m.className='modal-overlay';
     m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');});document.body.appendChild(m);}
   const options=Object.keys(T22_TRAINING_PLANS).filter(k=>k.startsWith(type)).map(k=>`<label style="display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px;font-size:15px"><input type="radio" name="training-plan" value="${k}"${s.training_plan===k?' checked':''}> ${esc(T22_TRAINING_PLANS[k])}</label>`).join('');
-  m.innerHTML=`<div class="modal"><div style="font-weight:600;font-size:16px;margin-bottom:4px">Training for ${esc(s.full_name||s.name||'this person')}</div>
+  m.innerHTML=`<div class="modal"><div class="t22-name" style="margin-bottom:4px">Training for ${esc(s.full_name||s.name||'this person')}</div>
     <div style="font-size:13px;color:var(--text2);margin-bottom:12px">This home is ${type.toUpperCase()}. ${type==='rcfe'?'Initial and Annual open the same online courses. Initial training also needs hands-on hours, done at the home.':''}</div>
     ${options}<div id="tc-msg" style="font-size:13px;color:var(--red);margin-bottom:8px"></div>
     <div style="display:flex;gap:8px"><button class="btn btn-primary" style="flex:1" onclick="saveTrainingChoice('${esc(s.id)}',this)">Save</button><button class="btn btn-outline" onclick="document.getElementById('training-choice-modal').classList.remove('open')">Cancel</button></div></div>`;
@@ -8656,7 +8718,7 @@ function renderResidents(){
     return`<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;cursor:pointer" onclick="viewResident('${esc(r.id)}')" onmouseover="this.style.boxShadow='0 4px 16px rgba(0,0,0,.08)'" onmouseout="this.style.boxShadow='none'">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
         <div style="width:44px;height:44px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px;flex-shrink:0">${esc(initials)}</div>
-        <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:15px">${esc(nameField)}</div><div style="font-size:12px;color:var(--text2)">${r.preferred_name?'"'+esc(r.preferred_name)+'" ':''} ${r.room||r.room_number?'· '+esc(r.room||r.room_number):''}</div></div>
+        <div style="flex:1;min-width:0"><div class="t22-name">${esc(nameField)}</div><div style="font-size:12px;color:var(--text2)">${r.preferred_name?'"'+esc(r.preferred_name)+'" ':''} ${r.room||r.room_number?'· '+esc(r.room||r.room_number):''}</div></div>
         ${age?`<div style="font-size:11px;color:var(--text2);text-align:right"><div style="font-weight:600;font-size:14px;color:var(--text)">${age}</div><div>yrs</div></div>`:''}
       </div>
       ${r.diagnosis?`<div style="font-size:12px;color:var(--text2);margin-bottom:10px">${esc(r.diagnosis)}</div>`:''}
@@ -8891,7 +8953,7 @@ function openStaffNeeds(staffId,focusKey){
             +'<div style="font-size:12px;color:var(--text2);margin-top:10px">When it lands: Done. On file. Watched until it expires.</div>':'')
           +'</div>';
       }).join('');
-  m.innerHTML='<div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-weight:600;font-size:16px">'+esc(name)+'</div><button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'staff-needs-modal\').classList.remove(\'open\')">Close</button></div>'
+  m.innerHTML='<div class="modal"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div class="t22-name">'+esc(name)+'</div><button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'staff-needs-modal\').classList.remove(\'open\')">Close</button></div>'
     +'<div style="font-size:13px;color:var(--text2);margin-bottom:14px">'+(needs.length?needs.length+' thing'+(needs.length>1?'s':'')+' to finish. Tap one. Steps for that one only.':'')+'</div>'+body+'</div>';
   m.classList.add('open');
 }
@@ -9020,7 +9082,7 @@ function renderStaff(){
     return`<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;${s.active!==true?'opacity:.5':''}">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
         <div style="width:44px;height:44px;border-radius:50%;background:${color};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px">${esc(initials)}</div>
-        <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:15px">${esc(nameField)}</div><div style="font-size:12px;color:var(--text2)">${esc(ROLE_LABELS[s.role]||s.role||'Staff')}</div></div>
+        <div style="flex:1;min-width:0"><div class="t22-name">${esc(nameField)}</div><div style="font-size:12px;color:var(--text2)">${esc(ROLE_LABELS[s.role]||s.role||'Staff')}</div></div>
         ${statusBadge}
       </div>
       <div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 12px;margin-bottom:10px">${certHtml}</div>
@@ -9433,7 +9495,7 @@ function renderIncidents(){
     return`<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:12px">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px">
         <div>
-          <div style="font-weight:600;font-size:15px;margin-bottom:4px">${esc(resName)}</div>
+          <div class="t22-name" style="margin-bottom:4px">${esc(resName)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <span class="incident-type-badge incident-type-${typeClass}">${esc(typeLabels[inc.incident_type]||inc.incident_type)}</span>
             ${inc.dss_reportable?'<span class="badge badge-red">DSS reportable</span>':''}
@@ -13274,7 +13336,7 @@ function renderDocuments(){
     return `<div class="doc-row">
       <div style="font-size:22px;color:var(--teal)"><svg class="ic ic-lg"><use href="#i-file"/></svg></div>
       <div class="doc-row-info">
-        <div style="font-weight:600;font-size:14px;word-break:break-word">${esc(d.title||d.file_name||'Document')}</div>
+        <div class="t22-name" style="word-break:break-word">${esc(d.title||d.file_name||'Document')}</div>
         <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(DOC_TYPE_LABELS[d.doc_type]||d.doc_type||'Document')}${who?' \u00b7 '+esc(who):''}${when?' \u00b7 '+when:''}${size?' \u00b7 '+size:''}${d.source==='scan'?' \u00b7 \ud83d\udcf7 scanned':''}</div>
       </div>
       <div class="doc-row-actions">
@@ -14781,7 +14843,7 @@ async function loadPartners(){
   el.innerHTML=`<div style="display:grid;grid-template-columns:1fr 100px 100px 100px 160px;gap:8px;font-size:11px;color:var(--text2);padding:0 0 8px;border-bottom:1px solid var(--border)">
     <div>Trainer</div><div>Code</div><div>Signups</div><div>Paid</div><div>Latest signup</div>
   </div>`+data.map(r=>`<div style="display:grid;grid-template-columns:1fr 100px 100px 100px 160px;gap:8px;font-size:13px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center">
-    <div><strong>${esc(r.name)}</strong>${r.commission_rate!=null?` <span style="color:var(--text2);font-size:11px">(${Math.round(r.commission_rate*100)}%)</span>`:''}</div>
+    <div><strong class="t22-name">${esc(r.name)}</strong>${r.commission_rate!=null?` <span style="color:var(--text2);font-size:11px">(${Math.round(r.commission_rate*100)}%)</span>`:''}</div>
     <div style="font-family:monospace">${esc(r.code)}</div>
     <div>${r.signup_count}</div>
     <div>${r.paid_count}</div>
@@ -14812,7 +14874,7 @@ async function loadPaidAccounts(){
     if(r.binder_addon)badges.push(b('badge-green','MAR + ADL'));
     if(r.staff_addon)badges.push(b('badge-green','Tello Staff'));
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:13px">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${badges.join(' ')}</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong class="t22-name">${esc(r.account_email||r.owner_id)}</strong>${badges.join(' ')}</div>
       <div style="color:var(--text2);margin-top:4px">${esc(r.homes||0)} home(s) · ${esc(r.binder_signed_homes||0)} signed for MAR + ADL · ${esc(r.active_staff||0)} active staff</div>
       ${r.beds?`<div style="color:var(--text2);margin-top:2px">${esc(r.beds)} licensed beds · beds need Staff Training ${esc(r.size_needed||'')}</div>`:''}
       ${r.homes?`<div style="margin-top:8px"><button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="togglePaidAccountHomes('${esc(r.owner_id)}',this)">Homes</button></div><div id="pa-homes-${esc(r.owner_id)}" style="display:none;margin-top:8px"></div>`:''}
@@ -14832,7 +14894,7 @@ async function togglePaidAccountHomes(ownerId,btn){
   if(error){box.innerHTML=`<div class="empty">Homes list unavailable (${esc(error.message)}).<br/>Run migrations/2026-12-13b_title22_training_homes.sql in the Supabase SQL editor to enable it.</div>`;return;}
   if(!data||!data.length){box.innerHTML='<div class="empty">No homes.</div>';return;}
   box.innerHTML=data.map(h=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--border)">
-      <span style="flex:1;min-width:140px">${esc(h.name||'Home')}${h.capacity?` <span style="color:var(--text2);font-size:12px">· ${esc(h.capacity)} beds</span>`:''}</span>
+      <span class="t22-name" style="flex:1;min-width:140px">${esc(h.name||'Home')}${h.capacity?` <span style="color:var(--text2);font-size:12px">· ${esc(h.capacity)} beds</span>`:''}</span>
       ${h.enrolled_at?`<span class="badge badge-green">Training enrolled ${esc(new Date(h.enrolled_at).toLocaleDateString())}</span><button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="enrollPaidHome('${esc(h.facility_id)}','${esc(ownerId)}',this,true)">Resend email</button>`
         :/\((sample|demo)\)/i.test(h.name||'')?`<span style="color:var(--text2);font-size:12px">Sample home</span>`
         :`<button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="enrollPaidHome('${esc(h.facility_id)}','${esc(ownerId)}',this)">Enroll home</button>`}
@@ -14868,7 +14930,7 @@ async function loadPaidTraining(){
     const problems=(r.failed||0)+(r.needs_choice||0)+(r.no_email||0);
     const state=r.state==='ended'?`<span class="badge badge-red">Ended${r.ended_reason?' · '+esc(r.ended_reason):''}</span>`:'<span class="badge badge-green">Active</span>';
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border);font-size:13px">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(r.account_email||r.owner_id)}</strong>${state}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong class="t22-name">${esc(r.account_email||r.owner_id)}</strong>${state}
         <span style="color:var(--text2);font-size:12px">${esc(r.source||'')} · ${r.started_at?new Date(r.started_at).toLocaleDateString():'—'}</span></div>
       <div style="color:var(--text2);margin-top:4px">${esc(r.staff_count||0)} staff · ${esc(r.with_courses||0)} have courses · ${esc(r.no_email||0)} with no email · ${esc(r.failed||0)} failed · ${esc(r.needs_choice||0)} ARF home(s) waiting for 8 or 12 hours</div>
       ${r.last_error?`<div style="color:var(--red);font-size:12px;margin-top:4px">${esc(String(r.last_error).slice(0,200))}</div>`:''}
@@ -15276,10 +15338,10 @@ function trainingCoursesRow(s,need){
     .concat(need.any?trainingPartnerCourses:[]).filter((c,i,a)=>a.indexOf(c)===i);
   const name=esc((s.full_name||s.name||'this person').split(' ')[0]);
   const list=fits.length
-    ?`<ul style="margin:6px 0 0 18px;padding:0;font-size:12px">${fits.map(c=>`<li>${esc(c.title)} · ${esc(c.credit_hours)} hr${c.topic_hours&&Object.keys(c.topic_hours).length?' ('+Object.entries(c.topic_hours).filter(([,h])=>Number(h)>0).map(([k,h])=>esc((T22T.TOPICS.find(t=>t.key===k)||{label:k}).label)+' '+esc(h)).join(', ')+')':''}</li>`).join('')}</ul>`
+    ?`<ul style="margin:6px 0 0 18px;padding:0;font-size:12px">${fits.map(c=>`<li><span class="t22-course-name">${esc(c.title)}</span> · ${esc(c.credit_hours)} hr${c.topic_hours&&Object.keys(c.topic_hours).length?' ('+Object.entries(c.topic_hours).filter(([,h])=>Number(h)>0).map(([k,h])=>esc((T22T.TOPICS.find(t=>t.key===k)||{label:k}).label)+' '+esc(h)).join(', ')+')':''}</li>`).join('')}</ul>`
     :`<div style="font-size:12px;color:var(--text2);margin-top:4px">${need.any||need.dementia||need.postural_hospice?'No partner courses are listed yet. They will show here as the training partner adds them.':'Nothing left to finish right now.'}</div>`;
   return `<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--teal);border-radius:var(--radius);background:var(--teal-light)">
-    <strong style="font-size:13px">Courses to finish</strong>
+    <strong class="t22-block-title">Courses to finish</strong>
     ${list}
     <button type="button" class="btn btn-primary" style="font-size:12px;padding:6px 12px;margin-top:8px" onclick="openStaffTrainingLink('${esc(s.id)}')">Send ${name} a training link</button>
     <div style="font-size:11px;color:var(--text2);margin-top:6px">${name} opens the link on their own phone and takes the courses there. Finished courses are added here by themselves.</div>
@@ -15486,7 +15548,7 @@ function trainingBlock(title,st,extra){
   const gaps=(st.gaps||[]).map(g=>`<li>${esc(g)}</li>`).join('');
   const warns=(st.warnings||[]).map(w=>`<div style="color:var(--red);font-size:12px;margin-top:4px">⚠ ${esc(w)}</div>`).join('');
   return `<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius)">
-    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong style="font-size:13px">${esc(title)}</strong><span style="color:${color};font-weight:600;font-size:12px">${esc(label)}${st.due?' · due '+esc(new Date(st.due+'T12:00:00').toLocaleDateString()):''}</span></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong class="t22-block-title">${esc(title)}</strong><span style="color:${color};font-weight:600;font-size:12px">${esc(label)}${st.due?' · due '+esc(new Date(st.due+'T12:00:00').toLocaleDateString()):''}</span></div>
     ${extra||''}
     ${gaps?`<ul style="margin:6px 0 0 18px;padding:0;font-size:12px;color:var(--text2)">${gaps}</ul>`:''}
     ${warns}
@@ -15643,7 +15705,7 @@ function renderTrainings(){
           const byTopic=T22T.hoursByTopic(rows);
           blocks=`<div style="font-size:12px;color:var(--text2);margin-top:4px">${T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>esc(t.label)+' '+byTopic[t.key]+' hr').join(' · ')||'No hours logged yet.'}</div>`;
         }
-        return `<div><div style="font-weight:600">${esc(s.name||s.full_name||'Staff')}${s.hire_date?`<span style="font-weight:400;color:var(--text2);font-size:12px"> · hired ${esc(new Date(s.hire_date+'T12:00:00').toLocaleDateString())}</span>`:''}${t22ReportButton(s,rows)}</div>${blocks}</div>`;
+        return `<div><div class="t22-name">${esc(s.name||s.full_name||'Staff')}${s.hire_date?`<span style="font-weight:400;color:var(--text2);font-size:12px"> · hired ${esc(new Date(s.hire_date+'T12:00:00').toLocaleDateString())}</span>`:''}${t22ReportButton(s,rows)}</div>${blocks}</div>`;
       }).join('');
     }
   }
