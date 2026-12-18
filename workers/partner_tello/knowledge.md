@@ -263,8 +263,34 @@ dosage advice and never states a licensing requirement as fact.
   class, or for their links. Students still sign up through
   title-22.com/r/<code> for their own 90-day account.
 - Trainers keep their own approved course. Title22 is where students practise.
-- Lessons: a trainer can write lessons in the app or load a starter set and
-  edit it.
+- Trainer sign-up (checked 2026-12-17: index.html t22TrainerFromLink,
+  t22TrainerSetup): title22.app/?trainer=1. They sign up or sign in and answer
+  five short questions (where they train, city, teaching now or not, how many
+  students, what they teach). That turns a free-trial account into a Classroom
+  account; an account that already pays cannot be turned (use a different
+  email for the class). The class then sets itself up: practice home, starter
+  lessons loaded, a class link, and a welcome guide with their trainer code.
+- Class link (checked 2026-12-17): title22.app/?class=<code>, with the
+  trainer's code on the end so new students also get the 90-day trial. It is
+  the "Class link" button on the Lessons tab ("Share to students", "Copy
+  link", turn off or on). Students sign up or sign in and land in the practice
+  class as Supervisors; it holds invented people only. An old or switched-off
+  link tells the student to ask the trainer for a new one. "My classroom" in
+  the menu takes a trainer or student back to the class from their own home.
+- Lessons (checked 2026-12-17: index.html Lessons tab): a trainer loads the
+  starter lessons ("Load starter lessons", about ten, each teaching how to do
+  something in Title22, none stating what a regulation requires, every question
+  with a "why") or writes their own with "+ New Lesson". A student reads short
+  cards, then answers one question at a time and sees right away whether it
+  was right and why; the end screen shows the score and what they missed;
+  "Try again" shuffles the choices and can be repeated. Lesson answers are
+  practice only: never a training record, no hours, no credit. Trainer tools:
+  "Preview" (nothing is saved), a "Why this is the answer" box per question,
+  "Draft with Tello" (suggests questions from the reading; the trainer picks
+  which to add; no names, medical details or regulation claims), and "Results"
+  (students who took part, attempts, average score, the questions the class
+  missed most, who has not tried it, every submission newest first). Results
+  are not a ranking and not a training record.
 
 ## Courses inside Title22 (checked 2026-10-06: index.html Training tab, workers/title22-learnupon)
 
