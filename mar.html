@@ -1161,6 +1161,12 @@
     #t22-marnav button{font-size:11.5px;min-height:54px;padding:5px 2px;border-radius:12px;line-height:1.15}
     #t22-marnav button svg.ic{width:22px;height:22px;padding:4px}
   }
+  /* Opening MAR: the bar and the loading card fade in together, and the loading
+     card says what the page will say, so nothing pops or changes its words. */
+  @keyframes t22fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  #t22-marnav{animation:t22fadein .3s ease both}
+  .t22b-loading{animation:t22fadein .3s ease both}
+  @media(prefers-reduced-motion:reduce){#t22-marnav,.t22b-loading{animation:none}}
   /* Solid green bar with white icons, and rounded-square icon chips (Eli, 2026-12-17). */
   .t22b .ic-dot{border-radius:12px}
   #t22-marnav{background:var(--green);border-radius:16px;padding:6px;margin:-8px 0 12px;box-shadow:0 2px 8px rgba(31,41,55,.18)}
@@ -3316,7 +3322,7 @@ async function refreshT22BinderGate(){
 // the error state and the step-3 renders can never disagree about
 // which container belongs to which tab.
 const T22B_SECTION_INFO={
-  mar:{tab:'tab-mar',el:'binder-mar-section',title:'Medication Administration Record',label:'MAR'},
+  mar:{tab:'tab-mar',el:'binder-mar-section',title:'MAR + ADL',label:'MAR'},
   medications:{tab:'tab-medications',el:'binder-meds-section',title:'Medications',label:'Medications'},
   residents:{tab:'tab-residents',el:'binder-residents-section',title:'Residents',label:'Residents'}
 };
