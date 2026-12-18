@@ -131,7 +131,7 @@ function emailTemplate(template, payload) {
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#16312b">
           <h2 style="margin:0 0 12px">Training is on.</h2>
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active at <strong>${info.price}</strong>. It renews monthly until you cancel.</p>
-          <p>Staff training is now on in your Title22 account. The courses are provided by CTC, a CDSS-approved training provider, and every certificate goes straight onto the staff record in Title22.</p>
+          <p>Staff training is now on in your Title22 account. The courses are provided by CTC, a CDSS-approved training provider, and every finished course and its hours go straight onto the staff record in Title22. Attaching the certificate file is one quick step.</p>
           <p>Your staff's training is set up from inside Title22: open Training and set up training for all staff in one tap. Each person gets their own training link, and their courses are enrolled and waiting. There is no order check to wait for, and nothing to do by email.</p>
           <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
