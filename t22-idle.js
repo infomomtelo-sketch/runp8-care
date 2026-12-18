@@ -190,12 +190,20 @@
     var s = dress(all[turn % all.length]), secs = Number(s.getAttribute('data-seconds')) || SECONDS;
     var shown = panel;
     shown.textContent = '';
+    // Links open in this tab, so the browser's Back returns to the page (a new tab
+    // had no way back on a phone, Eli 2026-12-17). While MAR is loading there are
+    // no links at all: leaving would abandon the load.
+    var noLinks = !!(shown.classList && shown.classList.contains('t22b-slides'));
+    if (noLinks) {
+      s.removeAttribute('data-href');
+      s.querySelectorAll('[data-href]').forEach(function (n) { n.removeAttribute('data-href'); });
+    }
     if (s.getAttribute('data-href')) {
       var go = el('a', 'si-go', 'Tap to open ↗');
-      go.href = s.getAttribute('data-href'); go.target = '_blank'; go.rel = 'noopener';
+      go.href = s.getAttribute('data-href');
       s.appendChild(go);
     }
-    if (s.querySelector('.si-follow, .si-links')) s.appendChild(el('div', 'si-foot', 'Tap one to open ↗'));
+    if (!noLinks && s.querySelector('.si-follow, .si-links')) s.appendChild(el('div', 'si-foot', 'Tap one to open ↗'));
     shown.appendChild(s);
     shown.appendChild(dotRow(all.length, turn % all.length, secs));
     until = Date.now() + secs * 1000;
@@ -243,18 +251,17 @@
     var box = split();
     quiet = Date.now();
     if (!box) return;
-    // The words and picture of a linked slide open it, in a new tab so the
-    // form stays as it was. The space around them still fills the screen.
+    // The words and picture of a linked slide open it in this tab (Back returns). The space around them still fills the screen.
     var t = e.target, linkedSlide = t.closest('.auth-slides .si-slide[data-href]');
     var tile = t.closest('.auth-slides .si-tile[data-href], .auth-slides .si-link[data-href]');
     if (tile) {
       box.classList.remove('saver');
-      window.open(tile.getAttribute('data-href'), '_blank', 'noopener');
+      window.location.href = tile.getAttribute('data-href');
       return;
     }
     if (linkedSlide && t !== linkedSlide && t.tagName !== 'U') {
       box.classList.remove('saver');
-      if (!t.closest('a')) window.open(linkedSlide.getAttribute('data-href'), '_blank', 'noopener');
+      if (!t.closest('a')) window.location.href = linkedSlide.getAttribute('data-href');
       return;
     }
     // A tap that only ends the screen saver does nothing else.
