@@ -849,35 +849,28 @@
 
   /* Title/name hierarchy (Eli, 2026-12-17): names, subject lines and titles
      were the same size and colour as body text, so nothing read as a title.
-     One hierarchy on every app page: page titles largest in darker blue,
-     section/card/block titles green, names and subject lines darker blue
-     above body text — all bold. Body text unchanged. Eli tried lighter
-     blue #2563EB and chose the darker blues back (2026-12-17): title blue
-     #1D4ED8 (6.70:1 on white, 6.09:1 on light gray #F3F4F6, 5.90:1 on
-     the teal-light Courses box #E1F5EE), name blue #1E40AF (8.72:1 on
-     white, 7.93:1 on the gray, 7.68:1 on the box). Green #147A4D: 5.36:1 on white,
-     4.72:1 on the box. Tradeoff, named plainly: bold colour can look
-     tappable; real links in the app stay teal and underlined or
-     button-shaped, titles carry no underline. Trainers' lessons inside
-     the classroom are NOT touched: #tab-lessons is reverted below and
-     lesson content markup was not edited. */
-  :root{--title-blue:#1D4ED8;--name-blue:#1E40AF;--title-green:#147A4D}
-  .page-header h1{font-size:1.65rem;font-weight:800;color:var(--title-blue);line-height:1.15}
-  .card-title{font-size:1.125rem;font-weight:800;color:var(--title-green);line-height:1.3}
-  .modal-header h3{font-size:1.125rem;font-weight:800;color:var(--title-green);line-height:1.3}
-  .checklist-section-title{font-size:14px;font-weight:800;color:var(--title-green)}
-  .checklist-title{font-size:15px;font-weight:700;color:var(--name-blue);line-height:1.35}
-  .doc-slot-title{font-size:15px;font-weight:700;color:var(--name-blue)}
-  .fm-group h3{font-size:1.125rem;font-weight:800;color:var(--title-green)}
-  .fm-name{font-size:16px;font-weight:700;color:var(--name-blue)}
-  .lh-title{color:var(--title-green)}
-  .lh-step-title{font-size:19px;font-weight:700;color:var(--name-blue)}
-  .t22-tile b{font-size:17px;color:var(--title-blue)}
+     Titles and names are now near-black (#111827, 17.7:1 on white) and BOLD,
+     larger than body text. Blue was tried first and dropped: bold blue reads
+     as a link, and in this app real links and buttons are teal or button-shaped.
+     Colour is kept for meaning: red/amber for expired and due, green for the
+     thin accent bar on a card that has a title. Body text unchanged. */
+  :root{--t22-ink:#111827}
+  .page-header h1{font-size:1.65rem;font-weight:800;color:var(--t22-ink);line-height:1.15}
+  .card-title{font-size:1.125rem;font-weight:800;color:var(--t22-ink);line-height:1.3}
+  .modal-header h3{font-size:1.125rem;font-weight:800;color:var(--t22-ink);line-height:1.3}
+  .checklist-section-title{font-size:14px;font-weight:800;color:var(--t22-ink)}
+  .checklist-title{font-size:15px;font-weight:700;color:var(--t22-ink);line-height:1.35}
+  .doc-slot-title{font-size:15px;font-weight:700;color:var(--t22-ink)}
+  .fm-group h3{font-size:1.125rem;font-weight:800;color:var(--t22-ink)}
+  .fm-name{font-size:16px;font-weight:700;color:var(--t22-ink)}
+  .lh-title{color:var(--t22-ink)}
+  .lh-step-title{font-size:19px;font-weight:700;color:var(--t22-ink)}
+  .t22-tile b{font-size:17px;color:var(--t22-ink)}
   .t22-tiles-big .t22-tile b{color:#fff}
-  .alert-text strong{font-size:14px;font-weight:700;color:var(--name-blue)}
-  .t22-name{font-size:1.0625rem;font-weight:800;color:var(--name-blue);line-height:1.3;overflow-wrap:anywhere}
-  .t22-block-title{font-size:1rem;font-weight:800;color:var(--title-green);line-height:1.3;overflow-wrap:anywhere}
-  .t22-course-name{font-weight:700;color:var(--name-blue)}
+  .alert-text strong{font-size:14px;font-weight:700;color:var(--t22-ink)}
+  .t22-name{font-size:1.0625rem;font-weight:800;color:var(--t22-ink);line-height:1.3;overflow-wrap:anywhere}
+  .t22-block-title{font-size:1rem;font-weight:800;color:var(--t22-ink);line-height:1.3;overflow-wrap:anywhere}
+  .t22-course-name{font-weight:700;color:var(--t22-ink)}
   @media(max-width:640px){
     .page-header h1{font-size:1.35rem}
     .card-title,.modal-header h3,.fm-group h3{font-size:1.0625rem}
@@ -893,8 +886,7 @@
      gray #F3F4F6, cards/sheets stay white, sentence text unifies to dark
      gray #1F2937 with muted text #4B5563 (was #5F5E5A). Contrast:
      #1F2937 14.68:1 on white, 13.34:1 on #F3F4F6; #4B5563 7.56:1 on
-     white, 6.87:1 on #F3F4F6. Titles keep darker blue #1D4ED8 (6.09:1
-     on the gray), names #1E40AF (7.93:1), green #147A4D (4.87:1). Scoped to #page-app and app
+     white, 6.87:1 on #F3F4F6. Titles and names are near-black #111827 (15.4:1 on the gray). Scoped to #page-app and app
      sheets only: signed-out landing/auth keep their exact old colours,
      dark surfaces (score banner, big tiles) are untouched, and trainers'
      lessons keep their old text colours via the revert below. */
@@ -906,6 +898,8 @@
   }
   #page-app .app-shell,#page-app .main-content,#page-app .sidebar{background:var(--gray-bg)}
   #page-app .card,#page-app .stat-card{box-shadow:0 1px 3px rgba(31,41,55,.07)}
+  #page-app .card:has(>.card-title){border-top:4px solid var(--green)}
+  #tab-lessons .card:has(>.card-title){border-top:1px solid var(--border)}
   /* Classroom boundary: lesson text keeps its exact old colours. */
   #tab-lessons{--gray-bg:#F8F7F4;--gray-light:#F1EFE8;--text:#1a1a18;--text2:#5F5E5A;--gray:#5F5E5A;--border:#e0ddd6;color:var(--text)}
 </style>
