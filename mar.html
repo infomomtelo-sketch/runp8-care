@@ -1161,6 +1161,12 @@
     #t22-marnav button{font-size:11.5px;min-height:54px;padding:5px 2px;border-radius:12px;line-height:1.15}
     #t22-marnav button svg.ic{width:22px;height:22px;padding:4px}
   }
+  /* Solid green bar with white icons, and rounded-square icon chips (Eli, 2026-12-17). */
+  .t22b .ic-dot{border-radius:12px}
+  #t22-marnav{background:var(--green);border-radius:16px;padding:6px;margin:-8px 0 12px;box-shadow:0 2px 8px rgba(31,41,55,.18)}
+  #t22-marnav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:12px;color:#fff;box-shadow:none}
+  #t22-marnav button svg.ic{background:rgba(255,255,255,.2);color:#fff;border-radius:9px}
+  #t22-marnav button.on{background:rgba(255,255,255,.22);border:0;border-bottom:3px solid #fff}
   /* Sticky needs no scrolling ancestor: .main-content is overflow:auto but never
      scrolls itself, which would pin the cards to it instead of the window. */
   .main-content:has(#t22-marnav[style*="grid"]){overflow-x:clip;overflow-y:visible}
