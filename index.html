@@ -2619,7 +2619,9 @@ async function requestStaffTrainingLink(staffId,who,out,show){
       return false;
     }
     show('');
-    const text='Hi '+who.split(' ')[0]+', here is your training link. Open it on your phone to start your courses. No password needed: '+data.link;
+    const homeLabel=(currentFacility&&currentFacility.name)||'your care home';
+    const subject='Your required training at '+homeLabel;
+    const text='Hi '+who.split(' ')[0]+', this is '+homeLabel+'. Here is your personal link to start your required staff training on Title22. Open it on your phone. No password is needed. The link is only for you, so please do not forward it: '+data.link;
     const until=new Date(data.expires_at).toLocaleDateString();
     out.innerHTML='<div style="font-weight:600;margin-bottom:6px">Training link for '+esc(who)+'</div>'
       +'<div style="word-break:break-all;font-family:monospace;font-size:12px;background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:8px">'+esc(data.link)+'</div>'
@@ -2627,13 +2629,14 @@ async function requestStaffTrainingLink(staffId,who,out,show){
       +'<button class="btn btn-primary btn-sm" data-act="copy">Copy</button>'
       +(navigator.share?'<button class="btn btn-outline btn-sm" data-act="share">Share</button>':'')
       +'<a class="btn btn-outline btn-sm" style="text-decoration:none" href="sms:?&body='+encodeURIComponent(text)+'">Text it</a>'
+      +'<a class="btn btn-outline btn-sm" style="text-decoration:none" href="mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(text)+'">Email it</a>'
       +'</div>'
       +'<div style="margin-top:8px;font-size:12px;color:var(--text2)">Works until '+esc(until)+'. Courses '+esc(who)+' finishes are added to their training here. Only send it to them: anyone with the link can take courses as them. Making a new link switches this one off.</div>';
     out.style.display='block';
     const cp=out.querySelector('[data-act=copy]');
-    cp.onclick=()=>{navigator.clipboard.writeText(data.link).then(()=>{cp.textContent='Copied';setTimeout(()=>{cp.textContent='Copy';},1600);},()=>{cp.textContent='Press and hold the link to copy';});};
+    cp.onclick=()=>{navigator.clipboard.writeText(text).then(()=>{cp.textContent='Copied';setTimeout(()=>{cp.textContent='Copy';},1600);},()=>{cp.textContent='Press and hold the link to copy';});};
     const sh=out.querySelector('[data-act=share]');
-    if(sh)sh.onclick=()=>navigator.share({title:'Your training link',text}).catch(()=>{});
+    if(sh)sh.onclick=()=>navigator.share({title:subject,text}).catch(()=>{});
     track('staff_training_link');
     return true;
   }catch(e){show('Could not make the link. Try again.',true);return false;}
