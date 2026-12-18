@@ -20,7 +20,7 @@ Title22 keeps a care home's staff records, training and clearances current, and 
 
 "When you open a care home in California, nobody hands you the list of what a DSS analyst will check. It's in the regulations, but it's scattered. Staff files, the 40-hour training, TB tests, LiveScan, CPR and First Aid dates, incident reports. Most homes keep it in binders, and you find out something expired when the analyst finds it.
 
-Title22 gives you that list with your own dates against it. It warns you before a certification lapses, and it names the person and the date. Your staff train here. Every certificate goes straight onto their record. And it reminds you before anything expires."
+Title22 gives you that list with your own dates against it. It warns you before a certification lapses, and it names the person and the date. Your staff train here. Their hours go straight onto their record. And it reminds you before anything expires."
 
 ## Problems it solves (explain these in the owner's words)
 
@@ -93,7 +93,7 @@ Every product stands alone, and users see all of them. Tello Staff is the staffi
 - **Audit trail:** "append-only, timestamped audit trail."
 - **Administrators:** "certified." CDSS certifies administrators; facilities are licensed.
 - **Readiness:** "find gaps before a DSS visit," "audit-ready every day."
-- **Headline:** "Your staff train here. Every certificate goes straight onto their record. And reminds you before anything expires."
+- **Headline:** "Your staff train here. Their hours go straight onto their record. And it reminds you before anything expires."
 
 ## Never say
 
