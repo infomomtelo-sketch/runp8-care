@@ -1960,3 +1960,17 @@ date and a status word only, never a name or email. Commission is list price x
 rate from our table, labelled an estimate. Without the SQL the page still shows
 the class link, videos and kit, and says the numbers are unavailable.
 No tello.live hooks on this page, by decision.
+
+## Trainer's own page: title22.app/t/<code> (2026-12-18)
+
+`trainer_page.html` (rewrite `/t/*` in `_redirects`, noindex) reads
+`title22_public_trainer_page(code)`; the editor is the "Your page" card on the
+Trainer dashboard (`t22TpCard`, `t22TpSave`). SQL: `migrations/2026-12-18b_title22_trainer_pages.sql`
+(owner runs it). Rules: OFF until the trainer turns it on; preview in the card;
+text may hold no email, link or phone number (`title22_page_text_ok`); no student
+data on the page; the page says the trainer may earn a commission and that
+Title22 does not certify trainers and is not approved by DSS or CDSS; "Join my
+class" goes to `title22.app/?class=<class code>&ref=<code>`, so sign-up and
+payment stay with Title22. `title22_admin_pause_trainer_page(code, true)` switches
+a page off after a report. NOT yet in Partner Tello's `knowledge.md`: add it
+there in the PR that makes the page live for everyone. Nothing for tello.live.

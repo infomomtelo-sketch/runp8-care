@@ -14699,6 +14699,65 @@ async function t22DashClass(mode){
 function t22DashCopy(url){
   try{navigator.clipboard.writeText(url).then(()=>t22Toast('Link copied'),()=>t22Toast('Could not copy.'));}catch(e){t22Toast('Could not copy.');}
 }
+// ── The trainer's own public page (2026-12-18) ─────────────────────────────
+// Editor on the Trainer dashboard; the public page is trainer_page.html at
+// title22.app/t/<code>. It is OFF until the trainer turns it on. The text may
+// not hold an email, a link or a phone number (the database refuses it), the
+// page names no student, and it says Title22 does not certify trainers.
+const T22_TP_MSG={
+  name_length:'The name needs 2 to 80 characters.',
+  too_long:'Something is too long. Headline 100, about 600, city 60, subject 80 characters.',
+  no_contact_or_links:'Please leave out email addresses, web links and phone numbers. Students join through your class link.',
+  paused:'Title22 has paused your page. Email hello@title-22.com.',
+  not_a_trainer:'Pages are for Classroom accounts.',
+  no_code:'You need a trainer code first.',
+  not_signed_in:'Please sign in again.'
+};
+function t22TpCard(pg){
+  const f=(id,label,val,max,tag)=>`<div class="form-group"><label>${label}</label>${tag==='ta'
+    ?`<textarea id="${id}" maxlength="${max}" rows="4" oninput="t22TpPreview()">${esc(val)}</textarea>`
+    :`<input type="text" id="${id}" maxlength="${max}" value="${esc(val)}" oninput="t22TpPreview()"/>`}</div>`;
+  const url='https://title22.app/t/'+encodeURIComponent(pg.code);
+  return `<div class="card" style="margin-bottom:16px" id="tp-card"><div class="card-title">Your page</div>
+    <div style="font-size:13px;line-height:1.5;margin-bottom:10px">A short page of your own with a Join my class button. ${pg.enabled?'It is <b>on</b>.':'It is <b>off</b>: nobody can see it until you turn it on.'}${pg.paused?' <b>Title22 has paused it.</b>':''}</div>
+    ${f('tp-name','Your name or school',pg.display_name,80)}
+    ${f('tp-head','One line about you',pg.headline,100)}
+    ${f('tp-about','A few lines for students',pg.about,600,'ta')}
+    ${f('tp-city','City',pg.city,60)}
+    ${f('tp-teaches','What you teach',pg.teaches,80)}
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">No email, web links or phone numbers: students join through your class link. The page says you may earn a commission and that Title22 does not certify trainers.</div>
+    <div style="font-weight:600;font-size:13px;margin-bottom:6px">Preview</div>
+    <div id="tp-preview" style="background:var(--gray-bg);border-radius:var(--radius);padding:14px;margin-bottom:12px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" style="font-size:13px;padding:8px 14px" onclick="t22TpSave(true)">${pg.enabled?'Save':'Save and turn on'}</button>
+      <button class="btn btn-outline" style="font-size:13px;padding:8px 14px" onclick="t22TpSave(false)">${pg.enabled?'Turn off':'Save, keep off'}</button>
+      ${pg.enabled?`<a class="btn btn-outline" style="font-size:13px;padding:8px 14px;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">Open my page</a><button class="btn btn-outline" style="font-size:13px;padding:8px 14px" onclick="t22DashCopy('${esc(url)}')">Copy link</button>`:''}
+    </div>
+    <div id="tp-msg" style="font-size:13px;margin-top:8px"></div></div>`;
+}
+function t22TpPreview(){
+  const g=id=>(document.getElementById(id)||{}).value||'';
+  const box=document.getElementById('tp-preview');if(!box)return;
+  const meta=[g('tp-teaches'),g('tp-city')].filter(Boolean).join(' · ');
+  box.innerHTML=`<div style="font-size:20px;font-weight:700">${esc(g('tp-name'))||'Your name'}</div>
+    ${g('tp-head')?`<div style="font-size:14px;margin-top:2px">${esc(g('tp-head'))}</div>`:''}
+    ${meta?`<div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(meta)}</div>`:''}
+    ${g('tp-about')?`<div style="font-size:13px;margin-top:8px;white-space:pre-wrap">${esc(g('tp-about'))}</div>`:''}
+    <div style="background:var(--teal);color:#fff;text-align:center;border-radius:10px;padding:10px;margin-top:10px;font-weight:600;font-size:14px">Join my class</div>`;
+}
+async function t22TpSave(on){
+  const g=id=>(document.getElementById(id)||{}).value||'';
+  const msg=document.getElementById('tp-msg');
+  if(msg){msg.style.color='var(--text2)';msg.textContent='Saving...';}
+  const{data,error}=await sb.rpc('title22_save_trainer_page',{p_display_name:g('tp-name'),p_headline:g('tp-head'),p_about:g('tp-about'),p_city:g('tp-city'),p_teaches:g('tp-teaches'),p_enabled:!!on});
+  const r=Array.isArray(data)?data[0]:data;
+  if(error||!r||!r.ok){
+    if(msg){msg.style.color='var(--red,#b91c1c)';msg.textContent=(r&&T22_TP_MSG[r.reason])||'Could not save. Try again.';}
+    return;
+  }
+  t22Toast(on?'Saved. Your page is on.':'Saved. Your page is off.');
+  loadTrainerDash();
+}
 async function loadTrainerDash(){
   const el=document.getElementById('trainer-dash');
   if(!el)return;
@@ -14775,12 +14834,20 @@ async function loadTrainerDash(){
        <div style="font-size:12px;color:var(--text2);margin-top:10px">When you share it, say that you may earn a commission if someone subscribes.</div>`);
   }
 
+  // Your public page (title22.app/t/<code>): off until the trainer turns it on.
+  if(has){
+    let pg=null;
+    try{const r=await sb.rpc('title22_my_trainer_page');if(!r.error&&r.data&&r.data.has_code)pg=r.data;}catch(e){}
+    if(pg){window.t22TpCode=pg.code;html+=t22TpCard(pg);}
+  }
+
   // Payouts
   const po=has&&Array.isArray(rep.payouts)?rep.payouts:[];
   if(po.length){
     html+=card('Payments to you',po.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:8px 0;border-bottom:1px solid var(--border)"><span>${esc(x.period||'')}${x.method?' · '+esc(x.method):''}</span><span>${t22Usd(x.amount_usd)}</span></div>`).join(''));
   }
   el.innerHTML=html;
+  t22TpPreview();
 }
 // ── Sample questions inside the practice class (Eli, 2026-12-17) ────────────
 // Tap a question and Tello answers at once. The answers are written here, in the
