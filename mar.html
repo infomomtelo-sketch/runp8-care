@@ -21255,7 +21255,15 @@ function t22MarPageGuard(){
     if(typeof currentUser==='undefined'||!currentUser)return;  // signed out: Title22's own front door is the screen
     if(currentUser.id===T22_BINDER_TEST_ACCOUNT_ID)return;      // break-glass: the corner test account always reaches this page
     var fac=(typeof currentFacility!=='undefined')?currentFacility:null;
-    if(!fac||fac.is_demo){t22mShowClosed('nohome');return;}
+    if(fac&&fac.is_demo){t22mShowClosed('nohome');return;}
+    if(!fac){
+      // No home yet usually means the app is still loading it, not that there is none.
+      // Showing "isn't open for this home" for that second was a false alert (Eli,
+      // 2026-12-17, video). Wait; if there is still no home, the screen is right.
+      if(window.t22mNoHomeWaited){t22mShowClosed('nohome');}
+      else if(!window.t22mNoHomeTimer)window.t22mNoHomeTimer=setTimeout(function(){window.t22mNoHomeTimer=null;window.t22mNoHomeWaited=true;t22MarPageGuard();},5000);
+      return;
+    }
     var st=(typeof t22BinderGateState!=='undefined')?t22BinderGateState:null;
     if(!st||st.fid!==fac.id)return;  // this home's gates are still being read — refreshT22BinderGate() re-runs this guard when they land
     if(st.passed){t22mHideClosed();return;}
