@@ -11689,6 +11689,7 @@ Three things that hold whatever the question is:
    - "More" (tap it to unfold): Phone alerts, Add new facility, Start Your Home (steps for a home that is not licensed yet), Lessons (lessons you write for your own staff), Audit log (who changed what), Partners, Walkthrough (a written step-by-step guide to the app), Follow Title22, Idle screen, Ask Tello (this chat as a full page).
    - In a trainer's practice class (a trainer, or a student who joined with a class link) the menu is shorter: Lessons, My own home, My classroom (back to the class), Account, Log out. On the Lessons tab a trainer sees "Class link", "Load starter lessons" and "+ New Lesson", and on each lesson "Preview" and "Results". Lesson answers are practice only and never a training record.
    - On a computer, "Hide menu" tucks the left menu away and the small arrow brings it back.
+   - The practice class (6): a trainer shares the class link (Lessons, "Class link", "Share to students" or "Copy link", which can be turned off there); students sign up or sign in and land in the class. A student opens Lessons, reads a lesson as short cards, answers one question at a time and sees right away whether it was right and why, then gets a score and what they missed; "Try again" shuffles the choices and can be repeated. A trainer writes lessons with "+ New Lesson" and "+ New Question" (the "Why this is the answer" box is what students see), or "Load starter lessons"; "Preview" shows what students see and saves nothing; "Draft with Tello" suggests questions from the reading for the trainer to pick; "Results" shows who took part, the average score, the questions most missed and who has not tried it. Lesson answers are practice only: never a training record, no hours, no credit; real hours are logged on the Training tab. Say nothing about what a regulation requires.
    - After 5 idle minutes the screen locks and shows picture slides (touch it for the PIN); an administrator or supervisor types the menu, activities and notice under Idle screen, inside "More" in the account menu (kept on that device only); the person's 4-digit PIN opens it where they left off. Forgot the PIN: "Sign out" on the lock screen, sign in again and set a new one.
    Some people do not see every item: what shows depends on their role in the home. If they cannot find something on this list, say their role may not include it and to ask the home's administrator. Only name screens and buttons from this list or from the rules above. If you are not sure where something is, say so; never guess a path.
 `;
@@ -12333,6 +12334,8 @@ function renderTelloDock(){
   }
   const tcard=t22TrainerCardHtml();
   if(tcard){const g=document.createElement('div');g.innerHTML=tcard;box.appendChild(g.firstElementChild);}
+  const cq=t22ClassQuestionsHtml();
+  if(cq){const g=document.createElement('div');g.innerHTML=cq;box.appendChild(g.firstElementChild);}
   if(telloGuideWanted()){
     const g=document.createElement('div');
     g.innerHTML=telloGuideHtml();
@@ -14642,6 +14645,49 @@ async function t22CopyClassLink(){
     await navigator.clipboard.writeText(t22ClassMessage(i.link,i.hasCode));
     t22Toast('Message copied. Paste it to your students.');
   }catch(e){t22Toast('Could not copy. Use Copy link on the Lessons page.');}
+}
+// ── Sample questions inside the practice class (Eli, 2026-12-17) ────────────
+// Tap a question and Tello answers at once. The answers are written here, in the
+// page: no AI call, nothing sent, and they say only what the app does (never
+// what a regulation requires). Typed questions still go to Tello as usual.
+// If a label or a step in Lessons changes, change the answer in the same PR.
+const T22_CLASS_Q={
+  trainer:[
+    ['How do students join my class?','Send them your class link. Open **Lessons**, tap **Class link**, then **Share to students** or **Copy link**. They sign up or sign in and land in your practice class. With your trainer code on the end, new students also get the 90-day free trial. You can turn the link off from the same place.'],
+    ['How do I make my own lesson?','Open **Lessons** and tap **+ New Lesson**. Give it a title and the reading, then save. Open the lesson and tap **+ New Question** for each one: write the question, the choices, and mark the right one. What you type in **Why this is the answer** is what students see right after they answer. Or tap **Load starter lessons** to begin from ready-made ones and edit them.'],
+    ['Can I see what my students see?','Yes. On a lesson, tap **Preview**. You go through it just as a student does, and nothing is saved.'],
+    ['Can Tello write questions for me?','Yes. Open a lesson\u2019s questions and tap **Draft with Tello**. I suggest questions from the lesson\u2019s reading. You tick the ones you want and can edit them. I stay with what the reading says and keep out names and medical details. Read each one before your students see it.'],
+    ['How do I see which questions my class missed?','Tap **Results** on the lesson. At the top: how many students took part, the attempts and the average score. Under it, the questions the class missed most with the right answer, and who has not tried it yet. Every submission is listed below, newest first. It is not a ranking of students.'],
+    ['Do lesson results count as training hours?','No. Lessons are practice only. They never make a training record and add no hours. Real training hours are logged on the **Training** tab.'],
+    ['How do I get back to my classroom?','Open the account menu (on a phone, the round button with your initial, top right) and tap **My classroom**. It takes you back to the class from your own home.']
+  ],
+  student:[
+    ['How do I start a lesson?','Open **Lessons** in the menu and tap a lesson. You read it as short cards, then answer one question at a time.'],
+    ['What if I get a question wrong?','You see right away that it was wrong, what the right answer is, and why. At the end you get your score and a list of what you missed.'],
+    ['Can I take a lesson again?','Yes, as many times as you like. **Try again** shuffles the choices.'],
+    ['Who can see my results?','Your trainer can see your score, when you took it and your sign-in email, under their Results. Other students cannot see yours.'],
+    ['Do lessons count as training hours?','No. They are practice only and never a training record. Real training hours are logged on the **Training** tab of your own home.'],
+    ['How do I add my own home?','When you are ready, open the account menu and tap **My own home**. Your first home stays free, with no time limit.'],
+    ['How do I get back to my class?','Open the account menu (on a phone, the round button with your initial, top right) and tap **My classroom**.']
+  ]
+};
+function t22ClassQuestionsHtml(){
+  const kind=t22ClassViewKind();
+  const list=kind&&T22_CLASS_Q[kind];
+  if(!list)return '';
+  const chips=list.map((q,i)=>'<button type="button" class="btn btn-outline" style="font-size:13px;padding:8px 12px;text-align:left;margin:0 6px 6px 0" onclick="t22ClassAsk('+i+')">'+esc(q[0])+'</button>').join('');
+  return '<details class="t22-classq" '+(telloDockMessages.length?'':'open')+' style="border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;background:#fff">'
+    +'<summary style="font-weight:700;cursor:pointer;color:var(--t22-ink,#111827)">Ask me about the class</summary>'
+    +'<div style="font-size:12px;color:var(--text2);margin:6px 0 8px">Tap one and I answer. You can also type your own question.</div>'+chips+'</details>';
+}
+function t22ClassAsk(i){
+  const kind=t22ClassViewKind();
+  const q=kind&&T22_CLASS_Q[kind]&&T22_CLASS_Q[kind][i];
+  if(!q)return;
+  telloDockMessages.push({role:'user',content:q[0]},{role:'assistant',content:q[1]});
+  writeTelloDockHistory();
+  renderTelloDock();
+  try{track('tello_class_question',{kind:kind,i:i});}catch(e){}
 }
 function t22TrainerCardHtml(){
   if(t22ClassViewKind()!=='trainer'||t22Joined===null)return '';
