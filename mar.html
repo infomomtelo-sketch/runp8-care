@@ -1081,6 +1081,87 @@
   @media(max-width:560px){#t22-marnav{grid-template-columns:1fr 1fr}}
   /* The setup bubble belongs to the main app, not the MAR page. */
   #td-nudge{display:none!important}
+
+/* Title/name hierarchy (Eli, 2026-12-17): names, subject lines and titles
+     were the same size and colour as body text, so nothing read as a title.
+     Titles and names are now near-black (#111827, 17.7:1 on white) and BOLD,
+     larger than body text. Blue was tried first and dropped: bold blue reads
+     as a link, and in this app real links and buttons are teal or button-shaped.
+     Colour is kept for meaning: red/amber for expired and due, green for the
+     thin accent bar on a card that has a title. Body text unchanged. */
+  :root{--t22-ink:#111827}
+  .page-header h1{font-size:1.65rem;font-weight:800;color:var(--t22-ink);line-height:1.15}
+  .card-title{font-size:1.125rem;font-weight:800;color:var(--t22-ink);line-height:1.3}
+  .modal-header h3{font-size:1.125rem;font-weight:800;color:var(--t22-ink);line-height:1.3}
+  .checklist-section-title{font-size:14px;font-weight:800;color:var(--t22-ink)}
+  .checklist-title{font-size:15px;font-weight:700;color:var(--t22-ink);line-height:1.35}
+  .doc-slot-title{font-size:15px;font-weight:700;color:var(--t22-ink)}
+  .fm-group h3{font-size:1.125rem;font-weight:800;color:var(--t22-ink)}
+  .fm-name{font-size:16px;font-weight:700;color:var(--t22-ink)}
+  .lh-title{color:var(--t22-ink)}
+  .lh-step-title{font-size:19px;font-weight:700;color:var(--t22-ink)}
+  .t22-tile b{font-size:17px;color:var(--t22-ink)}
+  .t22-tiles-big .t22-tile b{color:#fff}
+  .alert-text strong{font-size:14px;font-weight:700;color:var(--t22-ink)}
+  .t22-name{font-size:1.0625rem;font-weight:800;color:var(--t22-ink);line-height:1.3;overflow-wrap:anywhere}
+  .t22-block-title{font-size:1rem;font-weight:800;color:var(--t22-ink);line-height:1.3;overflow-wrap:anywhere}
+  .t22-course-name{font-weight:700;color:var(--t22-ink)}
+  @media(max-width:640px){
+    .page-header h1{font-size:1.35rem}
+    .card-title,.modal-header h3,.fm-group h3{font-size:1.0625rem}
+  }
+  /* Classroom boundary: trainers' lessons keep their exact old look. */
+  #tab-lessons .page-header h1{font-size:1.4rem;font-weight:700;color:inherit;line-height:inherit}
+  #tab-lessons .modal-header h3{font-size:1rem;font-weight:700;color:inherit;line-height:inherit}
+  @media(max-width:640px){#tab-lessons .page-header h1{font-size:1.1rem}}
+
+  /* Light gray page + darker gray sentences (Eli, 2026-12-17): the page
+     behind the cards was near-white #F8F7F4, so white cards barely lifted,
+     and sentences sat in medium gray #5F5E5A. App pages now sit on light
+     gray #F3F4F6, cards/sheets stay white, sentence text unifies to dark
+     gray #1F2937 with muted text #4B5563 (was #5F5E5A). Contrast:
+     #1F2937 14.68:1 on white, 13.34:1 on #F3F4F6; #4B5563 7.56:1 on
+     white, 6.87:1 on #F3F4F6. Titles and names are near-black #111827 (15.4:1 on the gray). Scoped to #page-app and app
+     sheets only: signed-out landing/auth keep their exact old colours,
+     dark surfaces (score banner, big tiles) are untouched, and trainers'
+     lessons keep their old text colours via the revert below. */
+  #page-app,
+  .modal-overlay:not(#lesson-modal):not(#lesson-question-modal):not(#trainer-q-modal):not(#card-preview){
+    --gray-bg:#F3F4F6;--gray-light:#E5E7EB;
+    --text:#1F2937;--text2:#4B5563;--gray:#4B5563;--border:#D7DEE8;
+    color:var(--text);
+  }
+  #page-app .app-shell,#page-app .main-content,#page-app .sidebar{background:var(--gray-bg)}
+  #page-app .card,#page-app .stat-card{box-shadow:0 1px 3px rgba(31,41,55,.07)}
+  #page-app .card:has(>.card-title){border-top:4px solid var(--green)}
+  #tab-lessons .card:has(>.card-title){border-top:1px solid var(--border)}
+  /* Classroom boundary: lesson text keeps its exact old colours. */
+  #tab-lessons{--gray-bg:#F8F7F4;--gray-light:#F1EFE8;--text:#1a1a18;--text2:#5F5E5A;--gray:#5F5E5A;--border:#e0ddd6;color:var(--text)}
+
+  /* ===== MAR + ADL look (Eli, 2026-12-17: "doesn't look the same as what we just updated") =====
+     The binder screens kept the old serif page titles, dark-teal section headings
+     and white page. They now use the same near-black bold titles, green accent bar
+     and light-gray page as the rest of the app (block above). */
+  .t22b .page-title{color:var(--t22-ink);font-weight:800}
+  .t22b .tilegroup>h2,.t22b .passhead,.t22b .striphead{color:var(--t22-ink);font-weight:800}
+  .t22b .tile span{color:var(--t22-ink);font-weight:700}
+  .t22b .pagebar b{color:var(--t22-ink);font-weight:800}
+  .t22b .passwrap,.t22b .todaystrip,.t22b .addbox{background:#fff;border-top:4px solid var(--green)}
+  /* The four page cards stay on screen while the page scrolls (Eli, 2026-12-17).
+     They sit under the app bar (--t22-navh is measured in t22MarNav). Compact, in
+     one row even on a phone, and the active one carries the green bar. */
+  #t22-marnav{position:sticky;top:var(--t22-navh,65px);z-index:60;background:var(--gray-bg,#F3F4F6);padding:8px 0 10px;margin:-8px 0 8px;gap:8px}
+  #t22-marnav button{min-height:58px;gap:4px;padding:6px 4px;border:1px solid var(--border,#D7DEE8);border-top:4px solid transparent;border-radius:14px;background:#fff;color:var(--t22-ink);font-size:14px;font-weight:800;box-shadow:0 1px 3px rgba(31,41,55,.07)}
+  #t22-marnav button svg.ic{width:26px;height:26px;padding:5px;background:var(--green)}
+  #t22-marnav button.on{border-color:var(--border,#D7DEE8);border-top-color:var(--green);background:var(--green-light)}
+  @media(max-width:560px){
+    #t22-marnav{grid-template-columns:repeat(4,1fr);gap:6px}
+    #t22-marnav button{font-size:11.5px;min-height:54px;padding:5px 2px;border-radius:12px;line-height:1.15}
+    #t22-marnav button svg.ic{width:22px;height:22px;padding:4px}
+  }
+  /* Sticky needs no scrolling ancestor: .main-content is overflow:auto but never
+     scrolls itself, which would pin the cards to it instead of the window. */
+  .main-content:has(#t22-marnav[style*="grid"]){overflow-x:clip;overflow-y:visible}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2a8582694cd940e189c47986d7068ca6"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -8666,10 +8747,16 @@ async function resendEmailConfirmation(btn){
   if(msg){msg.style.display='block';msg.textContent=error?authErrorText(error,'Could not send the email — please try again or email hello@title-22.com'):'Confirmation email sent to '+currentUser.email+'. It can take a minute — check spam too.';}
 }
 
+// The page cards stick under the app bar, so they need its height (it wraps on a phone).
+function t22MarNavTop(){
+  try{const nv=document.getElementById('main-nav');if(nv)document.documentElement.style.setProperty('--t22-navh',nv.offsetHeight+'px');}catch(e){}
+}
+window.addEventListener('resize',t22MarNavTop);
 // The four MAR + ADL pages as big tiles above the page (not in the menu).
 function t22MarNav(name){
   const bar=document.getElementById('t22-marnav');if(!bar)return;
   const ids=['mar','medications','daily','residents'];
+  t22MarNavTop();
   const allowed=allowedTabs();
   let any=false;
   ids.forEach(t=>{
