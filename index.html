@@ -1974,6 +1974,7 @@
               <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><input type="radio" name="lq-correct" id="lq-correct-2" value="2" style="width:auto;flex-shrink:0" aria-label="Choice 3 is correct"/><input type="text" id="lq-choice-2" placeholder="Choice 3 (optional)"/></div>
               <div style="display:flex;align-items:center;gap:10px"><input type="radio" name="lq-correct" id="lq-correct-3" value="3" style="width:auto;flex-shrink:0" aria-label="Choice 4 is correct"/><input type="text" id="lq-choice-3" placeholder="Choice 4 (optional)"/></div>
             </div>
+            <div class="form-group"><label>Why this is the answer <span style="font-weight:400;color:var(--text2)">&mdash; shown to the student right after they answer (optional)</span></label><textarea id="lq-why" rows="3" placeholder="One or two plain sentences. Say how to do it, not what a regulation requires." style="resize:vertical"></textarea></div>
             <div class="form-group"><label>Sort order</label><input type="number" id="lq-sort" value="0"/></div>
             <div class="modal-footer"><button class="btn btn-outline" onclick="closeQuestionModal()">Cancel</button><button class="btn btn-primary" onclick="saveQuestion()">Save</button></div>
           </div>
@@ -15757,6 +15758,7 @@ async function toggleClassLink(action){
 async function loadLessons(){
   const el=lessonsEl();
   if(!el)return;
+  const ln0=document.getElementById('lessons-note');if(ln0)ln0.style.display='';
   if(!demoMode&&t22IsStaffLogin()){el.innerHTML='';return;} // classroom lessons are not for staff
   lessonOpenId=null;
   const newBtn=document.getElementById('lesson-new-btn');
@@ -16056,6 +16058,54 @@ Decide for yourself whether that is worth keeping. You have used it for a term \
 // Until that migration runs the `starter` column does not exist; the insert
 // retries without it (PGRST204 / 42703) rather than failing the whole set.
 let starterLessonsLoading=false;
+// The reason shown right after a student answers a starter question. Keyed by
+// the question's exact prompt. Same rule as the starters themselves: how to DO
+// things in this system, never what a regulation requires. A trainer can edit
+// or replace any of these under Questions.
+const LESSON_WHY={
+'Where does a staff member\u2019s TB clearance belong?':'Staff documents live on the staff member. Filed there, the app can watch the date and warn you before it lapses. Filed anywhere else, nothing is watching it.',
+'A certification is about to expire. What does Title22 do?':'It flags the date so you can arrange the renewal. It does not renew anything and it does not contact the issuer. The renewal is yours to book.',
+'You are writing an incident description. What goes in it?':'Say what happened and identify it by room or shift. Names, birth dates and record numbers do not belong in a free-text box.',
+'One two-hour in-service, six staff. How many times do you enter it?':'One session with six attendees marked keeps the hours matching the sign-in sheet. Six separate entries would make the same two hours look like twelve.',
+'You have added a new caregiver but left the hire date blank. What happens?':'Training deadlines are counted from the hire date. With it blank, the app has nothing to count from.',
+'What is an empty certificate slot on a staff card telling you?':'An empty slot is not an error. It marks the next thing to chase, which is exactly what the card is for.',
+'Where do you record that a new hire attended orientation training?':'Record it as a training session and mark that person present, so it sits with their own training record.',
+'Who issues the certificate that proves a clearance?':'The clinic, school or course provider issues the proof. Title22 files it and watches the date.',
+'What does the compliance score represent?':'It is the share of your checklist items marked met. It is a worklist, not a prediction and not a rating from the licensing agency.',
+'The 90-day export shows a TB date for every caregiver. What does that prove?':'The export shows what was entered. It does not verify that a clearance is genuine, and nobody has approved it by it being there.',
+'Where do you look first for the documents an analyst may ask to see?':'Start where the files and dates are kept: the Documents tab and the staff member\u2019s own record.',
+'Does keeping Title22 current guarantee a good inspection outcome?':'Current records are easy to find. That is all they do. No score or export decides an inspection or guarantees one.',
+'Can you admit a new resident in this practice facility?':'The practice roster is fixed on purpose. You cannot add, edit or delete a resident in it.',
+'Why is the practice roster fixed?':'With no way to type a name in, no real person\u2019s information can end up in the practice class.',
+'Which admission form is completed by a physician rather than by you?':'LIC 602A is the physician\u2019s report, so a physician completes it rather than you.',
+'Which one has no CDSS form at all?':'The ISP is written by your own facility, so there is no state form to link to.',
+'What does Title22 do with the admission forms?':'It links to the issuing agency\u2019s copy. It does not fill the forms in, submit them or score anyone on them.',
+'In the sample facility, whose TB clearance is already overdue?':'Daniel Reyes\u2019s TB date has passed in the sample, which is why his card shows it as expired.',
+'Whose CPR card expires within the month?':'James Carter\u2019s CPR date is coming up, which is why his card shows it in amber.',
+'A clearance that was never completed and one that expired last week. Which is usually slower to put right?':'A clearance never completed means starting the whole process. One that just lapsed is usually a renewal, which is quicker.',
+'Reading the seeded fall incident, what does the description NOT contain?':'A good description gives the time, what was found and what was done. A name and date of birth do not belong in it.',
+'Why are the gaps in the sample facility there?':'They are planted on purpose, each modelled on a gap homes really have, so you can practise finding it.',
+'You ran one session for six staff. How is it recorded?':'One session with six attendees marked. That is how the hours keep matching the sign-in sheet.',
+'Why is a statement of the content covered required on a session?':'A record that says what was taught is worth more than one that only says people attended. Ask your own licensing analyst what they expect on a session record.',
+'A requirement shows its hours met but is still not complete. What is likely?':'Hours are only one part. A requirement can also have a minimum inside it, such as a topic, that is still unmet.',
+'A session is logged with no trainer recorded. What happens?':'The session is kept, and the printed record notes that it carries no criterion for who taught it.',
+'What does the readiness score count?':'Checklist items ticked, divided by the total. Nothing more.',
+'You delete a checklist item you cannot complete. What happens to the score?':'Removing an item shrinks the total, so the score rises without anything being done. Delete only what truly does not apply.',
+'When should an item be ticked?':'Tick it when the thing itself is done, not when you plan to do it.',
+'Your score is 100%. What does that mean?':'A full score means everything on your list is ticked. It does not mean the list covers everything, and it is not the same as being compliant.',
+'Which of these can Tello see?':'She works from what is recorded in your home, such as staff certificates and their dates. She cannot see billing details, passwords or the audit log.',
+'You ask Tello for a deadline and she is not certain. What does she do?':'She says she is not certain and tells you who can confirm, instead of guessing.',
+'You type a date of birth into the question box. What happens?':'The box refuses identifying details such as a date of birth. Describe the situation by room or shift instead.',
+'Which is a good question for Tello?':'Ask about what is recorded in your home. She cannot predict an inspection or say what an analyst will accept, and she does not advise on medication.',
+'Who issues the TB clearance you file against a staff member?':'The clinic, physician or pharmacy that read the test issues the result. Title22 only files it.',
+'You upload a CPR card but leave the date blank. What is the consequence?':'The date is what the reminder runs on. With none, nothing is watching that card.',
+'Why does the app not tell you how long each document stays valid?':'Those rules differ by document and they change. A figure printed in the app would be trusted and stop being checked, so it sends you to your analyst instead.',
+'Which is easiest to miss when reviewing a staff file?':'A file with no date looks fine and sets no reminder, so it is the easiest to miss. An empty slot is at least visible.',
+'What carries over from this classroom to your own facility?':'The practice records stay here. What you take with you is the method: where each thing goes and how it is kept.',
+'What does a readiness score tell you?':'It lists which recorded items are met, as a worklist. It is not a verdict on compliance or on what an analyst will decide.',
+'Which of these does the system do for you?':'It tells you what is missing or about to lapse. It does not renew, submit or confirm anything for you.'
+};
+
 async function loadStarterLesson(btn){
   if(!currentFacility||!currentUser)return;
   if(!canEdit()){alert('You do not have permission to add a lesson.');return;}
@@ -16068,7 +16118,7 @@ async function loadStarterLesson(btn){
   if(haveErr){alert('Could not check the lessons already here: '+haveErr.message);return;}
   const existing=new Set((have||[]).map(r=>r.title));
   const set=LESSON_STARTERS.filter(l=>(!l.marOnly||showMAR)&&!existing.has(l.title));
-  let added=0,starterCol=true;
+  let added=0,starterCol=true,whyCol=true;
   for(let i=0;i<set.length;i++){
     const l=set[i];
     const row={
@@ -16104,7 +16154,13 @@ async function loadStarterLesson(btn){
     const qs=l.questions.map((q,n)=>({
       lesson_id:made.id,prompt:q.prompt,choices:q.choices,correct_index:q.correct_index,sort_order:n
     }));
-    const{error:qErr}=await sb.from('title22_lesson_questions').insert(qs);
+    // The "why" column arrives with 2026-12-17_title22_lesson_explanations.sql.
+    // Until it is run, the questions are added without it rather than not at all.
+    let{error:qErr}=await sb.from('title22_lesson_questions').insert(whyCol?qs.map((q,n)=>({...q,explanation:LESSON_WHY[l.questions[n].prompt]||null})):qs);
+    if(qErr&&whyCol&&(qErr.code==='PGRST204'||qErr.code==='42703')){
+      whyCol=false;
+      ({error:qErr}=await sb.from('title22_lesson_questions').insert(qs));
+    }
     if(qErr){
       await sb.from('title22_lessons').delete().eq('id',made.id);
       alert('Could not add the questions for "'+l.title+'", so it was not kept: '+qErr.message);
@@ -16183,7 +16239,8 @@ function renderLessonsList0(){
     const actions=owner
       ?`<button class="btn btn-outline" style="font-size:12px;padding:4px 8px" onclick="showLessonModal('${esc(l.id)}')">Edit</button>
         <button class="btn btn-outline" style="font-size:12px;padding:4px 8px" onclick="openLessonQuestions('${esc(l.id)}')">Questions</button>
-        <button class="btn btn-outline" style="font-size:12px;padding:4px 8px" onclick="openLessonResults('${esc(l.id)}')">Results</button>`
+        <button class="btn btn-outline" style="font-size:12px;padding:4px 8px" onclick="openLessonResults('${esc(l.id)}')">Results</button>
+        <button class="btn btn-primary" style="font-size:12px;padding:4px 8px" onclick="openLessonTake('${esc(l.id)}',true)">Preview</button>`
       :`<button class="btn btn-primary" style="font-size:12px;padding:4px 8px" onclick="openLessonTake('${esc(l.id)}')">Open</button>`;
     return `<div class="card" style="margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
@@ -16264,6 +16321,7 @@ function renderLessonQuestions(){
         <div style="flex:1;min-width:200px">
           <div style="font-weight:600">${esc(q.prompt||'')}</div>
           ${choices||'<div style="font-size:13px;color:var(--text2);margin-top:2px">No choices on this question.</div>'}
+          ${q.explanation?`<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.5"><strong>Why:</strong> ${esc(q.explanation)}</div>`:'<div style="font-size:12px;color:var(--text2);margin-top:6px;font-style:italic">No \u201cwhy\u201d yet \u2014 students only see right or wrong.</div>'}
         </div>
         <div style="display:flex;gap:8px">
           <button class="btn btn-outline" style="font-size:12px;padding:4px 8px" onclick="showQuestionModal('${esc(q.id)}')">Edit</button>
@@ -16275,8 +16333,8 @@ function renderLessonQuestions(){
   el.innerHTML=lessonBackBtn()+
     `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <h2 style="font-size:18px;margin:0">${esc(l?l.title:'Lesson')} &mdash; questions</h2>
-      <button class="btn btn-primary" style="font-size:13px" onclick="showQuestionModal()">+ New Question</button>
-    </div>`+rows;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline" style="font-size:13px" onclick="lessonDraftToggle()">Draft with Tello</button><button class="btn btn-primary" style="font-size:13px" onclick="showQuestionModal()">+ New Question</button></div>
+    </div><div id="lq-draft"></div>`+rows;
 }
 
 function showQuestionModal(id){
@@ -16291,6 +16349,7 @@ function showQuestionModal(id){
     document.getElementById('lq-choice-'+i).value=choices[i]!==undefined?String(choices[i]):'';
     document.getElementById('lq-correct-'+i).checked=!!q&&q.correct_index===i;
   }
+  document.getElementById('lq-why').value=q?(q.explanation||''):'';
   document.getElementById('lq-sort').value=q?(q.sort_order??0):nextSort;
   document.getElementById('lesson-question-modal').classList.add('open');
 }
@@ -16314,13 +16373,19 @@ async function saveQuestion(){
   if(choices.length<2){alert('A question needs at least two choices.');return;}
   if(correct<0){alert('Mark which choice is the correct one.');return;}
   const payload={prompt:qPrompt,choices,correct_index:correct,sort_order:parseInt(document.getElementById('lq-sort').value,10)||0};
-  let error;
-  if(lessonQuestionEditId){
-    ({error}=await sb.from('title22_lesson_questions').update(payload).eq('id',lessonQuestionEditId));
-  }else{
-    ({error}=await sb.from('title22_lesson_questions').insert({...payload,lesson_id:lessonOpenId}));
+  const whyText=document.getElementById('lq-why').value.trim();
+  const save=p=>lessonQuestionEditId
+    ?sb.from('title22_lesson_questions').update(p).eq('id',lessonQuestionEditId)
+    :sb.from('title22_lesson_questions').insert({...p,lesson_id:lessonOpenId});
+  let{error}=await save({...payload,explanation:whyText||null});
+  let noWhyCol=false;
+  if(error&&(error.code==='PGRST204'||error.code==='42703')){
+    // The database update for the "why" box has not been run yet.
+    noWhyCol=true;
+    ({error}=await save(payload));
   }
   if(error){alert('Error: '+error.message);return;}
+  if(noWhyCol&&whyText)alert('Saved, but without the "why" text: the database update for it has not been run yet. Ask the Title22 team to run 2026-12-17_title22_lesson_explanations.sql.');
   closeQuestionModal();
   await refreshLessonQuestions();
 }
@@ -16329,6 +16394,104 @@ async function deleteQuestion(id){
   const{error}=await sb.from('title22_lesson_questions').delete().eq('id',id);
   if(error){alert('Error: '+error.message);return;}
   await refreshLessonQuestions();
+}
+
+// ----- trainer: draft questions with Tello -----
+// Tello writes DRAFTS from the lesson's own reading (and a note from the
+// trainer). Nothing reaches a student until the trainer ticks it and adds it,
+// and every draft can be edited afterwards under Questions. The prompt keeps
+// her to the reading: no regulation, deadline or hour count that the reading
+// does not itself contain. The reading and the note are checked for identifying
+// details before anything is sent.
+let lessonDrafts=[];
+function lessonDraftToggle(){
+  const box=document.getElementById('lq-draft');
+  if(!box)return;
+  if(box.dataset.open==='1'){box.dataset.open='0';box.innerHTML='';return;}
+  box.dataset.open='1';
+  box.innerHTML=`<div class="card" style="margin-bottom:12px">
+    <div style="font-weight:700;margin-bottom:4px">Draft questions with Tello</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:10px">She writes from this lesson&rsquo;s reading. You decide what is kept. Check every answer against your own materials before students see it.</div>
+    <div class="form-group"><label>Anything she should focus on? <span style="font-weight:400;color:var(--text2)">(optional)</span></label><textarea id="lqd-note" rows="2" placeholder="e.g. emphasise the difference between a flag and a renewal" style="resize:vertical"></textarea></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <select id="lqd-n" style="width:auto"><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span style="font-size:13px">questions</span>
+      <button class="btn btn-primary" id="lqd-go" style="font-size:13px" onclick="lessonDraftRun()">Write the draft</button>
+    </div>
+    <div id="lqd-out" style="margin-top:12px"></div>
+  </div>`;
+}
+function lessonDraftParse(text){
+  const a=text.indexOf('{'),b=text.lastIndexOf('}');
+  if(a<0||b<=a)return [];
+  let j;try{j=JSON.parse(text.slice(a,b+1));}catch(e){return [];}
+  const out=[];
+  for(const q of (j&&j.questions)||[]){
+    if(!q||typeof q.prompt!=='string'||!Array.isArray(q.choices))continue;
+    const choices=q.choices.map(c=>String(c).trim()).filter(Boolean).slice(0,4);
+    const ci=Number.isInteger(q.correct_index)?q.correct_index:-1;
+    if(choices.length<2||ci<0||ci>=choices.length)continue;
+    out.push({prompt:q.prompt.trim().slice(0,400),choices:choices.map(c=>c.slice(0,200)),correct_index:ci,why:String(q.why||'').trim().slice(0,500)});
+  }
+  return out;
+}
+async function lessonDraftRun(){
+  const l=lessonById(lessonOpenId);
+  const note=(document.getElementById('lqd-note')||{value:''}).value.trim();
+  const n=parseInt((document.getElementById('lqd-n')||{value:'4'}).value,10)||4;
+  const body=(l&&l.body||'').trim();
+  if(!body&&!note){alert('This lesson has no reading yet. Write the reading first, or tell Tello what to focus on.');return;}
+  const found=[...t22PhiScan(body),...t22PhiScan(note)];
+  if(found.length){alert('Not sent. The reading or note contains '+found.join(', ')+'. Take identifying details out first.');return;}
+  const out=document.getElementById('lqd-out'),go=document.getElementById('lqd-go');
+  if(go)go.disabled=true;
+  if(out)out.innerHTML='<div style="font-size:13px;color:var(--text2)">Tello is writing&hellip;</div>';
+  const system=`You write multiple-choice practice questions for a classroom that teaches people to run a licensed care home using record-keeping software.
+Rules, all of them strict:
+- Base every question ONLY on the reading provided. If the reading does not say it, do not ask it.
+- State no law, regulation, deadline, number of hours, or what an inspector or analyst accepts unless that exact point is in the reading.
+- Never use a real person's name, a resident's details, or medical or medication information.
+- Each question: one clear scenario or fact, exactly 4 choices, exactly one correct. Wrong choices must be plausible, not silly, and similar in length to the right one.
+- Each question gets "why": one or two plain sentences explaining the right answer so a student who got it wrong learns from it.
+- Return JSON only, no other text: {"questions":[{"prompt":"","choices":["","","",""],"correct_index":0,"why":""}]}
+- Vary which position holds the correct answer.`;
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    const res=await fetch(AI_WORKER,{method:'POST',headers:{'Content-Type':'application/json',...(session?{'Authorization':'Bearer '+session.access_token}:{})},body:JSON.stringify({
+      system,messages:[{role:'user',content:`Lesson title: ${l?l.title:''}\n\nReading:\n${body||'(none written yet)'}\n\n${note?'Trainer note: '+note+'\n\n':''}Write ${n} questions.`}]})});
+    const data=await res.json();
+    const text=data.content&&data.content[0]&&data.content[0].text;
+    if(!text){if(out)out.innerHTML='<div style="font-size:13px;color:var(--red)">'+esc(aiErrorText(data,res.status))+'</div>';return;}
+    lessonDrafts=lessonDraftParse(text);
+    if(!lessonDrafts.length){if(out)out.innerHTML='<div style="font-size:13px;color:var(--red)">Tello&rsquo;s draft could not be read. Try again.</div>';return;}
+    lessonDraftShow();
+  }catch(e){
+    if(out)out.innerHTML='<div style="font-size:13px;color:var(--red)">Tello is unavailable right now. Try again in a moment.</div>';
+  }finally{if(go)go.disabled=false;}
+}
+function lessonDraftShow(){
+  const out=document.getElementById('lqd-out');
+  if(!out)return;
+  out.innerHTML=lessonDrafts.map((q,i)=>`<label style="display:block;border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-bottom:8px;cursor:pointer">
+    <div style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="lqd-k-${i}" checked style="width:auto;margin-top:3px;flex-shrink:0"/>
+    <div style="flex:1"><div style="font-weight:600">${esc(q.prompt)}</div>
+    ${q.choices.map((c,ci)=>`<div style="font-size:13px;margin-top:2px;color:${ci===q.correct_index?'var(--green)':'var(--text2)'}">${ci===q.correct_index?'&#10003; ':'&nbsp;&nbsp;&nbsp;'}${esc(c)}</div>`).join('')}
+    ${q.why?`<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.5"><strong>Why:</strong> ${esc(q.why)}</div>`:''}</div></div></label>`).join('')+
+    `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" style="font-size:13px" onclick="lessonDraftAdd()">Add ticked questions</button><button class="btn btn-outline" style="font-size:13px" onclick="lessonDraftRun()">Write a different draft</button></div>
+     <div style="font-size:12px;color:var(--text2);margin-top:8px">Added questions can be edited or deleted afterwards.</div>`;
+}
+async function lessonDraftAdd(){
+  if(!isFacilityOwner()){alert('Only the trainer who owns this facility can add questions.');return;}
+  const picked=lessonDrafts.filter((q,i)=>{const c=document.getElementById('lqd-k-'+i);return c&&c.checked;});
+  if(!picked.length){alert('Tick at least one question.');return;}
+  const start=lessonQuestions.length?Math.max(...lessonQuestions.map(x=>x.sort_order||0))+1:0;
+  const rows=picked.map((q,n)=>({lesson_id:lessonOpenId,prompt:q.prompt,choices:q.choices,correct_index:q.correct_index,sort_order:start+n}));
+  let{error}=await sb.from('title22_lesson_questions').insert(rows.map((r,n)=>({...r,explanation:picked[n].why||null})));
+  let noWhy=false;
+  if(error&&(error.code==='PGRST204'||error.code==='42703')){noWhy=true;({error}=await sb.from('title22_lesson_questions').insert(rows));}
+  if(error){alert('Could not add the questions: '+error.message);return;}
+  lessonDrafts=[];
+  await refreshLessonQuestions();
+  if(noWhy)alert('Added, but without the "why" text: the database update for it has not been run yet.');
 }
 
 // ----- trainer: who took part -----
@@ -16380,104 +16543,184 @@ async function openLessonResults(id){
 
 // ----- student: reading and answering -----
 
-async function openLessonTake(id){
+async function openLessonTake(id,preview){
   lessonOpenId=id;
+  lsn={preview:!!preview};
   const el=lessonsEl();
   if(!el)return;
   el.innerHTML='<div class="empty">Loading...</div>';
   const{data,error}=await sb.from('title22_lesson_questions').select('*').eq('lesson_id',id).order('sort_order',{ascending:true});
   if(error){el.innerHTML=lessonBackBtn()+'<div class="empty">Could not open this lesson: '+esc(error.message)+'</div>';return;}
   lessonQuestions=data||[];
+  lessonBegin(false);
+}
+
+// ===== Taking a lesson: reading cards, one question at a time, instant why =====
+// (2026-12-17) The reading used to be one block and the questions one page with
+// a single Submit that said only right or wrong. Now: the reading is cards, each
+// question is answered on its own with the reason shown at once, a retake
+// shuffles the choices, and the end shows what was missed with the reason.
+//
+// Unchanged on purpose: an attempt is ONE insert at the end, answers stored as
+// indexes into the choices as the trainer wrote them (shuffling is display
+// only), and a lesson result is never a training record.
+let lsn=null;
+function lessonShuffle(n){
+  const a=Array.from({length:n},(_,i)=>i);
+  for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+// Paragraph per card. A very short paragraph joins the next one so a card is
+// never a single line. The first sentence is set bold when it is short, so a
+// card can be skimmed.
+function lessonCards(body){
+  const paras=String(body||'').split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
+  const out=[];
+  for(let i=0;i<paras.length;i++){
+    let p=paras[i];
+    while(p.length<70&&i+1<paras.length){i++;p+='\n\n'+paras[i];}
+    out.push(p);
+  }
+  return out;
+}
+function lessonCardHtml(p){
+  const m=p.match(/^(.{8,110}?[.!?])(\s|$)/s);
+  const head=m?m[1]:'';
+  const rest=m?p.slice(head.length):p;
+  return (head?`<strong style="font-weight:700">${esc(head)}</strong>`:'')+esc(rest);
+}
+function lessonBar(done,total){
+  let s='<div style="display:flex;gap:4px;margin:0 0 14px" aria-hidden="true">';
+  for(let i=0;i<total;i++)s+=`<div style="flex:1;height:5px;border-radius:3px;background:${i<done?'var(--green)':'var(--border)'}"></div>`;
+  return s+'</div>';
+}
+function lessonBegin(skipReading){
+  const l=lessonById(lessonOpenId);
+  const cards=lessonCards(l&&l.body);
+  const keep=lsn&&lsn.preview;
+  lsn={cards,ci:0,qi:0,preview:!!keep,
+    phase:(cards.length&&!skipReading)?'read':'ask',
+    perm:lessonQuestions.map(q=>lessonShuffle(lessonChoices(q).length)),
+    picks:lessonQuestions.map(()=>null),revealed:false,saved:null};
   renderLessonTake();
 }
-
-function renderLessonReading(l){
-  const body=(l&&l.body)?l.body:'';
-  return `<h2 style="font-size:18px;margin:0 0 12px">${esc(l?l.title:'Lesson')}</h2>
-    <div class="card" style="margin-bottom:16px"><div style="font-size:14px;line-height:1.7;white-space:pre-wrap">${body?esc(body):'<span style="color:var(--text2)">This lesson has no reading yet.</span>'}</div></div>`;
+function lessonReadNav(d){
+  if(!lsn)return;
+  lsn.ci+=d;
+  if(lsn.ci<0)lsn.ci=0;
+  if(lsn.ci>=lsn.cards.length){lsn.phase='ask';lsn.qi=0;}
+  renderLessonTake();
 }
-
+function lessonPick(k){
+  if(!lsn||lsn.phase!=='ask'||lsn.revealed)return;
+  lsn.picks[lsn.qi]=lsn.perm[lsn.qi][k];
+  lsn.revealed=true;
+  renderLessonTake();
+}
+async function lessonNext(){
+  if(!lsn)return;
+  if(lsn.qi+1<lessonQuestions.length){lsn.qi++;lsn.revealed=false;renderLessonTake();return;}
+  await lessonFinish();
+}
+function lessonSkipTo(){if(lsn){lsn.phase='ask';lsn.qi=0;renderLessonTake();}}
+async function lessonFinish(){
+  const total=lessonQuestions.length;
+  const answers=lsn.picks.slice();
+  const score=lessonQuestions.reduce((n,q,i)=>n+(answers[i]===q.correct_index?1:0),0);
+  lsn.score=score;lsn.phase='done';
+  if(lsn.preview){lsn.saved='preview';}
+  else if(canEdit()){
+    // Always an insert. A retake is a new row; an earlier attempt is never rewritten.
+    const{error}=await sb.from('title22_lesson_attempts').insert({
+      lesson_id:lessonOpenId,facility_id:currentFacility.id,user_id:currentUser.id,answers,score,total});
+    lsn.saved=error?('error:'+error.message):'ok';
+  }else{lsn.saved='viewonly';}
+  renderLessonTake();
+}
 function renderLessonTake(){
   const el=lessonsEl();
-  if(!el)return;
+  if(!el||!lsn)return;
+  const ln=document.getElementById('lessons-note');if(ln)ln.style.display='none';
   const l=lessonById(lessonOpenId);
-  // A view-only account is what you hand an inspector or a consultant, and
-  // its promise is that it cannot add anything. Submitting an attempt would
-  // write a row, so the reading and the questions are shown and the answering
-  // is not. The correct answers stay hidden either way.
-  const viewOnly=!canEdit();
-  let questions;
-  if(!lessonQuestions.length){
-    questions='<div class="empty">There are no questions on this lesson yet.</div>';
-  }else{
-    questions=lessonQuestions.map((q,i)=>{
-      const choices=lessonChoices(q).map((c,ci)=>
-        viewOnly
-          ?`<div style="font-size:14px;margin-top:8px;color:var(--text2)">${esc(c)}</div>`
-          :`<label style="display:flex;align-items:flex-start;gap:10px;font-size:14px;margin-top:8px;cursor:pointer"><input type="radio" name="la-q-${i}" value="${ci}" style="width:auto;flex-shrink:0;margin-top:3px"/><span>${esc(c)}</span></label>`
-      ).join('');
-      return `<div class="card" style="margin-bottom:8px">
-        <div style="font-weight:600">${i+1}. ${esc(q.prompt||'')}</div>
-        ${choices||'<div style="font-size:13px;color:var(--text2);margin-top:4px">This question has no choices.</div>'}
-      </div>`;
-    }).join('')+
-    (viewOnly
-      ?`<div style="font-size:13px;color:var(--text2);margin-top:12px">This is a view-only account. You can read the lesson and the questions, but you cannot submit answers.</div>`
-      :`<button class="btn btn-primary" style="font-size:13px;margin-top:8px" onclick="submitLessonAttempt()">Submit answers</button>`);
+  const title=`<h2 style="font-size:18px;margin:0 0 12px">${esc(l?l.title:'Lesson')}</h2>`;
+  const foot=`<div style="font-size:12px;color:var(--text2);margin-top:16px;line-height:1.5">Practice for class. This is not a training record, and you can answer it again as many times as you like.</div>`;
+  const prev=lsn.preview?`<div style="background:var(--amber-light,#fdf3e0);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:12px;margin-bottom:12px">Preview &mdash; this is what a student sees. Nothing you answer is saved.</div>`:'';
+  const nQ=lessonQuestions.length;
+  if(lsn.phase==='read'){
+    const total=lsn.cards.length,i=lsn.ci,last=i===total-1;
+    el.innerHTML=lessonBackBtn()+prev+title+lessonBar(i+1,total)+
+      `<div class="card" style="padding:22px 20px;margin-bottom:14px"><div style="font-size:16px;line-height:1.75;white-space:pre-wrap">${lessonCardHtml(lsn.cards[i])}</div></div>
+       <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${i+1} of ${total}</div>
+       <div style="display:flex;gap:8px;flex-wrap:wrap">
+         ${i>0?`<button class="btn btn-outline" style="font-size:14px;padding:10px 16px" onclick="lessonReadNav(-1)">Back</button>`:''}
+         <button class="btn btn-primary" style="font-size:14px;padding:10px 20px;flex:1;min-width:140px" onclick="lessonReadNav(1)">${last?(nQ?'Start the questions':'Done'):'Next'}</button>
+       </div>`+(last&&!nQ?'':'')+foot;
+    return;
   }
-  el.innerHTML=lessonBackBtn()+renderLessonReading(l)+questions;
-}
-
-async function submitLessonAttempt(){
-  if(!lessonQuestions.length)return;
-  if(!canEdit()){alert('This is a view-only account. You can read the lesson, but you cannot submit answers.');return;}
-  const answers=lessonQuestions.map((q,i)=>{
-    const picked=document.querySelector('input[name="la-q-'+i+'"]:checked');
-    return picked?parseInt(picked.value,10):null;
-  });
-  const blank=answers.filter(a=>a===null).length;
-  if(blank){alert('Answer every question first — '+blank+' still blank.');return;}
-  const total=lessonQuestions.length;
-  const score=lessonQuestions.reduce((n,q,i)=>n+(answers[i]===q.correct_index?1:0),0);
-  // Always an insert. A retake is a new row; an earlier attempt is never
-  // rewritten.
-  const{error}=await sb.from('title22_lesson_attempts').insert({
-    lesson_id:lessonOpenId,
-    facility_id:currentFacility.id,
-    user_id:currentUser.id,
-    answers,
-    score,
-    total
-  });
-  if(error){alert('Could not save your answers: '+error.message);return;}
-  renderLessonFeedback(answers,score,total);
-}
-
-function renderLessonFeedback(answers,score,total){
-  const el=lessonsEl();
-  if(!el)return;
-  const l=lessonById(lessonOpenId);
-  const rows=lessonQuestions.map((q,i)=>{
-    const choices=lessonChoices(q);
-    const mine=answers[i];
-    const right=mine===q.correct_index;
-    const mineText=choices[mine]!==undefined?esc(String(choices[mine])):'&mdash;';
-    const correctText=choices[q.correct_index]!==undefined?esc(String(choices[q.correct_index])):'&mdash;';
+  if(!nQ){
+    el.innerHTML=lessonBackBtn()+prev+title+(lsn.cards.length?'<div class="empty">That is the whole lesson. There are no questions on it yet.</div>':'<div class="empty">This lesson has no reading and no questions yet.</div>')+foot;
+    return;
+  }
+  const viewOnly=!canEdit()&&!lsn.preview;
+  if(viewOnly){
+    // A view-only account is what you hand an inspector or a consultant; it
+    // cannot add anything, so the questions are shown and not answerable.
+    el.innerHTML=lessonBackBtn()+title+lessonQuestions.map((q,i)=>`<div class="card" style="margin-bottom:8px"><div style="font-weight:600">${i+1}. ${esc(q.prompt||'')}</div>${lessonChoices(q).map(c=>`<div style="font-size:14px;margin-top:8px;color:var(--text2)">${esc(c)}</div>`).join('')}</div>`).join('')+
+      `<div style="font-size:13px;color:var(--text2);margin-top:12px">This is a view-only account. You can read the lesson and the questions, but you cannot submit answers.</div>`;
+    return;
+  }
+  if(lsn.phase==='ask'){
+    const q=lessonQuestions[lsn.qi],ch=lessonChoices(q),perm=lsn.perm[lsn.qi],pick=lsn.picks[lsn.qi];
+    const btns=perm.map((orig,k)=>{
+      let st='border:2px solid var(--border);background:var(--white)',mark='';
+      if(lsn.revealed){
+        if(orig===q.correct_index){st='border:2px solid var(--green);background:var(--green-light,#e6f4ea)';mark='<span style="color:var(--green);font-weight:700;flex-shrink:0">&#10003;</span>';}
+        else if(orig===pick){st='border:2px solid var(--red);background:var(--red-light,#fdeaea)';mark='<span style="color:var(--red);font-weight:700;flex-shrink:0">&#10007;</span>';}
+        else st='border:2px solid var(--border);background:var(--white);opacity:.55';
+      }
+      return `<button type="button" ${lsn.revealed?'disabled':''} onclick="lessonPick(${k})" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;font:inherit;font-size:15px;line-height:1.45;padding:14px 16px;border-radius:var(--radius);cursor:${lsn.revealed?'default':'pointer'};margin-top:10px;color:var(--text);${st}"><span>${esc(String(ch[orig]))}</span>${mark}</button>`;
+    }).join('');
+    let fb='';
+    if(lsn.revealed){
+      const right=pick===q.correct_index;
+      const why=(q.explanation||'').trim();
+      fb=`<div id="lsn-fb" style="margin-top:14px;padding:14px 16px;border-radius:var(--radius);background:${right?'var(--green-light,#e6f4ea)':'var(--gray-bg)'};border:1px solid var(--border)">
+        <div style="font-weight:700;color:${right?'var(--green)':'var(--red)'};margin-bottom:${why?'4':'0'}px">${right?'Right.':'Not quite.'}</div>
+        ${why?`<div style="font-size:14px;line-height:1.6">${esc(why)}</div>`:(right?'':'<div style="font-size:14px">The right answer is marked above.</div>')}
+      </div>
+      <button class="btn btn-primary" style="font-size:14px;padding:10px 20px;margin-top:14px;width:100%" onclick="lessonNext()">${lsn.qi+1<nQ?'Next question':'See my result'}</button>`;
+    }
+    el.innerHTML=lessonBackBtn()+prev+title+lessonBar(lsn.qi+(lsn.revealed?1:0),nQ)+
+      `<div style="font-size:12px;color:var(--text2);margin-bottom:6px">Question ${lsn.qi+1} of ${nQ}</div>
+       <div style="font-size:17px;font-weight:600;line-height:1.5">${esc(q.prompt||'')}</div>`+btns+fb+foot;
+    if(lsn.revealed){const f=document.getElementById('lsn-fb');if(f&&f.scrollIntoView)f.scrollIntoView({block:'center',behavior:'smooth'});}
+    return;
+  }
+  // done
+  const score=lsn.score,pct=nQ?score/nQ:0;
+  const msg=pct===1?'Every one right.':pct>=0.8?'Solid. A look at what you missed and you have it.':'Worth another read, then try again.';
+  const missed=lessonQuestions.map((q,i)=>({q,i})).filter(x=>lsn.picks[x.i]!==x.q.correct_index);
+  const ch=q=>lessonChoices(q);
+  const review=missed.length?`<div style="font-weight:700;margin:18px 0 8px">What you missed</div>`+missed.map(({q,i})=>{
+    const why=(q.explanation||'').trim();
     return `<div class="card" style="margin-bottom:8px">
       <div style="font-weight:600">${i+1}. ${esc(q.prompt||'')}</div>
-      <div style="font-size:13px;margin-top:6px;color:${right?'var(--green)':'var(--red)'}">${right?'&#10003;':'&#10007;'} You answered: ${mineText}</div>
-      ${right?'':`<div style="font-size:13px;margin-top:2px;color:var(--green)">Correct answer: ${correctText}</div>`}
-    </div>`;
-  }).join('');
-  el.innerHTML=lessonBackBtn()+
-    `<h2 style="font-size:18px;margin:0 0 4px">${esc(l?l.title:'Lesson')}</h2>
-     <div style="font-size:15px;font-weight:600;margin-bottom:4px">You got ${score} of ${total}.</div>
-     <div style="font-size:13px;color:var(--text2);margin-bottom:16px">Practice for class. This is not a training record, and you can answer it again as many times as you like.</div>`+
-    rows+
-    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-      <button class="btn btn-primary" style="font-size:13px" onclick="openLessonTake('${esc(lessonOpenId)}')">Answer it again</button>
-      <button class="btn btn-outline" style="font-size:13px" onclick="loadLessons()">All lessons</button>
-    </div>`;
+      <div style="font-size:13px;margin-top:6px;color:var(--red)">&#10007; You answered: ${lsn.picks[i]!==null&&ch(q)[lsn.picks[i]]!==undefined?esc(String(ch(q)[lsn.picks[i]])):'&mdash;'}</div>
+      <div style="font-size:13px;margin-top:2px;color:var(--green)">&#10003; Right answer: ${ch(q)[q.correct_index]!==undefined?esc(String(ch(q)[q.correct_index])):'&mdash;'}</div>
+      ${why?`<div style="font-size:13px;margin-top:8px;line-height:1.6;color:var(--text)">${esc(why)}</div>`:''}
+    </div>`;}).join(''):'';
+  const savedNote=lsn.saved==='ok'?'Saved for your trainer.':lsn.saved==='preview'?'Preview only. Nothing was saved.':(lsn.saved||'').startsWith('error:')?'This attempt could not be saved ('+esc(lsn.saved.slice(6))+'). Your trainer will not see it.':'';
+  el.innerHTML=lessonBackBtn()+prev+title+
+    `<div class="card" style="text-align:center;padding:24px 16px">
+       <div style="font-size:44px;font-weight:800;line-height:1">${score}<span style="font-size:22px;color:var(--text2);font-weight:600"> of ${nQ}</span></div>
+       <div style="font-size:15px;margin-top:8px">${msg}</div>
+       ${savedNote?`<div style="font-size:12px;color:var(--text2);margin-top:8px">${savedNote}</div>`:''}
+     </div>`+review+
+    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn btn-primary" style="font-size:14px;padding:10px 18px" onclick="lessonBegin(true)">Try again (choices shuffled)</button>
+      ${lsn.cards.length?`<button class="btn btn-outline" style="font-size:14px;padding:10px 18px" onclick="lessonBegin(false)">Read it again</button>`:''}
+      <button class="btn btn-outline" style="font-size:14px;padding:10px 18px" onclick="loadLessons()">All lessons</button>
+    </div>`+foot;
 }
 
 // ===== SCAN TO FILL =====
