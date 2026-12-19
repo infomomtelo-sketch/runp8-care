@@ -4,6 +4,9 @@
 /privacy.html           /privacy                             308
 /terms.html             /terms                               308
 /legal.html             /legal                               308
+# A trainer's own public page: title22.app/t/<trainer code>. A rewrite, so the
+# address bar keeps the short link. Reads title22_public_trainer_page.
+/t/*                    /trainer_page                        200
 # Partner Tello (partner_tello.html). A rewrite, not a redirect: the address
 # bar keeps title22.app/meet?k=<key>.
 /meet/admin             /partner_tello_admin                 200
