@@ -55,7 +55,10 @@
     if (window.t22Idle) window.t22Idle.stop();
     box.style.background = ''; box.style.boxShadow = '';
     if (box.classList.contains('resting')) { box.classList.remove('resting'); guard(); }
-    clearTimeout(back); back = setTimeout(rest, 30000);
+    clearTimeout(back);
+    // The slides go back on only if they were the reason for the lock (left untouched
+    // while open). Re-opening the app and signing back in never shows slides.
+    if (box.getAttribute('data-idle')) back = setTimeout(rest, 30000);
     box.querySelector('input').focus();
   }
   function guard() {
@@ -65,11 +68,15 @@
   }
   function close() { if (box) { clearTimeout(back); if (window.t22Idle) window.t22Idle.stop(); cover(false); box.remove(); box = null; mode = ''; } }
   function say(title, note) { box.querySelector('h2').textContent = title; box.querySelector('p').textContent = note; }
-  function open(m) {
+  // resting = true only when the app was open, on screen and untouched. Coming back
+  // to the app (re-opening it, waking the phone, returning to the tab) asks for the PIN
+  // straight away, with no slides at any point.
+  function open(m, resting) {
     if (box) return;
     mode = m; first = ''; tries = 0;
     box = document.createElement('div');
     box.id = 't22-lock';
+    if (resting) box.setAttribute('data-idle', '1');
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
     box.innerHTML = '<div class="show"></div><div class="card"><h2></h2><p></p><input type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4-digit PIN"><button type="button"></button></div>';
     document.body.appendChild(box);
@@ -88,7 +95,7 @@
     };
     box.addEventListener('pointerup', ask);
     box.addEventListener('keydown', ask);
-    if (m === 'set') inp.focus(); else rest();
+    if (m === 'set') inp.focus(); else if (resting) rest(); else ask();
   }
   async function enter(pin) {
     if (mode === 'set') {
@@ -113,12 +120,18 @@
     try { await handleLogout(); } finally { forget(u); close(); }
   }
 
-  // Returns true when the screen is (now) covered.
-  function check() {
+  var lastTick = Date.now(), pageStart = Date.now();
+  // Returns true when the screen is (now) covered. src === 'tick' is the 1-second timer:
+  // it counts as "left untouched while open" only if the page ran without a gap (a
+  // sleeping or backgrounded page wakes with a gap and gets the PIN card first) AND
+  // the last touch happened in this page load (a freshly opened app never starts on slides).
+  function check(src) {
+    var running = false;
+    if (src === 'tick') { var now = Date.now(); running = now - lastTick < 3000; lastTick = now; }
     if (!uid() || !inApp()) { if (box) close(); return false; }
     if (!get('pin')) { open('set'); return true; }
     var last = Number(get('last')) || 0;
-    if (get('on') || (last && Date.now() - last >= IDLE_MS)) { set('on', '1'); open('pin'); return true; }
+    if (get('on') || (last && Date.now() - last >= IDLE_MS)) { set('on', '1'); open('pin', running && last >= pageStart); return true; }
     if (!last) set('last', Date.now());
     if (box && mode === 'pin') close(); // unlocked in another tab
     return false;
@@ -134,7 +147,7 @@
   });
   ['focus', 'pageshow'].forEach(function (ev) { window.addEventListener(ev, check); });
   document.addEventListener('visibilitychange', check);
-  setInterval(check, 1000);
+  setInterval(function () { check('tick'); }, 1000);
 
   // Any sign-out clears this person's PIN and place: signing in again with the
   // password (or staff code) is also how a forgotten PIN is replaced.
