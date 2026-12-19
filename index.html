@@ -5407,6 +5407,7 @@ let t22ClassJoined=null;
 // Set when a trainer sign-up has just made this account a Classroom account and
 // its practice class still has to be set up.
 let t22TrainerPending=false;
+let t22TrainerAnswers=null; // what the new trainer typed in 'Tell us about your teaching'; used once to draft their page
 let t22TrainerCode=null;
 let t22GuideStudent=false;
 let t22Limits={facilities:0,ai:false};    // fail closed
@@ -14567,7 +14568,7 @@ async function t22TrainerFromLink(){
     if(r&&r.reason==='no_profile')return;
     clear();
     if(r&&r.reason==='granted'){
-      t22TrainerPending=true;t22TrainerCode=r.code||null;
+      t22TrainerPending=true;t22TrainerCode=r.code||null;t22TrainerAnswers=a;
       try{localStorage.removeItem('title22_class');}catch(e){}
       try{track('trainer_self_signup',{});}catch(e){}
     }else if(r&&r.reason==='not_teaching'){
@@ -14989,6 +14990,18 @@ async function t22TrainerSetup(){
     await loadStarterLesson(null);
     switchTab('lessons');
     await toggleClassLink();
+    // Draft the trainer's public page from what they just told us. It stays OFF:
+    // nothing is public until the trainer turns it on. Best effort; a refusal
+    // (for example a web address in the school name) just leaves the page empty.
+    let pageDrafted=false;
+    try{
+      const a=t22TrainerAnswers;t22TrainerAnswers=null;
+      if(a&&a.school){
+        const r=await sb.rpc('title22_save_trainer_page',{p_display_name:String(a.school).slice(0,80),p_headline:'',p_about:'',p_city:String(a.city||'').slice(0,60),p_teaches:String(a.teaches||'').slice(0,80),p_enabled:false});
+        const x=Array.isArray(r.data)?r.data[0]:r.data;
+        pageDrafted=!r.error&&!!(x&&x.ok);
+      }
+    }catch(e){}
     t22Toast('Your class is ready. Send the class link to your students.');
     const code=t22TrainerCode;
     t22ShowGuide('trainer','Welcome, trainer',[
@@ -14996,7 +15009,7 @@ async function t22TrainerSetup(){
       'Tap <strong>Share class link</strong> below and send it to your students. They sign up or sign in and land in your class.',
       'Open a lesson to see what your students see. Edit it or add your own.',
       'When students finish, <strong>Results</strong> shows who answered what.'
-    ],(code?('<strong>Your trainer code: '+esc(code)+'</strong><br>Students who join with your class link get a 90-day free trial. You earn 20% on students who subscribe through your link. The Title22 team handles payouts. Your first home also stays free.'):'Your first home stays free.')+'<div style="margin-top:10px"><button class="btn btn-primary" style="font-size:14px;padding:10px 16px" onclick="t22ShareClassLink()">Share class link</button></div>');
+    ].concat(pageDrafted?['Your own page is drafted and <strong>off</strong>. Open <strong>Trainer dashboard</strong> to preview it and turn it on. Then Share sends your page.']:[]),(code?('<strong>Your trainer code: '+esc(code)+'</strong><br>Students who join with your class link get a 90-day free trial. You earn 20% on students who subscribe through your link. The Title22 team handles payouts. Your first home also stays free.'):'Your first home stays free.')+'<div style="margin-top:10px"><button class="btn btn-primary" style="font-size:14px;padding:10px 16px" onclick="t22ShareClassLink()">Share class link</button>'+(pageDrafted?' <button class="btn btn-outline" style="font-size:14px;padding:10px 16px" onclick="t22GuideClose();switchTab(\'trainer\')">Set up my page</button>':'')+'</div>');
     return true;
   }catch(e){return false;}
 }
