@@ -3677,7 +3677,10 @@ document.addEventListener('visibilitychange',()=>{
   if (cls) { try { localStorage.setItem('title22_class', JSON.stringify({ c: cls, at: Date.now() })); } catch (e) {} }
   // The trainer sign-up link (?trainer=1): the account becomes a Classroom
   // account and its practice class is set up for it. See t22TrainerFromLink.
-  if (params.get('trainer')) { try { localStorage.setItem('title22_trainer', JSON.stringify({ at: Date.now() })); } catch (e) {} }
+  // Only the real sign-up link (trainer=1). A student's class link also carries
+  // trainer=<code> (?classroom=1&trainer=maria); that must never flag the
+  // browser, or the next sign-in is asked "Tell us about your teaching".
+  if (params.get('trainer') === '1' && !params.get('classroom') && !params.get('class')) { try { localStorage.setItem('title22_trainer', JSON.stringify({ at: Date.now() })); } catch (e) {} }
   const ref = (params.get('ref') || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '') || null;
   if (ref) {
     sessionStorage.setItem('title22_ref', ref);
