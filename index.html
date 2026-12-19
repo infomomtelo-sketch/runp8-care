@@ -14704,7 +14704,7 @@ async function t22DashClass(mode){
     const i=await t22ClassLinkInfo(c.id);
     if(!i){t22Toast('Could not make the class link. Try again from Lessons.');return;}
     if(!i.active){t22Toast('The class link is turned off. Turn it on from Lessons.');return;}
-    const msg=t22ClassMessage(i.link,i.hasCode);
+    const msg=t22ClassMessage(window.t22TpLive||i.link,i.hasCode);
     if(mode==='share'&&navigator.share){try{await navigator.share({text:msg});return;}catch(e){if(e&&e.name==='AbortError')return;}}
     await navigator.clipboard.writeText(msg);
     t22Toast('Message copied. Paste it to your students.');
@@ -14787,6 +14787,12 @@ async function loadTrainerDash(){
   const has=!!(rep&&rep.has_code);
   const code=has?String(rep.code||'').toLowerCase().replace(/[^a-z0-9-]/g,''):'';
   let html='';
+  // Read the trainer's page first: when it is on, Share sends the page link.
+  let pg=null;window.t22TpLive=null;
+  if(has){
+    try{const r=await sb.rpc('title22_my_trainer_page');if(!r.error&&r.data&&r.data.has_code)pg=r.data;}catch(e){}
+    if(pg&&pg.enabled&&!pg.paused)window.t22TpLive='https://title22.app/t/'+encodeURIComponent(pg.code);
+  }
 
   // Numbers
   if(err){
@@ -14822,7 +14828,7 @@ async function loadTrainerDash(){
   html+=card('Training kit',
     `<div style="font-size:13px;line-height:1.5;margin-bottom:10px">Your practice class uses made-up people only. Students join with your class link and find the lessons ready.</div>
      <div style="display:flex;gap:8px;flex-wrap:wrap">
-       ${haveClass?btn('Share class link',"t22DashClass('share')",true)+btn('Copy message',"t22DashClass('copy')")+btn('Open my classroom','t22GoClass()')+btn('Lessons',"switchTab('lessons')"):'<span style="font-size:13px;color:var(--text2)">Your practice class is not ready yet.</span>'}
+       ${haveClass?btn(window.t22TpLive?'Share my page':'Share class link',"t22DashClass('share')",true)+btn('Copy message',"t22DashClass('copy')")+btn('Open my classroom','t22GoClass()')+btn('Lessons',"switchTab('lessons')"):'<span style="font-size:13px;color:var(--text2)">Your practice class is not ready yet.</span>'}
      </div>`);
 
   // Video kit
@@ -14850,8 +14856,6 @@ async function loadTrainerDash(){
 
   // Your public page (title22.app/t/<code>): off until the trainer turns it on.
   if(has){
-    let pg=null;
-    try{const r=await sb.rpc('title22_my_trainer_page');if(!r.error&&r.data&&r.data.has_code)pg=r.data;}catch(e){}
     if(pg){window.t22TpCode=pg.code;html+=t22TpCard(pg);}
   }
 
