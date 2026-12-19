@@ -902,6 +902,17 @@
   #tab-lessons .card:has(>.card-title){border-top:1px solid var(--border)}
   /* Classroom boundary: lesson text keeps its exact old colours. */
   #tab-lessons{--gray-bg:#F8F7F4;--gray-light:#F1EFE8;--text:#1a1a18;--text2:#5F5E5A;--gray:#5F5E5A;--border:#e0ddd6;color:var(--text)}
+.ptn-row{display:grid;grid-template-columns:minmax(0,1fr) 100px 100px 100px 160px;gap:8px;align-items:center}
+.ptn-row>*{min-width:0}
+.ptn-head{font-size:11px;color:var(--text2);padding:0 0 8px;border-bottom:1px solid var(--border)}
+.ptn-body{font-size:13px;padding:10px 0;border-bottom:1px solid var(--border)}
+@media (max-width:600px){
+  .ptn-head{display:none}
+  .ptn-row{grid-template-columns:1fr 1fr 1fr;row-gap:6px}
+  .ptn-row>.ptn-name{grid-column:1/-1}
+  .ptn-row>.ptn-last{grid-column:1/-1}
+  .ptn-row>[data-l]::before{content:attr(data-l);display:block;font-size:10px;color:var(--text2);font-family:inherit}
+}
 </style>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "2a8582694cd940e189c47986d7068ca6"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
@@ -15139,14 +15150,14 @@ async function loadPartners(){
     return;
   }
   if(!data||!data.length){el.innerHTML='<div class="empty">No trainer codes yet. Create one above.</div>';return;}
-  el.innerHTML=`<div style="display:grid;grid-template-columns:1fr 100px 100px 100px 160px;gap:8px;font-size:11px;color:var(--text2);padding:0 0 8px;border-bottom:1px solid var(--border)">
+  el.innerHTML=`<div class="ptn-row ptn-head">
     <div>Trainer</div><div>Code</div><div>Signups</div><div>Paid</div><div>Latest signup</div>
-  </div>`+data.map(r=>`<div style="display:grid;grid-template-columns:1fr 100px 100px 100px 160px;gap:8px;font-size:13px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center">
-    <div><strong class="t22-name">${esc(r.name)}</strong>${r.commission_rate!=null?` <span style="color:var(--text2);font-size:11px">(${Math.round(r.commission_rate*100)}%)</span>`:''}</div>
-    <div style="font-family:monospace">${esc(r.code)}</div>
-    <div>${r.signup_count}</div>
-    <div>${r.paid_count}</div>
-    <div style="color:var(--text2);font-size:12px">${r.latest_signup?new Date(r.latest_signup).toLocaleDateString():'—'}</div>
+  </div>`+data.map(r=>`<div class="ptn-row ptn-body">
+    <div class="ptn-name"><strong class="t22-name">${esc(r.name)}</strong>${r.commission_rate!=null?` <span style="color:var(--text2);font-size:11px">(${Math.round(r.commission_rate*100)}%)</span>`:''}</div>
+    <div data-l="Code" style="font-family:monospace;overflow-wrap:anywhere">${esc(r.code)}</div>
+    <div data-l="Signups">${r.signup_count}</div>
+    <div data-l="Paid">${r.paid_count}</div>
+    <div class="ptn-last" data-l="Latest signup" style="color:var(--text2);font-size:12px">${r.latest_signup?new Date(r.latest_signup).toLocaleDateString():'—'}</div>
     <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px">
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="sharePartnerLink('${esc(r.code)}',this)">Share your link</button>
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22ShareTrainerInvite()">Invite a trainer</button>
