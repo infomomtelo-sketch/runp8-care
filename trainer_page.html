@@ -101,7 +101,8 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
       }));
       if(navigator.share&&navigator.clipboard)o.appendChild(btn('Copy link','g',function(){navigator.clipboard.writeText(pageUrl).then(function(){bd.textContent='Copied';setTimeout(function(){bd.textContent='On';},1500);});}));
     }
-    o.appendChild(link(live?'Edit my page':'Set up and turn on my page','https://title22.app/#trainer','g'));
+    if(!live&&(rep.signups|0)<1){o.appendChild(el('p','','Your page unlocks when your first student joins through your class link.'));}
+    o.appendChild(link(live?'Edit my page':((rep.signups|0)<1?'Write my page':'Set up and turn on my page'),'https://title22.app/#trainer','g'));
     o.appendChild(link('Open my classroom','https://title22.app/','g'));
     o.appendChild(el('h3','','Videos for students'));
     VIDEOS.forEach(function(v){var a=el('a','v',v[0]);a.href=v[1];a.target='_blank';a.rel='noopener';o.appendChild(a);});
