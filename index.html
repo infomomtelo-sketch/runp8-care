@@ -3971,7 +3971,7 @@ function t22TrainerCardSync(name){
     if(show){
       const q=new URLSearchParams(location.search);
       if(['trainer','class','classroom','invite','ref','plan','demo','code'].some(k=>q.get(k)))show=false;
-      if(localStorage.getItem('title22_class')||localStorage.getItem('title22_trainer'))show=false;
+      if(localStorage.getItem('title22_class')||t22TrainerFlag())show=false;
       const t=Number(localStorage.getItem('title22_tcard_closed')||0);
       if(t&&Date.now()-t<14*86400000)show=false;
     }
@@ -4467,7 +4467,7 @@ async function handleSignup(){
   try{
     // utm_source rides in the metadata like referred_by: the confirmation
     // link usually opens a new tab, where sessionStorage is empty.
-    ({data,error}=await sb.auth.signUp({email,password:pass,options:{emailRedirectTo:'https://title22.app',data:{referred_by:referredBy,utm_source:sessionStorage.getItem('title22_utm_source')||null,trainer:(()=>{try{return localStorage.getItem('title22_trainer')?true:undefined;}catch(e){return undefined;}})()}}}));
+    ({data,error}=await sb.auth.signUp({email,password:pass,options:{emailRedirectTo:'https://title22.app',data:{referred_by:referredBy,utm_source:sessionStorage.getItem('title22_utm_source')||null,trainer:(t22TrainerFlag()?true:undefined)}}}));
   }catch(e){error=e;}
   if(btn){btn.textContent='Create account';btn.disabled=false;}
   if(error){
@@ -14581,6 +14581,25 @@ async function acceptInviteForThisEmail(){
   }catch(e){unanswered();return false;}
 }
 
+// The "I came to be a trainer" flag only has to survive one sign-up, so it
+// lasts 2 hours. An older one is deleted. (It used to last 14 days, and every
+// sign-in on that phone was sent to the trainer questions.)
+function t22TrainerFlag(){
+  try{
+    const v=JSON.parse(localStorage.getItem('title22_trainer')||'null');
+    if(v&&Date.now()-v.at<2*3600000)return true;
+    if(localStorage.getItem('title22_trainer'))localStorage.removeItem('title22_trainer');
+  }catch(e){}
+  return false;
+}
+// The mark a trainer sign-up leaves on the account counts for 3 days only.
+function t22TrainerMeta(u){
+  try{
+    if(!u||!u.user_metadata||u.user_metadata.trainer!==true)return false;
+    const c=Date.parse(u.created_at||'');
+    return !!c&&Date.now()-c<3*86400000&&!localStorage.getItem('title22_trainer_done_'+u.id);
+  }catch(e){return false;}
+}
 // Trainer sign-up (?trainer=1). Server-side (title22_become_trainer) turns a
 // free-trial account into a Classroom account, and refuses to touch an account
 // that already pays. Never throws; a failure leaves the account as it was.
@@ -14588,9 +14607,8 @@ async function t22TrainerFromLink(){
   try{
     if(!currentUser)return;
     const doneKey='title22_trainer_done_'+currentUser.id;
-    let want=false;
-    try{const v=JSON.parse(localStorage.getItem('title22_trainer')||'null');want=!!(v&&Date.now()-v.at<14*86400000);}catch(e){}
-    if(!want&&currentUser.user_metadata&&currentUser.user_metadata.trainer===true&&!localStorage.getItem(doneKey))want=true;
+    let want=t22TrainerFlag();
+    if(!want&&t22TrainerMeta(currentUser))want=true;
     if(!want)return;
     const clear=()=>{try{localStorage.removeItem('title22_trainer');localStorage.setItem(doneKey,'1');}catch(e){}};
     // Look first: an account that is already a Classroom account or already pays
@@ -15072,9 +15090,7 @@ async function t22JoinClassFromLink(){
     // old class link on this phone must not win: it used to put the new trainer
     // into another class as a Supervisor, so no class of their own was built.
     try{
-      let tv=null;try{tv=JSON.parse(localStorage.getItem('title22_trainer')||'null');}catch(e){}
-      const meta=currentUser.user_metadata&&currentUser.user_metadata.trainer===true&&!localStorage.getItem('title22_trainer_done_'+currentUser.id);
-      if((tv&&Date.now()-tv.at<14*86400000)||meta){localStorage.removeItem('title22_class');return false;}
+      if(t22TrainerFlag()||t22TrainerMeta(currentUser)){localStorage.removeItem('title22_class');return false;}
     }catch(e){}
     let v=null;
     try{v=JSON.parse(localStorage.getItem('title22_class')||'null');}catch(e){}
