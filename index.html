@@ -2214,7 +2214,7 @@
 
         <div class="card" style="margin-bottom:20px">
           <div class="card-title">Grant a classroom account</div>
-          <div style="font-size:13px;color:var(--text2);margin-bottom:12px">For the trainer's own account, not their students. They sign up for a normal free account first (at title22.app), then click "Load sample facility" on their own dashboard to seed a demo class. This just removes their trial clock — no expiry, ever.</div>
+          <div style="font-size:13px;color:var(--text2);margin-bottom:12px">Manual override. Trainers now get a Classroom account by signing up and answering the CDSS question, so use this only when someone answered it wrong or already has a free account. They sign up for a normal free account first (at title22.app). This works only on free-trial accounts: a paying account is refused and left as it is. It does not create a trainer code or a page, so create their code above afterwards.</div>
           <div id="classroom-error" class="empty" style="display:none;color:var(--red)"></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;max-width:560px">
             <div style="flex:1;min-width:220px"><label style="font-size:12px;color:var(--text2)">Trainer's email (the one they signed up with)</label>
@@ -15482,8 +15482,16 @@ async function grantClassroomAccount(){
     resultEl.style.background='var(--amber-light)';
     resultEl.innerHTML=`No account found for <strong>${esc(email)}</strong> yet. They need to sign up at <a href="https://title22.app" target="_blank" style="color:var(--teal)">title22.app</a> first — then run this again.`;
   }else{
-    resultEl.style.background='var(--teal-light)';
-    resultEl.innerHTML=`Done — <strong>${esc(email)}</strong> now has a classroom account that never expires. If you haven't already, let them know to click "Load sample facility" on their own dashboard to seed a demo class.`;
+    if(row.reason==='has_plan'){
+      resultEl.style.background='var(--amber-light)';
+      resultEl.innerHTML=`<strong>${esc(email)}</strong> is on a paid plan, so nothing was changed. A Classroom account would replace that plan. They need a different email for their class.`;
+    }else if(row.reason==='already'){
+      resultEl.style.background='var(--teal-light)';
+      resultEl.innerHTML=`<strong>${esc(email)}</strong> is already a classroom account. Nothing changed.`;
+    }else{
+      resultEl.style.background='var(--teal-light)';
+      resultEl.innerHTML=`Done — <strong>${esc(email)}</strong> now has a classroom account that never expires. Next: create their trainer code above so they get a page and commission. Tell them to tap "Load sample facility" on their own dashboard to seed a practice class.`;
+    }
   }
   resultEl.style.display='block';
   document.getElementById('classroom-email').value='';
