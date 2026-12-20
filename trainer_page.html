@@ -20,6 +20,22 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
 .fine{font-size:12.5px;color:#6b7280;margin:0 0 8px}
 .fine a{color:#0f766e}
 .empty{text-align:center;color:#6b7280;padding:30px 10px}
+.own{background:#0f2f2b;color:#fff;border-radius:14px;padding:18px 18px 14px;margin-bottom:14px}
+.own h2{font-size:17px;margin:0 0 2px}
+.own .sub{font-size:13px;color:#a7c4be;margin:0 0 12px}
+.own .row{display:flex;gap:10px;margin-bottom:12px}
+.own .st{flex:1;background:rgba(255,255,255,.08);border-radius:10px;padding:10px;text-align:center}
+.own .st b{display:block;font-size:22px}
+.own .st span{font-size:11.5px;color:#a7c4be}
+.own .com{font-size:13px;background:rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.own .stu{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.own h3{font-size:13px;margin:12px 0 6px;color:#a7c4be;text-transform:uppercase;letter-spacing:.04em}
+.own .ob{display:inline-block;background:#fff;color:#0f766e;font-weight:700;font-size:14px;padding:9px 14px;border-radius:10px;text-decoration:none;border:0;margin:0 8px 8px 0;cursor:pointer;font-family:inherit}
+.own .ob.g{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}
+.own a.v{color:#fff;font-size:13px;display:block;padding:5px 0}
+.own .fine{color:#a7c4be}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-left:6px}
+.badge.on{background:#16a34a;color:#fff}.badge.off{background:#f59e0b;color:#1f2937}
 </style>
 </head>
 <body>
@@ -33,9 +49,102 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
   function none(){root.textContent='';var c=el('div','card empty',"This page isn't available.");var a=el('a','btn alt','About Title22');a.href='https://title-22.com';a.style.marginTop='16px';c.appendChild(a);root.appendChild(c);}
   if(!code){none();return;}
+
+  /* ── Owner panel ────────────────────────────────────────────────────────
+     Only when the person looking is signed in to Title22 in this browser AND
+     this is their own page. Reads the session the app already stored; it never
+     refreshes or rewrites it (that could sign the app out). An expired session
+     shows a link to open Title22, which refreshes it. All data comes through
+     the trainer's own functions, so nobody else can ever receive it. */
+  var STATUS={'trial':'On trial','paying':'Subscribed','classroom':'Classroom account','trial ended':'Trial ended','signed up':'Signed up'};
+  var VIDEOS=[['Classroom setup guide (1:41)','https://title-22.com/videos/title22-classroom-guide.mp4'],['For trainers (34 s)','https://title-22.com/videos/title22-trainer-pitch.mp4'],['3-minute overview','https://title-22.com/videos/title22-overview.mp4'],['Your readiness checklist (19 s)','https://title-22.com/videos/howto/checklist.mp4']];
+  function session(){
+    try{var s=JSON.parse(localStorage.getItem('sb-nwlhsshvqmbhemhxcran-auth-token')||'null');
+      if(!s||!s.access_token)return null;
+      return{tok:s.access_token,live:!s.expires_at||s.expires_at*1000>Date.now()+30000};}catch(e){return null;}
+  }
+  function rpc(name,tok,body){
+    return fetch(URL_+'/rest/v1/rpc/'+name,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(body||{})})
+      .then(function(r){return r.ok?r.json():null}).catch(function(){return null});
+  }
+  function usd(n){return '$'+Number(n||0).toFixed(2);}
+  function btn(label,cls,fn){var b=el('button','ob'+(cls?' '+cls:''),label);b.onclick=fn;return b;}
+  function link(label,href,cls){var a=el('a','ob'+(cls?' '+cls:''),label);a.href=href;return a;}
+  function ownerPanel(mine,rep){
+    var pageUrl='https://title22.app/t/'+encodeURIComponent(mine.code);
+    var live=!!mine.enabled&&!mine.paused;
+    var o=el('div','own');
+    var h=el('h2','','Your page');var bd=el('span','badge '+(live?'on':'off'),live?'On':'Off');h.appendChild(bd);o.appendChild(h);
+    o.appendChild(el('p','sub',live?'Only you see this panel. Visitors see the page below.':'Your page is off, so nobody else can see it. Turn it on in the Title22 app, then share it.'));
+    if(rep&&rep.has_code){
+      var row=el('div','row');
+      [[rep.signups|0,'students'],[rep.trials|0,'on trial'],[rep.paying|0,'subscribed']].forEach(function(x){var d=el('div','st');d.appendChild(el('b','',String(x[0])));d.appendChild(el('span','',x[1]));row.appendChild(d);});
+      o.appendChild(row);
+      var cm=el('div','com','');cm.appendChild(el('b','','Estimated commission this month: '+usd(rep.commission_month_usd)));
+      cm.appendChild(el('div','fine',Math.round((rep.commission_rate||0)*100)+'% of list price. Paid to you so far: '+usd(rep.paid_out_usd)+'. '+(rep.note||'')));
+      o.appendChild(cm);
+      var st=Array.isArray(rep.students)?rep.students:[];
+      o.appendChild(el('h3','','Your students'));
+      if(!st.length)o.appendChild(el('div','fine','No one has signed up with your link yet.'));
+      st.slice(0,50).forEach(function(r){
+        var d=r.signed_up?new Date(r.signed_up).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+        var l=el('div','stu');l.appendChild(el('span','',d));l.appendChild(el('span','',STATUS[r.status]||r.status||''));o.appendChild(l);
+      });
+      o.appendChild(el('div','fine','Date and status only. Names and emails are not shown.'));
+    }
+    o.appendChild(el('h3','','Share'));
+    var msg='Join my Title22 practice class. It uses made-up people only, so nothing real can break. Open this link: '+pageUrl+'\n\n(I may earn a commission from Title22 if you subscribe later.)';
+    if(live){
+      o.appendChild(btn(navigator.share?'Share my page':'Copy message','',function(){
+        if(navigator.share){navigator.share({text:msg}).catch(function(){});}
+        else if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){bd.textContent='Copied';setTimeout(function(){bd.textContent='On';},1500);});}
+      }));
+      if(navigator.share&&navigator.clipboard)o.appendChild(btn('Copy link','g',function(){navigator.clipboard.writeText(pageUrl).then(function(){bd.textContent='Copied';setTimeout(function(){bd.textContent='On';},1500);});}));
+    }
+    o.appendChild(link(live?'Edit my page':'Set up and turn on my page','https://title22.app/#trainer','g'));
+    o.appendChild(link('Open my classroom','https://title22.app/','g'));
+    o.appendChild(el('h3','','Videos for students'));
+    VIDEOS.forEach(function(v){var a=el('a','v',v[0]);a.href=v[1];a.target='_blank';a.rel='noopener';o.appendChild(a);});
+    o.appendChild(el('h3','','Marketing kit'));
+    o.appendChild(link('Pictures, handout and posts','https://title-22.com/partner-kit/?code='+encodeURIComponent(mine.code),''));
+    return o;
+  }
+  var ses=session();
+  var ownerP=null;
+  if(ses&&ses.live){
+    ownerP=rpc('title22_my_trainer_page',ses.tok).then(function(m){
+      if(!m||!m.has_code||String(m.code).toLowerCase()!==code)return null;
+      return rpc('title22_my_partner_report',ses.tok).then(function(rep){return{mine:m,rep:rep};});
+    });
+  }
+  function addOwner(){
+    if(!ownerP)return Promise.resolve(false);
+    return ownerP.then(function(x){
+      if(!x)return false;
+      var panel=ownerPanel(x.mine,x.rep);
+      if(!root.firstChild||root.firstChild.className==='card empty'){root.textContent='';}
+      root.insertBefore(panel,root.firstChild);
+      return x;
+    });
+  }
+  function offPreview(m){
+    var c=el('div','card');
+    c.appendChild(el('h1','',m.display_name||'Your name'));
+    if(m.headline)c.appendChild(el('p','head',m.headline));
+    var meta=[m.teaches,m.city].filter(Boolean).join(' \u00b7 ');if(meta)c.appendChild(el('p','meta',meta));
+    if(m.about)c.appendChild(el('p','about',m.about));
+    c.appendChild(el('p','fine','Preview only. Visitors cannot see this until you turn the page on.'));
+    return c;
+  }
   fetch(URL_+'/rest/v1/rpc/title22_public_trainer_page',{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_code:code})})
    .then(function(r){return r.ok?r.json():null}).then(function(p){
-    if(!p||!p.code){none();return;}
+    if(!p||!p.code){
+      addOwner().then(function(x){
+        if(x){root.appendChild(offPreview(x.mine));}
+        else{none();if(ses&&!ses.live){var f=el('p','fine','');f.style.textAlign='center';var a=el('a','','Are you this trainer? Open Title22 to see your page.');a.href='https://title22.app/';f.appendChild(a);root.appendChild(f);}}
+      });
+      return;
+    }
     document.title=p.display_name+' · Title22';
     root.textContent='';
     var c=el('div','card');
@@ -56,6 +165,8 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
     f.appendChild(el('p','fine','Independent trainer. Title22 does not certify trainers or courses, and is not approved or endorsed by DSS or CDSS.'));
     var r=el('p','fine','');var ra=el('a','','Report this page');ra.href='mailto:hello@title-22.com?subject='+encodeURIComponent('Report trainer page '+p.code);r.appendChild(ra);f.appendChild(r);
     root.appendChild(f);
+    addOwner();
+    if(ses&&!ses.live){var g=el('p','fine','');var ga=el('a','','Are you this trainer? Open Title22 to see your panel.');ga.href='https://title22.app/';g.appendChild(ga);root.appendChild(g);}
   }).catch(none);
 })();
 </script>

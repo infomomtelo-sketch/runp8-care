@@ -6932,6 +6932,8 @@ function t22Route(){
   try{hasEmailParam=!!new URLSearchParams(location.search).get('email');}catch(e){}
   if(h.includes('welcome')||location.pathname.includes('welcome')||hasEmailParam){handleWelcome();return;}
   if(h.startsWith('#pricing'))showPricing();
+  // From the trainer's own page: Edit my page opens title22.app/#trainer.
+  if(h==='#trainer'){try{if(currentUser&&t22TrainerDashAllowed())switchTab('trainer');}catch(e){}}
 }
 
 // ===== WELCOME (post-checkout) =====
