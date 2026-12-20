@@ -2486,6 +2486,11 @@
   </div>
 </div>
 
+<div id="t22-tcard" style="display:none;position:fixed;left:12px;bottom:16px;z-index:900;width:min(236px,calc(100vw - 24px));background:#fff;color:#1F2937;border:1px solid #D7DEE8;border-radius:14px;box-shadow:0 10px 26px rgba(0,0,0,.18);padding:.7rem .8rem .75rem;font-size:13px;line-height:1.35" role="complementary" aria-label="Join as a trainer">
+  <b style="display:block;font-size:14px;margin:0 22px 2px 0">Teach care home staff?</b>A free practice class and your own page for students.<br>
+  <a href="/?trainer=1&amp;utm_source=app-card#signup" style="display:inline-block;margin-top:7px;background:var(--teal,#0f766e);color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:7px 12px;border-radius:999px">Join as a trainer</a>
+  <button type="button" aria-label="Close" onclick="t22TrainerCardClose()" style="position:absolute;top:2px;right:2px;width:32px;height:32px;border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#4B5563">&times;</button>
+</div>
 <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
 const SUPABASE_URL = 'https://nwlhsshvqmbhemhxcran.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53bGhzc2h2cW1iaGVtaHhjcmFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5OTEzOTIsImV4cCI6MjA5NTU2NzM5Mn0.2yASMx57IUNjEW8bMs8FwXnIz4cLsE1ftqD35QAOqE8';
@@ -3953,6 +3958,29 @@ function showPage(name){
   document.getElementById('page-'+name).classList.add('active');
   document.body.style.visibility='visible';
   if(name==='onboard')maybeShowFollowHint();
+  t22TrainerCardSync(name);
+}
+// "Join as a trainer" card: landing, login and sign-up pages only (people who
+// have not joined yet). Never for someone who came on a class link, a trainer
+// sign-up, an invitation or a partner link: they already have a purpose here.
+// Closing hides it for 14 days on this device.
+function t22TrainerCardSync(name){
+  try{
+    const c=document.getElementById('t22-tcard');if(!c)return;
+    let show=(name==='landing'||name==='login'||name==='signup')&&!demoMode&&!currentUser;
+    if(show){
+      const q=new URLSearchParams(location.search);
+      if(['trainer','class','classroom','invite','ref','plan','demo','code'].some(k=>q.get(k)))show=false;
+      if(localStorage.getItem('title22_class')||localStorage.getItem('title22_trainer'))show=false;
+      const t=Number(localStorage.getItem('title22_tcard_closed')||0);
+      if(t&&Date.now()-t<14*86400000)show=false;
+    }
+    c.style.display=show?'block':'none';
+  }catch(e){}
+}
+function t22TrainerCardClose(){
+  try{localStorage.setItem('title22_tcard_closed',String(Date.now()));}catch(e){}
+  const c=document.getElementById('t22-tcard');if(c)c.style.display='none';
 }
 
 // Email-confirmation banner: a nudge, never a gate. Shows only while the
