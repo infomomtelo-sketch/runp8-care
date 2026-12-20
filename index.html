@@ -3486,7 +3486,12 @@ function closeVideoHelp(){
 
 // Takes a plan key ('lite', 'multi', 'agency'); a full URL still works, so
 // any older caller keeps behaving as it did.
+// A Classroom (edu) account is for teaching. A plan payment would replace the
+// Classroom plan with the bought plan and take away the trainer dashboard and
+// page, so the buy buttons stop here and say why.
+const T22_EDU_BUY_MSG='This is a Classroom account for teaching, and a plan payment here would replace it and turn off your trainer page. To subscribe for your own home, create a different account with another email.';
 function openStripe(plan){
+  if(t22Plan==='edu'){t22Toast(T22_EDU_BUY_MSG);try{track('checkout_blocked_classroom',{});}catch(e){}return;}
   const url=T22_PLAN_LINKS[plan]||(String(plan||'').startsWith('http')?plan:'');
   const planName=T22_PLAN_LINKS[plan]?plan:(STRIPE_PLANS[plan]||null);
   if(!url){
@@ -6651,6 +6656,7 @@ function t22CartResidents(delta) {
 
 async function t22CartCheckout(btn) {
   if (!t22CartCtx) return;
+  if (t22Plan === 'edu' && t22CartSel.pkg) { t22Toast(T22_EDU_BUY_MSG); return; }
   const r = t22CartCompute({ ...t22CartCtx, sel: t22CartSel });
   if (!r.lines.length || r.unpricedNames.length || r.pkgAgreementBlocked || r.pkgAgreementUnknown) return;
   // Free (Eli, Dec 9, 2026): a $0 total never reaches Stripe — the
