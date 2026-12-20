@@ -2035,7 +2035,7 @@
         <div id="lessons-my-courses-slot"></div>
         <!-- Said plainly and up front, because the rest of this app is the
              compliance record and this is not part of it. -->
-        <div style="font-size:13px;color:var(--text2);background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px" id="lessons-note">Reading and knowledge checks written by your trainer, for practice in class. Answers are not a training record and are not part of the compliance file.</div>
+        <div style="font-size:13px;color:var(--text2);background:var(--gray-bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px" id="lessons-note"><b>Practice only.</b> These lessons help you practice before you get certified. Title22 does not certify you, gives no certificate, and counts no training hours. Certification comes from a CDSS-approved course and the state exam. Answers are not a training record and are not part of the compliance file.</div>
         <div id="lessons-view"><div class="empty">Loading...</div></div>
 
         <div class="modal-overlay" id="lesson-modal">
@@ -17077,7 +17077,7 @@ function renderLessonTake(){
   const ln=document.getElementById('lessons-note');if(ln)ln.style.display='none';
   const l=lessonById(lessonOpenId);
   const title=`<h2 style="font-size:18px;margin:0 0 12px">${esc(l?l.title:'Lesson')}</h2>`;
-  const foot=`<div style="font-size:12px;color:var(--text2);margin-top:16px;line-height:1.5">Practice for class. This is not a training record, and you can answer it again as many times as you like.</div>`;
+  const foot=`<div style="font-size:12px;color:var(--text2);margin-top:16px;line-height:1.5"><b>Practice only.</b> No certification and no training hours are counted here. Certification comes from a CDSS-approved course and the state exam. This is not a training record, and you can answer it again as many times as you like.</div>`;
   const prev=lsn.preview?`<div style="background:var(--amber-light,#fdf3e0);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;font-size:12px;margin-bottom:12px">Preview &mdash; this is what a student sees. Nothing you answer is saved.</div>`:'';
   const nQ=lessonQuestions.length;
   if(lsn.phase==='read'){
