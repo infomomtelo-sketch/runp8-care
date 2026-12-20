@@ -550,7 +550,7 @@
      the split now fills the whole viewport — two halves, edge to edge,
      no width cap — the way Caring Data's sign-in uses the screen. The
      form half centers its card; the visual fills its half completely. */
-  .auth-split{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .auth-split{display:grid;grid-template-columns:1fr;width:100%}
   .auth-split .auth-card{width:100%;max-width:440px;justify-self:center;align-self:center;padding:1.75rem 2rem}
   .auth-split .auth-card p{margin-bottom:16px}
   .auth-split .form-group{margin-bottom:14px}
@@ -561,12 +561,8 @@
   .auth-wrap-split{padding:0;min-height:100dvh;align-items:stretch;justify-content:flex-start}
   .auth-wrap-split .auth-split{flex:1;min-height:0}
   .auth-wrap-split>a{padding:14px 18px 0}
-  .auth-visual{position:relative;background:#123a30;color:#fff;min-height:520px;overflow:hidden}
   .auth-slides{position:absolute;inset:0;container-type:size}
-  .auth-visual{cursor:pointer}
-  .auth-split.full-form{grid-template-columns:1fr}.auth-split.full-form .auth-visual{display:none}
   .auth-split.full-form .auth-card{justify-self:center;width:min(100% - 32px,480px)}
-  .auth-split.full-slides .auth-visual,.auth-split.saver .auth-visual{display:block;position:fixed;inset:0;z-index:3000;min-height:0}
   .field-hint{font-size:12px;color:var(--text2);margin-top:6px}
   /* Phone widths the split stacks, form first — and the preview panel under
      it at full size (168px dial, three checklist rows, caption) doubled the
@@ -576,7 +572,7 @@
      same elements, only smaller), and the caption. The checklist rows are
      desktop furniture and are simply not rendered here. Desktop split
      above is untouched. */
-  @media(max-width:900px){.auth-split{grid-template-columns:1fr}.auth-split .auth-card{justify-self:stretch;width:auto;margin:20px 16px;align-self:start}.auth-visual{min-height:360px}}
+  @media(max-width:900px){.auth-split{grid-template-columns:1fr}.auth-split .auth-card{justify-self:stretch;width:auto;margin:20px 16px;align-self:start}}
   .app-shell{display:flex;min-height:calc(100vh - 65px);background:var(--gray-bg)}
   .sidebar{width:220px;background:var(--gray-bg);border-right:1px solid var(--border);padding:1.5rem 1rem;flex-shrink:0}
   .sidebar-facility{font-size:12px;color:var(--text2);margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border)}
@@ -1192,9 +1188,6 @@
         <a class="btn btn-primary" href="/staff" style="display:block;width:100%;padding:11px;text-align:center;text-decoration:none">Sign in as staff</a>
       </div>
     </div>
-    <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-slides"></div>
-    </aside>
     </div>
   </div>
 </div>
@@ -1249,9 +1242,6 @@
       <div class="auth-switch" id="signup-resend" style="display:none">Didn't get the confirmation email? <a onclick="handleResendConfirmation('signup')">Send it again</a></div>
       <div class="auth-switch">Already have an account? <a onclick="showPage('login')">Log in</a></div>
     </div>
-    <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-slides"></div>
-    </aside>
     </div>
   </div>
 </div>
@@ -1284,9 +1274,6 @@
         </form>
       </div>
     </div>
-    <aside class="auth-visual" aria-label="A look inside Title22">
-      <div class="auth-slides"></div>
-    </aside>
     </div>
   </div>
 </div>
