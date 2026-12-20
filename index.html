@@ -14769,11 +14769,12 @@ const T22_TP_MSG={
   too_long:'Something is too long. Headline 100, about 600, city 60, subject 80 characters.',
   no_contact_or_links:'Please leave out email addresses, web links and phone numbers. Students join through your class link.',
   paused:'Title22 has paused your page. Email hello@title-22.com.',
+  needs_students:'Your page unlocks when your first student joins through your class link.',
   not_a_trainer:'Pages are for Classroom accounts.',
   no_code:'You need a trainer code first.',
   not_signed_in:'Please sign in again.'
 };
-function t22TpCard(pg){
+function t22TpCard(pg,locked){
   const f=(id,label,val,max,tag)=>`<div class="form-group"><label>${label}</label>${tag==='ta'
     ?`<textarea id="${id}" maxlength="${max}" rows="4" oninput="t22TpPreview()">${esc(val)}</textarea>`
     :`<input type="text" id="${id}" maxlength="${max}" value="${esc(val)}" oninput="t22TpPreview()"/>`}</div>`;
@@ -14789,11 +14790,11 @@ function t22TpCard(pg){
     <div style="font-weight:600;font-size:13px;margin-bottom:6px">Preview</div>
     <div id="tp-preview" style="background:var(--gray-bg);border-radius:var(--radius);padding:14px;margin-bottom:12px"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn btn-primary" style="font-size:13px;padding:8px 14px" onclick="t22TpSave(true)">${pg.enabled?'Save':'Save and turn on'}</button>
+      ${locked?'':`<button class="btn btn-primary" style="font-size:13px;padding:8px 14px" onclick="t22TpSave(true)">${pg.enabled?'Save':'Save and turn on'}</button>`}
       <button class="btn btn-outline" style="font-size:13px;padding:8px 14px" onclick="t22TpSave(false)">${pg.enabled?'Turn off':'Save, keep off'}</button>
       ${pg.enabled?`<a class="btn btn-outline" style="font-size:13px;padding:8px 14px;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">Open my page</a><button class="btn btn-outline" style="font-size:13px;padding:8px 14px" onclick="t22DashCopy('${esc(url)}')">Copy link</button>`:''}
     </div>
-    <div id="tp-msg" style="font-size:13px;margin-top:8px"></div></div>`;
+    <div id="tp-msg" style="font-size:13px;margin-top:8px">${locked?'<b>Your page unlocks when your first student joins</b> through your class link. You can write it now and save it with Save, keep off.':''}</div></div>`;
 }
 function t22TpPreview(){
   const g=id=>(document.getElementById(id)||{}).value||'';
@@ -14902,7 +14903,7 @@ async function loadTrainerDash(){
 
   // Your public page (title22.app/t/<code>): off until the trainer turns it on.
   if(has){
-    if(pg){window.t22TpCode=pg.code;html+=t22TpCard(pg);}
+    if(pg){window.t22TpCode=pg.code;html+=t22TpCard(pg,!!(rep&&!err&&has&&!pg.enabled&&(rep.signups|0)<1));}
   }
 
   // Payouts
