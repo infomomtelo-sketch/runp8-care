@@ -14606,7 +14606,7 @@ async function t22TrainerFromLink(){
     }
     const a=await t22TrainerAsk();
     if(!a){clear();return;} // "Not now": a normal account; the link can be used again
-    const{data,error}=await sb.rpc('title22_become_trainer',{p_school:a.school,p_city:a.city,p_teaching:a.teaching==='yes',p_students:a.students,p_teaches:a.teaches});
+    const{data,error}=await sb.rpc('title22_become_trainer',{p_school:a.school,p_city:a.city,p_teaching:(a.teaching==='yes'&&a.cdss==='yes'),p_students:a.students,p_teaches:a.teaches});
     if(error)return; // not run yet, or offline: keep the flag and try next time
     const r=Array.isArray(data)?data[0]:data;
     if(r&&r.reason==='no_profile')return;
@@ -14616,7 +14616,8 @@ async function t22TrainerFromLink(){
       try{localStorage.removeItem('title22_class');}catch(e){}
       try{track('trainer_self_signup',{});}catch(e){}
     }else if(r&&r.reason==='not_teaching'){
-      setTimeout(()=>{try{t22Toast('Thank you. Your account is a normal free trial. Come back to this link when you have students.');}catch(e){}},1500);
+      const notApproved=a.teaching==='yes'&&a.cdss!=='yes';
+      setTimeout(()=>{try{t22Toast(notApproved?'Classroom accounts are for CDSS-approved trainers, so your account is a normal free trial. Questions? hello@title-22.com':'Thank you. Your account is a normal free trial. Come back to this link when you have students.');}catch(e){}},1500);
     }else if(r&&r.reason==='has_plan'){
       setTimeout(()=>{try{t22Toast('This account already has a paid plan, so it cannot become a Classroom account. Use a different email for your class.');}catch(e){}},1500);
     }
@@ -14638,9 +14639,9 @@ function t22TrainerAnswer(go){
   const done=v=>{if(m)m.classList.remove('open');const r=t22TrainerAskResolve;t22TrainerAskResolve=null;if(r)r(v);};
   if(go!==true){done(null);return;}
   const v=id=>((document.getElementById(id)||{}).value||'').trim();
-  const a={school:v('tq-school'),city:v('tq-city'),teaching:v('tq-teaching'),students:v('tq-students'),teaches:v('tq-teaches')};
+  const a={school:v('tq-school'),city:v('tq-city'),teaching:v('tq-teaching'),cdss:v('tq-cdss'),students:v('tq-students'),teaches:v('tq-teaches')};
   const err=document.getElementById('tq-err');
-  if(a.school.length<2||a.city.length<2||!a.teaching||!a.students||!a.teaches){
+  if(a.school.length<2||a.city.length<2||!a.teaching||!a.cdss||!a.students||!a.teaches){
     if(err){err.textContent='Please answer every question.';err.style.display='block';}
     return;
   }
@@ -18597,10 +18598,11 @@ function renderRefNote(){
 
 <div class="modal-overlay" id="trainer-q-modal">
   <div class="modal" style="max-width:460px"><div class="modal-header"><h3>Tell us about your teaching</h3></div>
-  <p style="font-size:13px;color:var(--text2);margin:0 0 12px">A few quick questions, then your classroom opens right away. Please do not type any resident&rsquo;s name or health information. The Title22 team may contact you about training.</p>
+  <p style="font-size:13px;color:var(--text2);margin:0 0 12px">Classroom accounts are for CDSS-approved trainers. A few quick questions, then your classroom opens right away. Please do not type any resident&rsquo;s name or health information. The Title22 team may contact you about training.</p>
   <div class="form-group"><label>Where do you train? (school or company name)</label><input type="text" id="tq-school" maxlength="120" autocomplete="organization"/></div>
   <div class="form-group"><label>City</label><input type="text" id="tq-city" maxlength="80" autocomplete="address-level2"/></div>
   <div class="form-group"><label>Are you teaching now?</label><select id="tq-teaching"><option value="">Choose one</option><option value="yes">Yes, I have students now</option><option value="no">No, not yet</option></select></div>
+  <div class="form-group"><label>Are you a CDSS-approved trainer?</label><select id="tq-cdss"><option value="">Choose one</option><option value="yes">Yes, I train through a CDSS-approved program</option><option value="no">No</option></select></div>
   <div class="form-group"><label>How many students do you have now?</label><select id="tq-students"><option value="">Choose one</option><option value="0">None yet</option><option value="1-10">1 to 10</option><option value="11-30">11 to 30</option><option value="30+">More than 30</option></select></div>
   <div class="form-group"><label>What do you teach?</label><select id="tq-teaches"><option value="">Choose one</option><option value="RCFE administrator">RCFE administrator</option><option value="ARF administrator">ARF administrator</option><option value="Caregiver or staff training">Caregiver or staff training</option><option value="Other">Other</option></select></div>
   <div id="tq-err" style="display:none;color:var(--red,#c0392b);font-size:13px;margin-bottom:8px"></div>
