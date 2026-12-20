@@ -70,6 +70,11 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
     return fetch(URL_+'/rest/v1/rpc/'+name,{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify(body||{})})
       .then(function(r){return r.ok?r.json():null}).catch(function(){return null});
   }
+  // Counts only: sends a trainer code and the word visit or join, nothing else.
+  // Fire and forget; a failure never changes what the visitor sees.
+  function hit(c,kind){
+    try{fetch(URL_+'/rest/v1/rpc/title22_trainer_hit',{method:'POST',keepalive:true,headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_code:c,p_kind:kind})}).catch(function(){});}catch(e){}
+  }
   function usd(n){return '$'+Number(n||0).toFixed(2);}
   function btn(label,cls,fn){var b=el('button','ob'+(cls?' '+cls:''),label);b.onclick=fn;return b;}
   function link(label,href,cls){var a=el('a','ob'+(cls?' '+cls:''),label);a.href=href;return a;}
@@ -179,7 +184,11 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px}
     var ref=encodeURIComponent(p.code);
     var a=el('a','btn',p.class_code?'Join my class':'Try Title22 free');
     a.href='https://title22.app/?'+(p.class_code?'class='+encodeURIComponent(p.class_code)+'&':'')+'ref='+ref;
+    a.addEventListener('click',function(){hit(p.code,'join');});
     c.appendChild(a);
+    // One visit per browser tab session. Skipped when this browser is signed in
+    // to Title22, so a trainer looking at their own page does not add to it.
+    try{if(!session()&&!sessionStorage.getItem('t22v_'+p.code)){sessionStorage.setItem('t22v_'+p.code,'1');hit(p.code,'visit');}}catch(e){}
     var b=el('a','btn alt','What is Title22?');b.href='https://title-22.com';c.appendChild(b);
     root.appendChild(c);
     root.appendChild(formsCard());
