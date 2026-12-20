@@ -902,6 +902,18 @@
   #tab-lessons .card:has(>.card-title){border-top:1px solid var(--border)}
   /* Classroom boundary: lesson text keeps its exact old colours. */
   #tab-lessons{--gray-bg:#F8F7F4;--gray-light:#F1EFE8;--text:#1a1a18;--text2:#5F5E5A;--gray:#5F5E5A;--border:#e0ddd6;color:var(--text)}
+.ptc{padding:14px 0;border-bottom:1px solid var(--border);font-size:13px}
+.ptc:last-child{border-bottom:0}
+.ptc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ptc-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.ptc-nums b{display:block;font-size:18px}
+.ptc-nums span{font-size:11px;color:var(--text2)}
+.ptc-owe{background:var(--gray-bg);border-radius:var(--radius);padding:8px 10px;margin-bottom:10px}
+.ptc-owe.due{background:#fdf3e2}
+.ptc-btns{display:flex;flex-wrap:wrap;gap:8px}
+.ptc-box{margin-top:10px}
+.ptc-box input{width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:var(--radius);font-size:14px;margin-bottom:8px}
+.ptc-row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px}
 .ptn-row{display:grid;grid-template-columns:minmax(0,1fr) 100px 100px 100px 160px;gap:8px;align-items:center}
 .ptn-row>*{min-width:0}
 .ptn-head{font-size:11px;color:var(--text2);padding:0 0 8px;border-bottom:1px solid var(--border)}
@@ -2145,6 +2157,10 @@
       <div id="tab-partners" style="display:none">
         <div class="page-header"><h1>Trainer partners</h1><span class="badge badge-teal">Owner only</span></div>
         <div class="card" style="margin-bottom:20px">
+          <div class="card-title">Your trainers</div>
+          <div id="partner-list"><div class="empty">Loading...</div></div>
+        </div>
+        <div class="card" style="margin-bottom:20px">
           <div class="card-title">Invite a trainer</div>
           <div style="font-size:13px;line-height:1.5;margin-bottom:10px">Sends a ready message with the trainer sign-up link. They sign up and their practice class is built for them. Nothing for you to grant.</div>
           <button class="btn btn-primary" style="font-size:14px;padding:10px 16px" onclick="t22ShareTrainerInvite()">Invite a trainer</button>
@@ -2209,10 +2225,6 @@
           <div id="classroom-result" style="display:none;margin-top:14px;background:var(--teal-light);border-radius:var(--radius);padding:12px 14px;font-size:13px"></div>
         </div>
 
-        <div class="card">
-          <div class="card-title">Signups by trainer</div>
-          <div id="partner-list"><div class="empty">Loading...</div></div>
-        </div>
       </div>
 
       <!-- BILLING -->
@@ -15226,12 +15238,71 @@ async function loadAuditLog(){
 }
 
 // ===== PARTNERS (trainer codes) =====
+let t22PtnData=null,t22PtnOpen={};
 async function loadPartners(){
   fillPartnerStaffPick();
   loadPaidAccounts();
   loadPaidTraining();
   const el=document.getElementById('partner-list');if(!el)return;
   el.innerHTML='<div class="empty">Loading...</div>';
+  let rep=null;
+  try{const r=await sb.rpc('title22_partner_report');if(!r.error&&r.data&&Array.isArray(r.data.partners))rep=r.data;}catch(e){}
+  if(!rep){await t22PartnersBasic(el);return;} // report not run yet: the older list still works
+  t22PtnData=rep;t22PtnRender();
+}
+function t22PtnRender(){
+  const el=document.getElementById('partner-list'),d=t22PtnData;if(!el||!d)return;
+  if(!d.partners.length){el.innerHTML='<div class="empty">No trainer codes yet. Create one below.</div>';return;}
+  const act=d.partners.filter(p=>p.active);
+  const owed=act.reduce((a,p)=>a+(p.paid_this_month?0:Number(p.commission_month_usd||0)),0);
+  let html=`<div style="font-size:14px;margin-bottom:4px"><b>${t22Usd(owed)}</b> left to pay for ${esc(d.this_month||'this month')}</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:6px">${esc(d.note||'')}</div>`;
+  html+=d.partners.map(p=>{
+    const owe=Number(p.commission_month_usd||0),open=t22PtnOpen[p.id]||'';
+    const pays=(p.payouts||[]).map(x=>`<div class="ptc-row"><span>${esc(x.period)} · ${t22Usd(x.amount_usd)}${x.method?' · '+esc(x.method):''}${x.note?' · '+esc(x.note):''}</span><button class="btn btn-outline" style="font-size:11px;padding:3px 8px" onclick="t22PtnDel('${esc(x.id)}')">Remove</button></div>`).join('');
+    const stu=(p.students||[]).map(x=>`<div class="ptc-row"><span>${x.signed_up?new Date(x.signed_up).toLocaleDateString():''}</span><span>${esc(x.status||'')}</span></div>`).join('');
+    let box='';
+    if(open==='pay')box=`<div class="ptc-box"><label style="font-size:12px;color:var(--text2)">Amount paid ($)</label><input id="ptp-amt-${esc(p.id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${owe.toFixed(2)}"/>
+      <label style="font-size:12px;color:var(--text2)">For month</label><input id="ptp-per-${esc(p.id)}" type="month" value="${esc(d.this_month||'')}"/>
+      <label style="font-size:12px;color:var(--text2)">How you paid</label><input id="ptp-how-${esc(p.id)}" placeholder="Zelle, PayPal, cheque..."/>
+      <label style="font-size:12px;color:var(--text2)">Note (optional)</label><input id="ptp-note-${esc(p.id)}"/>
+      <button class="btn btn-primary" style="font-size:13px;padding:8px 14px" onclick="t22PtnPay('${esc(p.id)}',this)">Save payment</button>
+      <div style="font-size:12px;color:var(--text2);margin-top:6px">This records a payment you made. It does not send money.</div><div id="ptp-err-${esc(p.id)}" style="color:var(--red);font-size:12px;margin-top:4px"></div></div>`;
+    else if(open==='hist')box=`<div class="ptc-box">${pays||'<div style="color:var(--text2)">No payments recorded.</div>'}</div>`;
+    else if(open==='stu')box=`<div class="ptc-box">${stu||'<div style="color:var(--text2)">No students yet.</div>'}<div style="font-size:12px;color:var(--text2);margin-top:4px">Date and status only. No names or emails.</div></div>`;
+    return `<div class="ptc">
+      <div class="ptc-top"><strong class="t22-name">${esc(p.name)}</strong><span style="color:var(--text2);font-size:12px">${esc(p.code)} · ${Math.round((p.commission_rate||0)*100)}%${p.active?'':' · paused'}</span></div>
+      <div class="ptc-nums"><div><b>${p.signups|0}</b><span>students</span></div><div><b>${p.trials|0}</b><span>on trial</span></div><div><b>${p.paying|0}</b><span>subscribed</span></div><div><b>${t22Usd(p.paid_out_usd)}</b><span>paid out</span></div></div>
+      <div class="ptc-owe${owe>0&&!p.paid_this_month?' due':''}">${p.paid_this_month?esc(d.this_month)+': paid':owe>0?esc(d.this_month)+': '+t22Usd(owe)+' owed ('+(p.paying|0)+' subscribed x '+Math.round((p.commission_rate||0)*100)+'%)':esc(d.this_month)+': nothing owed'}</div>
+      <div class="ptc-btns">
+        <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="sharePartnerLink('${esc(p.code)}',this)">Share link</button>
+        <a class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none" href="https://title-22.com/partner-kit/?code=${encodeURIComponent(p.code)}" target="_blank" rel="noopener">Partner kit</a>
+        <button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="t22PtnToggle('${esc(p.id)}','pay')">Record payment</button>
+        <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22PtnToggle('${esc(p.id)}','hist')">Payments (${(p.payouts||[]).length})</button>
+        <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22PtnToggle('${esc(p.id)}','stu')">Students (${p.signups|0})</button>
+      </div>${box}</div>`;
+  }).join('');
+  el.innerHTML=html;
+}
+function t22PtnToggle(id,what){t22PtnOpen[id]=t22PtnOpen[id]===what?'':what;t22PtnRender();}
+async function t22PtnPay(id,btn){
+  const g=k=>(document.getElementById('ptp-'+k+'-'+id)||{}).value||'';
+  const err=document.getElementById('ptp-err-'+id);
+  const amt=Math.round(parseFloat(g('amt'))*100),per=g('per');
+  if(isNaN(amt)||amt<0){if(err)err.textContent='Enter the amount you paid.';return;}
+  if(!/^\d{4}-\d{2}$/.test(per)){if(err)err.textContent='Pick the month it is for.';return;}
+  btn.disabled=true;
+  const{error}=await sb.rpc('title22_record_payout',{p_trainer_id:id,p_period:per,p_amount_cents:amt,p_method:g('how'),p_note:g('note')});
+  if(error){btn.disabled=false;if(err)err.textContent=/already recorded/i.test(error.message)?'That month is already recorded for this trainer.':error.message;return;}
+  t22PtnOpen[id]='hist';loadPartners();
+}
+async function t22PtnDel(payoutId){
+  if(!confirm('Remove this payment record? It does not change any money, only the record.'))return;
+  const{error}=await sb.rpc('title22_delete_payout',{p_id:payoutId});
+  if(error){t22Toast('Could not remove it: '+error.message);return;}
+  loadPartners();
+}
+async function t22PartnersBasic(el){
   const{data,error}=await sb.rpc('title22_trainer_signups');
   if(error){
     el.innerHTML=`<div class="empty">Partner report unavailable (${esc(error.message)}).<br/>Run migrations/2026-08-03_title22_trainers.sql in the Supabase SQL editor to enable it.</div>`;
@@ -15248,9 +15319,7 @@ async function loadPartners(){
     <div class="ptn-last" data-l="Latest signup" style="color:var(--text2);font-size:12px">${r.latest_signup?new Date(r.latest_signup).toLocaleDateString():'—'}</div>
     <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px">
       <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="sharePartnerLink('${esc(r.code)}',this)">Share your link</button>
-      <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="t22ShareTrainerInvite()">Invite a trainer</button>
       <a class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none" href="https://title-22.com/partner-kit/?code=${encodeURIComponent(r.code)}" target="_blank" rel="noopener">Partner kit ↗</a>
-      <button class="btn btn-outline" style="font-size:12px;padding:6px 12px" onclick="openFollowSheet()">Follow Title22</button>
     </div>
   </div>`).join('');
 }
