@@ -3346,9 +3346,7 @@ function renderT22BinderSection(kind){
   t22bWaitTimer1=setTimeout(function(){
     const w=el.querySelector('.t22b-wait');
     if(!w)return;
-    w.innerHTML='Waking up the secure MAR + ADL server. The first open can take a minute or two, and it keeps trying by itself. Please keep this page open.'
-      +'<div class="auth-slides t22b-slides" style="position:relative;height:300px;max-width:560px;margin:16px auto 0;border-radius:16px;overflow:hidden;container-type:size;background:#0F3D32"></div>'
-      +'<div style="font-size:12px;opacity:.7;margin-top:6px">Something to look at while you wait. Your MAR opens by itself the moment it is ready.</div>';
+    w.innerHTML='Waking up the secure MAR + ADL server. The first open can take a minute or two, and it keeps trying by itself. Please keep this page open. Your MAR opens by itself the moment it is ready.';
   },5000);
   t22bWaitTimer2=setTimeout(function(){
     const w=el.querySelector('.t22b-wait');
