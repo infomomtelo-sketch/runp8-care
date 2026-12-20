@@ -14605,6 +14605,30 @@ function t22TrainerMeta(u){
     return !!c&&Date.now()-c<3*86400000&&!localStorage.getItem('title22_trainer_done_'+u.id);
   }catch(e){return false;}
 }
+// Tapping "Join as a trainer" asks the questions straight away, before the
+// account is made. The answers wait on this device (2 hours) and are used the
+// moment the new account is signed in. "Not now" makes it a normal sign-up.
+function t22TrainerStored(){
+  try{
+    const v=JSON.parse(localStorage.getItem('title22_trainer_ans')||'null');
+    if(v&&v.a&&Date.now()-v.at<2*3600000)return v.a;
+    if(localStorage.getItem('title22_trainer_ans'))localStorage.removeItem('title22_trainer_ans');
+  }catch(e){}
+  return null;
+}
+async function t22TrainerAskFirst(){
+  try{
+    const q=new URLSearchParams(location.search);
+    if(q.get('trainer')!=='1'||q.get('classroom')||q.get('class'))return;
+    if(!t22TrainerFlag()||t22TrainerStored())return;
+    // The questions box sits at the end of the page; wait until it exists.
+    if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r,{once:true}));
+    if(!document.getElementById('trainer-q-modal'))return;
+    const a=await t22TrainerAsk();
+    if(a){localStorage.setItem('title22_trainer_ans',JSON.stringify({a:a,at:Date.now()}));}
+    else{localStorage.removeItem('title22_trainer');}
+  }catch(e){}
+}
 // Trainer sign-up (?trainer=1). Server-side (title22_become_trainer) turns a
 // free-trial account into a Classroom account, and refuses to touch an account
 // that already pays. Never throws; a failure leaves the account as it was.
@@ -14615,7 +14639,7 @@ async function t22TrainerFromLink(){
     let want=t22TrainerFlag();
     if(!want&&t22TrainerMeta(currentUser))want=true;
     if(!want)return;
-    const clear=()=>{try{localStorage.removeItem('title22_trainer');localStorage.setItem(doneKey,'1');}catch(e){}};
+    const clear=()=>{try{localStorage.removeItem('title22_trainer');localStorage.removeItem('title22_trainer_ans');localStorage.setItem(doneKey,'1');}catch(e){}};
     // Look first: an account that is already a Classroom account or already pays
     // is never asked the questions.
     const{data:pr,error:pe}=await sb.from('profiles').select('title22_plan').eq('id',currentUser.id).maybeSingle();
@@ -14627,7 +14651,7 @@ async function t22TrainerFromLink(){
       setTimeout(()=>{try{t22Toast('This account already has a paid plan, so it cannot become a Classroom account. Use a different email for your class.');}catch(e){}},1500);
       return;
     }
-    const a=await t22TrainerAsk();
+    const a=t22TrainerStored()||await t22TrainerAsk();
     if(!a){clear();return;} // "Not now": a normal account; the link can be used again
     const{data,error}=await sb.rpc('title22_become_trainer',{p_school:a.school,p_city:a.city,p_teaching:(a.teaching==='yes'&&a.cdss==='yes'),p_students:a.students,p_teaches:a.teaches});
     if(error)return; // not run yet, or offline: keep the flag and try next time
@@ -18229,6 +18253,7 @@ function showSetNewPassword(){
       // So does title22.app/#signup: Tello's "Create an account" and its
       // "Back to Title22" for a visitor who came from the sign-up screen.
       showPage((invited||sessionStorage.getItem('title22_signup_plan')||location.hash==='#signup')?'signup':'landing');
+      t22TrainerAskFirst();
     }
   }catch(e){
     document.getElementById('nav-public').style.display='flex';
