@@ -10,8 +10,10 @@ adb shell am start -W -n app.title22.mobile/com.google.androidbrowserhelper.trus
 sleep 4;  adb exec-out screencap -p > shots/1-opening.png
 sleep 30; adb exec-out screencap -p > shots/2-open.png
 adb shell dumpsys activity activities | grep -E 'ResumedActivity' | tee shots/on-top.txt
-# What is on the screen, as text, so the log alone shows whether Title22 opened.
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -60 | sed 's/^/SCREEN /' || true
+# What Chrome is showing inside the app, so the log alone shows whether Title22 opened.
+adb forward tcp:9222 localabstract:chrome_devtools_remote || true
+curl -s -m 10 http://localhost:9222/json | grep -E '"(title|url)"' | sed 's/^/SCREEN /' || true
+adb shell uiautomator dump /sdcard/ui.xml || true
+adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40 | sed 's/^/SCREEN /' || true
 adb logcat -d -s AndroidRuntime:E | tee shots/crashes.txt
-! grep -q 'app.title22.mobile' shots/crashes.txt
+! grep -q 'Process: app.title22.mobile' shots/crashes.txt

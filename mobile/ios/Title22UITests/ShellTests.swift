@@ -79,7 +79,7 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(shared, "the share sheet never opened for a download")
         app.terminate()
         app.launch()
-        sleep(1)
+        XCTAssertTrue(web.buttons["Report"].waitForExistence(timeout: 30))
 
         web.buttons["Report"].tap()
         sleep(4)
