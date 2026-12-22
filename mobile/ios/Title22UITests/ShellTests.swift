@@ -41,7 +41,7 @@ final class ShellTests: XCTestCase {
 
     func test2SampleHome() {
         open("https://title22.app/?demo=1")
-        see("Sunrise")
+        see("Compliance dashboard")
         sleep(4)
         shot("2-sample-home")
     }
@@ -71,11 +71,14 @@ final class ShellTests: XCTestCase {
         see("ai held", 5)
 
         web.buttons["Download"].tap()
-        sleep(3)
+        // The share sheet: Save to Files, Print, Mail, AirDrop.
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'ActivityListView' OR label CONTAINS[c] 'Save to Files' OR label CONTAINS[c] 'record'")).firstMatch
+        let shared = sheet.waitForExistence(timeout: 25)
         shot("4-download")
-        XCTAssertTrue(app.otherElements["ActivityListView"].exists || app.navigationBars["UIActivityContentView"].exists
-                      || app.staticTexts["record"].exists || app.buttons["Close"].exists)
-        if app.buttons["Close"].exists { app.buttons["Close"].tap() } else { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(shared, "the share sheet never opened for a download")
+        app.terminate()
+        app.launch()
         sleep(1)
 
         web.buttons["Report"].tap()
