@@ -6,7 +6,7 @@ final class ShellTests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() {
-        continueAfterFailure = false
+        continueAfterFailure = true
         app = XCUIApplication()
     }
 
@@ -20,6 +20,9 @@ final class ShellTests: XCTestCase {
         a.name = name
         a.lifetime = .keepAlways
         add(a)
+        // The same screen as text, so the build log alone shows what was there.
+        let labels = app.debugDescription.split(separator: "\n").filter { $0.contains("label: '") }
+        for l in labels.prefix(70) { print("SCREEN \(name) |", l.trimmingCharacters(in: .whitespaces).prefix(190)) }
     }
 
     private func see(_ text: String, _ seconds: TimeInterval = 45) {
@@ -78,6 +81,7 @@ final class ShellTests: XCTestCase {
         web.buttons["Report"].tap()
         sleep(4)
         shot("5-report-print")
+        XCTAssertFalse(web.buttons["Report"].isHittable, "the report never opened over the page")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'printer' OR label CONTAINS[c] 'print'")).firstMatch.exists)
     }
 }
