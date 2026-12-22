@@ -60,14 +60,15 @@
     var css = document.createElement('style');
     // Google refuses sign-in inside an embedded web view, and web push does not
     // exist here, so neither button is shown.
-    css.textContent = '.btn-google,.auth-divider,#menu-alerts{display:none!important}'
+    // The links back to the marketing site have no place in an app.
+    css.textContent = '.btn-google,.auth-divider,#menu-alerts,#nav-public a[href="https://title-22.com"],.auth-wrap>a[href="https://title-22.com"]{display:none!important}'
       + '.t22ios-note{font-size:14px;line-height:1.5;color:#5F5E5A;margin:0 0 16px}';
     document.head.appendChild(css);
     var g = document.querySelector('#page-login .btn-google');
     if (g) {
       var p = document.createElement('p');
       p.className = 't22ios-note';
-      p.textContent = 'Used Google to sign up? Tap "Forgot password" once to make a password, then log in here with the same email.';
+      p.textContent = 'Used Google to sign up? Tap "Forgot your password?" once to make a password, then log in here with the same email.';
       g.parentNode.insertBefore(p, g);
     }
     var app = document.getElementById('page-app');

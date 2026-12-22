@@ -249,7 +249,7 @@ extension WebViewController: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        isPopup ? dismiss(animated: true) : webView.load(URLRequest(url: lastTried))
+        if isPopup { dismiss(animated: true) } else { webView.load(URLRequest(url: lastTried)) }
     }
 }
 
