@@ -16,3 +16,14 @@ workers/partner_tello/.wrangler/
 
 # Partner Tello's home-screen icon (/meet).
 !partner_tello-apple-touch-icon.png
+
+# Phone apps (mobile/)
+!mobile/**/*.png
+mobile/ios/*.xcodeproj
+mobile/ios/Title22/Info.plist
+mobile/ios/out.xcresult
+mobile/ios/shots
+mobile/android/.gradle
+mobile/android/**/build
+*.keystore
+*.jks

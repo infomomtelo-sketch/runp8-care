@@ -18252,7 +18252,8 @@ function showSetNewPassword(){
       // A marketing CTA arrived with ?plan= — take them straight to signup.
       // So does title22.app/#signup: Tello's "Create an account" and its
       // "Back to Title22" for a visitor who came from the sign-up screen.
-      showPage((invited||sessionStorage.getItem('title22_signup_plan')||location.hash==='#signup')?'signup':'landing');
+      // The phone apps (mobile/) open title22.app/#login.
+      showPage((invited||sessionStorage.getItem('title22_signup_plan')||location.hash==='#signup')?'signup':location.hash==='#login'?'login':'landing');
       t22TrainerAskFirst();
     }
   }catch(e){

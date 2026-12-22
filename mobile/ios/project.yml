@@ -1,0 +1,53 @@
+# XcodeGen turns this into Title22.xcodeproj (done by CI, never committed).
+name: Title22
+options:
+  bundleIdPrefix: app.title22
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Title22:
+    type: application
+    platform: iOS
+    sources: [Title22]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.title22.mobile
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Title22/Info.plist
+      properties:
+        CFBundleDisplayName: Title22
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Title22 uses the camera only when you photograph a document or certificate for your facility's records.
+        NSFaceIDUsageDescription: Title22 uses Face ID so only you can open your facility's records on this device.
+        UILaunchScreen: { UIColorName: LaunchTeal, UIImageName: LaunchMark }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+  Title22UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Title22UITests]
+    dependencies: [{ target: Title22 }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.title22.mobile.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Title22:
+    build: { targets: { Title22: all, Title22UITests: [test] } }
+    test: { targets: [Title22UITests] }
