@@ -52,7 +52,7 @@ final class ShellTests: XCTestCase {
         <meta name=viewport content='width=device-width'><style>button{display:block;font-size:22px;margin:24px}</style>
         <button onclick="document.title=confirm('Really?')?'yes':'no';out.textContent='said '+document.title">Confirm</button>
         <button onclick="w=window.open('','_blank');w.document.write('<h1>Audit packet</h1>');w.document.close();w.print()">Report</button>
-        <button onclick="a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['hello']));a.download='record.txt';document.body.append(a);a.click()">Download</button>
+        <button onclick="a=document.createElement('a');a.href=window.URL.createObjectURL(new Blob(['hello']));a.download='record.txt';document.body.append(a);a.click()">Download</button>
         <button onclick="fetch('https://title22-ai.infomomtelo.workers.dev/health').then(()=>out.textContent='ai sent',()=>out.textContent='ai held')">Ask</button>
         <p id=out>ready</p>
         """

@@ -1,0 +1,43 @@
+# Sends the iPhone app to TestFlight. Run by hand only: Actions -> "iPhone app
+# to TestFlight" -> Run workflow. Needs an active Apple Developer membership,
+# the app record in App Store Connect (bundle ID app.title22.mobile), and four
+# repository secrets:
+#   APPLE_TEAM_ID      developer.apple.com -> Membership details
+#   ASC_ISSUER_ID      App Store Connect -> Users and Access -> Integrations
+#   ASC_KEY_ID         same page, a team key with the Admin role
+#   ASC_KEY_P8         the full text of that key's .p8 file
+name: iPhone app to TestFlight
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the four secrets are set
+        run: |
+          for n in APPLE_TEAM_ID ASC_ISSUER_ID ASC_KEY_ID ASC_KEY_P8; do
+            [ -n "${!n}" ] || { echo "::error::Repository secret $n is not set"; bad=1; }
+          done
+          [ -z "${bad:-}" ]
+      - name: Build, sign and upload
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          KEY="$RUNNER_TEMP/key.p8"; printf '%s' "$ASC_KEY_P8" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          brew install xcodegen && xcodegen generate
+          xcodebuild -project Title22.xcodeproj -scheme Title22 -destination 'generic/platform=iOS' -archivePath out.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${AUTH[@]}" -quiet archive
+          cat > export.plist <<P
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$APPLE_TEAM_ID</string></dict></plist>
+          P
+          xcodebuild -exportArchive -archivePath out.xcarchive -exportOptionsPlist export.plist -exportPath out "${AUTH[@]}"

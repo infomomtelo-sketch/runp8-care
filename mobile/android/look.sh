@@ -2,6 +2,7 @@
 # CI only: install the test build on an emulator, open it, take pictures.
 set -eu
 mkdir -p shots
+adb shell settings put global hide_error_dialogs 1
 adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line' || true
 adb shell am set-debug-app --persistent com.android.chrome || true
 adb install -r "$(find built -name '*debug.apk' | head -1)"
