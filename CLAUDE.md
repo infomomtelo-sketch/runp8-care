@@ -1990,3 +1990,8 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
   pay only to add.
 - NOT enforced by the AWS resident store. The app asks before adding.
 - Deploy the Worker BEFORE merging the app, or every add is refused.
+- Room left is shown (2026-12-23): `t22SeatRoomText` on the pay screen, the
+  door and under Add resident. Tello gets `mar_adl` (counts only) from
+  `t22SeatsForTello` in both index.html and mar.html.
+- The owner also sees the last Stripe payment, next charge date and days left
+  (`billing` from /mar-seats GET, `marBilling`). Needs the Worker deployed.

@@ -1923,6 +1923,36 @@ async function marCardSubscription(env, ids) {
   return null;
 }
 
+// What Stripe has actually taken and when it charges next. For the owner
+// only. The amount is the last paid invoice as Stripe holds it, so on a
+// shared subscription it includes the plan too, and says so. Anything that
+// cannot be read is left out rather than worked out.
+async function marBilling(env, found) {
+  const { sub } = found;
+  const out = {};
+  const end = periodEndOf(sub);
+  if (end) {
+    out.next_date = end;
+    out.days_left = Math.max(0, Math.ceil((Date.parse(end) - Date.now()) / 86400000));
+    out.ends = !!sub.cancel_at_period_end;
+  }
+  if (sub.status === 'past_due') out.past_due = true;
+  try {
+    const res = await fetch(`https://api.stripe.com/v1/invoices?subscription=${encodeURIComponent(sub.id)}&status=paid&limit=1`, {
+      headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY },
+    });
+    const body = res.ok ? await res.json().catch(() => null) : null;
+    const inv = body && body.data && body.data[0];
+    if (inv && Number.isFinite(inv.amount_paid)) {
+      out.last_paid_cents = inv.amount_paid;
+      const at = (inv.status_transitions && inv.status_transitions.paid_at) || inv.created;
+      if (at) out.last_paid_date = isoOrNull(at);
+      out.includes_plan = ((sub.items && sub.items.data) || []).length > 1;
+    }
+  } catch (e) { /* no amount shown is better than a guessed one */ }
+  return out;
+}
+
 async function handleMarSeats(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: checkoutCors(request) });
   if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'mar-seats' });
@@ -1969,7 +1999,10 @@ async function handleMarSeats(request, env) {
     const active = signed ? await marActive(token, fid) : 0;
     const card = found ? null : await marCardSubscription(env, ids);
     const state = { ok: true, owner, signed, covered, active, card_on_file: !!(found || card) };
-    if (want === null) return checkoutJson(request, 200, state);
+    if (want === null) {
+      if (owner && found && covered > 0) state.billing = await marBilling(env, found);
+      return checkoutJson(request, 200, state);
+    }
 
     if (!owner) return checkoutJson(request, 403, { error: 'Only the home’s owner pays for MAR + ADL — nothing was charged.' });
     if (!signed) return checkoutJson(request, 422, { error: 'Sign the MAR + ADL agreement for this home first — nothing was charged.' });

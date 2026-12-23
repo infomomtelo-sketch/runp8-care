@@ -1181,6 +1181,16 @@ db.checkoutSessions.length = 0;
   const ups = rosterData.updates.length;
   const r = await call({ facility_id: 'fa1', residents: 6 }, 'tok-A');
   ok(r.body.paid === true && r.body.changed === false && rosterData.updates.length === ups, 'mar-seats: already paid — no second charge');
+  {
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (input, init) => String(input && input.url || input).startsWith('https://api.stripe.com/v1/invoices?')
+      ? new Response(JSON.stringify({ data: [{ amount_paid: 2000, status_transitions: { paid_at: 1798000000 } }] }), { status: 200 })
+      : inner(input, init);
+    const b = (await call({ facility_id: 'fa1' }, 'tok-A')).body.billing;
+    ok(b && b.last_paid_cents === 2000 && b.last_paid_date.startsWith('2026-') && b.includes_plan === false,
+      'mar-seats: the owner reads the amount and date Stripe took');
+    globalThis.fetch = inner;
+  }
 }
 {
   rosterData.corner['fa1'] = 2;
