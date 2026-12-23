@@ -3357,6 +3357,36 @@ function renderT22BinderSection(kind){
   },45000);
 }
 let t22bWaitTimer1=null,t22bWaitTimer2=null;
+
+// Slow load and nobody touching the screen: the idle slides cover it (no PIN),
+// and leave by themselves the moment the record opens (Eli, Dec 23, 2026).
+(function(){
+  const QUIET_MS=20000;
+  let quiet=Date.now(),box=null;
+  function waiting(){return Array.prototype.some.call(document.querySelectorAll('.t22b-loading'),function(n){return n.getClientRects().length>0;});}
+  function hide(){
+    if(!box)return;
+    box.remove();box=null;
+    // The screen lock uses the same slides: leave them running if it is up.
+    if(!document.getElementById('t22-lock')&&window.t22Idle)window.t22Idle.stop();
+  }
+  ['pointerdown','keydown','wheel','touchstart'].forEach(function(n){
+    document.addEventListener(n,function(){quiet=Date.now();},{passive:true,capture:true});
+  });
+  setInterval(function(){
+    if(!waiting()||document.visibilityState!=='visible'||document.getElementById('t22-lock')){quiet=Date.now();hide();return;}
+    if(box||!window.t22Idle||Date.now()-quiet<QUIET_MS)return;
+    box=document.createElement('div');box.id='t22b-rest';
+    box.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#0F3D32';
+    const show=document.createElement('div');show.style.cssText='position:absolute;inset:0';
+    box.appendChild(show);
+    // Nothing is locked here, so the slides must not say "Touch to unlock".
+    const css=document.createElement('style');css.textContent='#t22b-rest .si-unlock{display:none}';box.appendChild(css);
+    box.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();quiet=Date.now();hide();},true);
+    document.body.appendChild(box);
+    window.t22Idle.start(show);
+  },500);
+})();
 function t22bRetry(kind){try{t22bState=null;}catch(e){}switchTab(kind);}
 
 // Leaving binder-corner mode for a tab: the class comes off and the
@@ -3669,6 +3699,7 @@ function t22bRosterHTML(){
     return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.room||'—')+'</td><td>'+esc(info.ambulatory||'—')+'</td><td>'
       +esc(info.physician||'—')+'</td><td>'+esc(info.emergency||'—')+'</td></tr>';
   }).join('');
+  const fid=t22bStateFid;
   return '<div class="page-title">Roster</div>'
     +'<p class="form-note">The house register, in the shape of the LIC 9020 roster.</p>'
     +'<div class="table-wrap"><table class="form"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'

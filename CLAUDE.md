@@ -1995,3 +1995,8 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
   `t22SeatsForTello` in both index.html and mar.html.
 - The owner also sees the last Stripe payment, next charge date and days left
   (`billing` from /mar-seats GET, `marBilling`). Needs the Worker deployed.
+- Fixed 2026-12-23: `t22bRosterHTML` used an undeclared `fid`, so the roster
+  threw and sat on "waking up" forever. Render the roster in a browser before
+  publishing a change to it.
+- While a MAR + ADL record is loading and untouched for 20s, the idle slides
+  cover it (no PIN) and leave when it opens or on a tap (mar.html).
