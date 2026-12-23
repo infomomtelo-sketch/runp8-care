@@ -523,28 +523,8 @@ const ACCT_NONE = { packageOnAccount: false, trainingIncluded: false, binderOnAc
     'cart math: training beside a package is refused — never charged twice');
 }
 {
-  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0 }, ACCT_NONE);
-  ok(r.errors.some(e => e.includes('signed agreement first')), 'cart math: binder without a filed agreement is refused, naming the agreement');
-}
-{
-  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 2, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.length === 1 && r.items[0].price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && r.items[0].quantity === 2,
-    'cart math: binder with an agreement and no declared residents prices per resident, floored at one per home');
-}
-{
   const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, binderResidents: 6, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.length === 1 && r.items[0].price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && r.items[0].quantity === 6,
-    'cart math: standalone binder prices at the $5 per-resident price, quantity = declared residents');
-}
-{
-  const r = computeCheckoutLines({ package: 'pkg1', trainingTier: null, binderHomes: 2, binderResidents: 9, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.some(i => i.price === 'price_1Ug6wxAH9qPFLg89CFw5tymd' && i.quantity === 2),
-    'cart math: binder beside a package keeps the $20 per-home package price (option A)');
-}
-{
-  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, binderResidents: 4, staffHomes: 0 }, { ...ACCT_NONE, agreementFiled: true, packageOnAccount: true });
-  ok(r.items.some(i => i.price === 'price_1Ug6wxAH9qPFLg89CFw5tymd' && i.quantity === 1),
-    'cart math: binder on an account that already has a package keeps the $20 per-home price');
+  ok(!r.items.length && r.errors.some(e => e.includes('one home at a time')), 'cart math: MAR + ADL is not sold by the cart');
 }
 ok(normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: 501 }) === null
   && normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 0, binderResidents: -1 }) === null
@@ -556,12 +536,6 @@ ok(normaliseCheckoutCart({ package: null, trainingTier: null, binderHomes: 1, st
   const a = agreementAddonFromSubscription({ items: { data: [{ price: { id: 'price_1UhGJDAH9qPFLg89wVJ3Zryu' } }] } });
   ok(a && a.priceId === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && AGREEMENT_ADDON_PRICES[a.priceId] === 'per-resident',
     'agreement add-on recognizer: the $5 per-resident price names a binder line');
-}
-{
-  const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 1, staffHomes: 1 }, { ...ACCT_NONE, agreementFiled: true });
-  ok(r.unpriced.length === 0 && r.items.some(i => i.price === 'price_1UhGJDAH9qPFLg89wVJ3Zryu')
-    && r.items.some(i => i.price === 'price_1Ug73VAH9qPFLg894objAdv5'),
-    'cart math: binder + staff prices both lines — binder per resident, staff at the $5 binder price');
 }
 {
   const r = computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 0, staffHomes: 3 }, ACCT_NONE);
@@ -700,25 +674,12 @@ db.profileRows[U.B] = { title22_package: null, title22_training_included: false,
   ok(res.status === 200 && f && f.get('line_items[0][price]') === STAFF && f.get('line_items[0][quantity]') === '2',
     'checkout route: staff-only cart prices at the $10 price, quantity per home');
 }
+db.agreements.add('fb0');  // B signs, in the app
 {
   const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: null, trainingTier: null, binderHomes: 1, staffHomes: 0 } } }), env);
   const body = await res.json().catch(() => ({}));
-  ok(res.status === 422 && typeof body.error === 'string' && body.error.includes('signed agreement first'),
-    'checkout route: binder before the agreement is refused, naming the agreement');
-}
-db.agreements.add('fb0');  // B signs, in the app, between the two attempts
-{
-  const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: null, trainingTier: null, binderHomes: 1, staffHomes: 0 } } }), env);
-  const f = db.lastCheckoutForm;
-  ok(res.status === 200 && f && f.get('line_items[0][price]') === 'price_1UhGJDAH9qPFLg89wVJ3Zryu' && f.get('line_items[0][quantity]') === '1',
-    'checkout route: binder after signing checks out at the $5 per-resident price, floored at one resident for the home');
-}
-{
-  const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: null, trainingTier: null, binderHomes: 1, staffHomes: 1 } } }), env);
-  const f = db.lastCheckoutForm;
-  const sentPrices = f ? [f.get('line_items[0][price]'), f.get('line_items[1][price]')] : [];
-  ok(res.status === 200 && sentPrices.includes('price_1UhGJDAH9qPFLg89wVJ3Zryu') && sentPrices.includes('price_1Ug73VAH9qPFLg894objAdv5'),
-    'checkout route: binder + staff checks out with both lines — binder per resident, staff at the $5 binder price');
+  ok(res.status === 422 && String(body.error).includes('one home at a time'),
+    'checkout route: MAR + ADL is bought per home, not through the cart');
 }
 {
   const res = await worker.fetch(checkoutReq('POST', { token: 'tok-B', body: { cart: { package: 'pkg2', trainingTier: 'small', binderHomes: 0, staffHomes: 0 } } }), env);
@@ -1089,6 +1050,7 @@ const rosterData = {
   updates: [],         // { id, form } — every Stripe subscription POST
   auditRows: [],       // binder_roster_sync_log inserts
   auditFail: false,
+  sessions: [],        // checkout session forms
 };
 const rosterOrigFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
@@ -1126,6 +1088,21 @@ globalThis.fetch = async (url, init = {}) => {
     const rows = ids.filter(id => db.agreements.has(id)).map(id => ({ facility_id: id }));
     return new Response(JSON.stringify(rows), { status: 200 });
   }
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/search')) {
+    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+  }
+  if (url.startsWith('https://api.stripe.com/v1/checkout/sessions') && method === 'POST') {
+    rosterData.sessions.push(new URLSearchParams(String(init.body || '')));
+    return new Response(JSON.stringify({ id: 'cs_1', url: 'https://checkout.stripe.test/cs_1' }), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/facilities?id=eq.')) {
+    const id = eq(new URL(url).searchParams, 'id');
+    const rows = Object.entries(db.facilities).flatMap(([user_id, list]) => (list || []).map(f => ({ ...f, user_id }))).filter(f => f.id === id);
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  if (url.startsWith('https://db.example/rest/v1/facility_members')) {
+    return new Response('[]', { status: 200 });
+  }
   if (url.startsWith('https://api.stripe.com/v1/subscriptions/') && method === 'POST') {
     const id = decodeURIComponent(url.split('/').pop().split('?')[0]);
     const form = new URLSearchParams(String(init.body || ''));
@@ -1133,6 +1110,8 @@ globalThis.fetch = async (url, init = {}) => {
     const sub = rosterData.subsById[id];
     if (sub) {
       for (const [k, v] of form.entries()) {
+        const md = k.match(/^metadata\[(.+)\]$/);
+        if (md) sub.metadata = { ...(sub.metadata || {}), [md[1]]: v };
         const m = k.match(/^items\[(\d+)\]\[quantity\]$/);
         if (m) sub.items.data[Number(m[1])].quantity = Number(v);
       }
@@ -1146,227 +1125,87 @@ globalThis.fetch = async (url, init = {}) => {
   }
   return rosterOrigFetch(url, init);
 };
-const rosterReq = (method, { token, body } = {}) => new Request('https://worker.example/roster-sync', {
-  method,
-  headers: {
-    ...(token ? { Authorization: 'Bearer ' + token } : {}),
-    'Content-Type': 'application/json',
-    Origin: 'https://binder.title22.app',
-  },
-  body: body ? JSON.stringify(body) : undefined,
+const seatReq = (body, token) => new Request('https://worker.example/mar-seats', {
+  method: 'POST',
+  headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json', Origin: 'https://title22.app' },
+  body: JSON.stringify(body),
 });
-const perResSub = (id, quantity, status = 'active', extraItems = []) => ({
-  id, status,
-  items: { data: [...extraItems, { id: 'si_' + id, price: { id: PERRES }, quantity }] },
+const perResSub = (id, quantity, metadata = {}) => ({
+  id, status: 'active', metadata, default_payment_method: 'pm_1',
+  items: { data: [{ id: 'si_' + id, price: { id: PERRES, recurring: { interval: 'month' } }, quantity }] },
 });
-{ // GET probe — how a deployed route proves itself apart from the webhook 405.
-  const res = await worker.fetch(rosterReq('GET', {}), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.ok === true && body.route === 'roster-sync',
-    'roster-sync: GET probe answers 200');
+const call = async (body, token) => {
+  const res = await worker.fetch(seatReq(body, token), env);
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+};
+const lastUpdate = () => rosterData.updates[rosterData.updates.length - 1];
+db.agreements.add('fa1');
+db.facilities[U.A] = [{ id: 'fa1', capacity: 6, is_demo: false }];
+rosterData.corner['fa1'] = 0;
+db.subs = {};
+db.checkoutSessions.length = 0;
+
+{
+  const r = await call({ facility_id: 'fa1' });
+  ok(r.status === 401, 'mar-seats: no sign-in — 401');
 }
-{ // No token: refused before anything is read or written.
-  const calls = rosterData.cornerCalls.length, ups = rosterData.updates.length;
-  const res = await worker.fetch(rosterReq('POST', { body: { facility_id: 'fa1' } }), env);
-  ok(res.status === 401 && rosterData.cornerCalls.length === calls && rosterData.updates.length === ups,
-    'roster-sync: no sign-in — 401, corner and Stripe untouched');
+{
+  const r = await call({ facility_id: 'fb0' }, 'tok-A');
+  ok(r.status === 403, 'mar-seats: a home on another account — 403');
 }
-{ // A body naming no home is a 400, not a silent no-op.
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: {} }), env);
-  ok(res.status === 400, 'roster-sync: missing facility_id — 400');
+{
+  const r = await call({ facility_id: 'fa1' }, 'tok-A');
+  ok(r.status === 200 && r.body.covered === 0 && r.body.signed === true && r.body.owner === true && r.body.card_on_file === false,
+    'mar-seats: a signed home that has not paid covers no residents');
 }
-{ // Another account's home: 403, and the corner is never even asked.
-  const calls = rosterData.cornerCalls.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fb0' } }), env);
-  ok(res.status === 403 && rosterData.cornerCalls.length === calls,
-    'roster-sync: a home on another account — 403, nothing read');
+{
+  const before = rosterData.sessions.length;
+  const r = await call({ facility_id: 'fa1', residents: 1 }, 'tok-A');
+  const f = rosterData.sessions[rosterData.sessions.length - 1];
+  ok(r.status === 200 && r.body.url && rosterData.sessions.length === before + 1
+    && f.get('line_items[0][quantity]') === '1' && f.get('subscription_data[metadata][mar_fa1]') === '3',
+    'mar-seats: first purchase of 1 resident is $5 on Stripe checkout and covers 3');
 }
-{ // Happy path, one home: 1 declared at purchase, 3 on the roster now.
-  db.agreements.add('fa1');
+{
+  db.subs['sub_s1'] = { user_id: U.A, stripe_subscription_id: 'sub_s1' };
+  rosterData.subsById['sub_s1'] = perResSub('sub_s1', 1, { mar_v: '1', mar_fa1: '3' });
   rosterData.corner['fa1'] = 3;
-  db.subs['sub_r1'] = { user_id: U.A, stripe_subscription_id: 'sub_r1' };
-  rosterData.subsById['sub_r1'] = perResSub('sub_r1', 1);
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.synced === true && body.changed === true && body.quantity === 3 && body.previous_quantity === 1,
-    'roster-sync: roster grew 1 -> 3, quantity follows');
-  const up = rosterData.updates[rosterData.updates.length - 1];
-  ok(up && up.id === 'sub_r1' && up.form.get('items[0][id]') === 'si_sub_r1'
-    && up.form.get('items[0][quantity]') === '3' && up.form.get('proration_behavior') === 'none',
-    'roster-sync: the Stripe write names the per-resident item, proration none');
-  const row = rosterData.auditRows[rosterData.auditRows.length - 1];
-  ok(row && row.account_id === U.A && row.facility_id === 'fa1' && row.old_quantity === 1 && row.new_quantity === 3
-    && row.active_residents === 3 && row.source === 'trigger',
-    'roster-sync: the change wrote its audit row (facility, old, new, source)');
-  const call = rosterData.cornerCalls[rosterData.cornerCalls.length - 1];
-  ok(call && call.facility === 'fa1' && call.active === '1' && call.auth === 'Bearer tok-A',
-    'roster-sync: the corner was read active-only, with the owner token forwarded');
+  const r = await call({ facility_id: 'fa1', residents: 6 }, 'tok-A');
+  const u = lastUpdate();
+  ok(r.status === 200 && r.body.paid === true && r.body.covered === 6
+    && u.form.get('items[0][quantity]') === '4' && u.form.get('metadata[mar_fa1]') === '6'
+    && u.form.get('proration_behavior') === 'always_invoice' && u.form.get('payment_behavior') === 'error_if_incomplete',
+    'mar-seats: 3 -> 6 residents bills 4 ($20) and charges the difference now');
 }
-{ // Same roster again: no Stripe write, no audit row — a change is the
-  // only thing either is for.
-  const ups = rosterData.updates.length, rows = rosterData.auditRows.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.synced === true && body.changed === false && body.quantity === 3
-    && rosterData.updates.length === ups && rosterData.auditRows.length === rows,
-    'roster-sync: quantity already true — no write, no audit row');
-}
-{ // The roster empties: the floor bills $5 for the home, never $0.
-  rosterData.corner['fa1'] = 0;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.changed === true && body.quantity === 1
-    && rosterData.subsById['sub_r1'].items.data[0].quantity === 1,
-    'roster-sync: empty roster — quantity floors at 1 per home');
-}
-{ // Multi-home: the line is the account's, so the count is the total
-  // across the account's binder homes — and a home with no agreement
-  // is not counted even though the corner holds a roster for it.
-  db.agreements.add('fb0'); db.agreements.add('fb1');
-  rosterData.corner['fb0'] = 2; rosterData.corner['fb1'] = 4; rosterData.corner['fb2'] = 9;
-  db.subs['sub_r2'] = { user_id: U.B, stripe_subscription_id: 'sub_r2' };
-  rosterData.subsById['sub_r2'] = perResSub('sub_r2', 1);
-  const callsBefore = rosterData.cornerCalls.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-B', body: { facility_id: 'fb0' } }), env);
-  const body = await res.json().catch(() => ({}));
-  const called = rosterData.cornerCalls.slice(callsBefore).map(c => c.facility);
-  ok(res.status === 200 && body.quantity === 6 && body.homes === 2 && body.active_residents === 6,
-    'roster-sync: two binder homes — quantity is the total roster (2 + 4)');
-  ok(!called.includes('fb2'), 'roster-sync: a home with no binder agreement is never counted');
-  rosterData.corner['fb0'] = 0; rosterData.corner['fb1'] = 0;
-  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-B', body: { facility_id: 'fb1' } }), env);
-  const body2 = await res2.json().catch(() => ({}));
-  ok(res2.status === 200 && body2.quantity === 2,
-    'roster-sync: two empty homes — floor is one per home (2)');
-}
-{ // The flat guard: a $30 standalone subscription (Diko's shape, with
-  // a staff line beside it) and a $20 with-package binder line are
-  // never quantity-synced — the search finds no per-resident price.
-  db.agreements.add('fc1');
-  rosterData.corner['fc1'] = 5;
-  db.subs['sub_r3'] = { user_id: U.C, stripe_subscription_id: 'sub_r3' };
-  rosterData.subsById['sub_r3'] = { id: 'sub_r3', status: 'active', items: { data: [
-    { id: 'si_r3a', price: { id: CHECKOUT_PRICES.binderStandalone }, quantity: 1 },
-    { id: 'si_r3b', price: { id: CHECKOUT_PRICES.staffBundle }, quantity: 1 },
-  ] } };
+{
   const ups = rosterData.updates.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.synced === false && body.reason === 'no-per-resident-line'
-    && rosterData.updates.length === ups,
-    'roster-sync: flat $30 + staff subscription — untouched, by construction');
-  db.subs['sub_r4'] = { user_id: U.C, stripe_subscription_id: 'sub_r4' };
-  rosterData.subsById['sub_r4'] = { id: 'sub_r4', status: 'active', items: { data: [
-    { id: 'si_r4a', price: { id: PKG1 }, quantity: 1 },
-    { id: 'si_r4b', price: { id: CHECKOUT_PRICES.binderWithPackage }, quantity: 2 },
-  ] } };
-  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
-  const body2 = await res2.json().catch(() => ({}));
-  ok(res2.status === 200 && body2.synced === false && rosterData.updates.length === ups,
-    'roster-sync: package + $20 binder line — untouched');
+  const r = await call({ facility_id: 'fa1', residents: 6 }, 'tok-A');
+  ok(r.body.paid === true && r.body.changed === false && rosterData.updates.length === ups, 'mar-seats: already paid — no second charge');
 }
-{ // A corner read that fails aborts the sync whole: no partial count,
-  // no Stripe write, no audit row.
-  rosterData.cornerFail.add('fa1');
-  const ups = rosterData.updates.length, rows = rosterData.auditRows.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
-  ok(res.status === 502 && rosterData.updates.length === ups && rosterData.auditRows.length === rows,
-    'roster-sync: corner unreadable — 502, nothing written');
-  rosterData.cornerFail.delete('fa1');
+{
+  rosterData.corner['fa1'] = 2;
+  rosterData.subsById['sub_s1'] = perResSub('sub_s1', 4, { mar_v: '1', mar_fa1: '6' });
+  const r = await call({ facility_id: 'fa1', residents: 3 }, 'tok-A');
+  ok(r.body.paid === true && lastUpdate().form.get('items[0][quantity]') === '1'
+    && lastUpdate().form.get('proration_behavior') === 'none',
+    'mar-seats: the owner lowers the number — next bill, no charge');
 }
-{ // The audit table not yet migrated: the sync still lands (the audit
-  // is traceability, not entitlement — recordCheckoutSession's rule).
-  rosterData.corner['fa1'] = 4;
-  rosterData.auditFail = true;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-A', body: { facility_id: 'fa1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.changed === true && body.quantity === 4
-    && rosterData.subsById['sub_r1'].items.data[0].quantity === 4,
-    'roster-sync: audit insert failing — the quantity still syncs');
-  rosterData.auditFail = false;
+{
+  rosterData.corner['fa1'] = 7;
+  rosterData.subsById['sub_s1'] = perResSub('sub_s1', 1);
+  let r = await call({ facility_id: 'fa1' }, 'tok-A');
+  ok(r.body.covered === 3 && r.body.active === 7, 'mar-seats: an older $5 line covers 3, even with 7 on file');
+  r = await call({ facility_id: 'fa1', residents: 6 }, 'tok-A');
+  ok(r.status === 422, 'mar-seats: cannot pay for fewer than are on file');
+  r = await call({ facility_id: 'fa1', residents: 8 }, 'tok-A');
+  ok(r.body.paid === true && lastUpdate().form.get('items[0][quantity]') === '6', 'mar-seats: 8 residents bills 6 ($30)');
 }
-{ // A canceled subscription carrying the line is skipped; the live
-  // one is synced. (Both are candidates from the subscriptions table.)
-  db.agreements.add('ff1');
-  rosterData.corner['ff1'] = 2;
-  db.subs['sub_f_dead'] = { user_id: U.F, stripe_subscription_id: 'sub_f_dead' };
-  db.subs['sub_f_live'] = { user_id: U.F, stripe_subscription_id: 'sub_f_live' };
-  rosterData.subsById['sub_f_dead'] = perResSub('sub_f_dead', 9, 'canceled');
-  rosterData.subsById['sub_f_live'] = perResSub('sub_f_live', 1);
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-F', body: { facility_id: 'ff1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.quantity === 2
-    && rosterData.subsById['sub_f_live'].items.data[0].quantity === 2
-    && rosterData.subsById['sub_f_dead'].items.data[0].quantity === 9,
-    'roster-sync: canceled subscription skipped, the live one synced');
-}
-{ // Resolution through the checkout_sessions ledger alone (no
-  // subscriptions-table row), on a trialing subscription.
-  db.agreements.add('fe0');
-  rosterData.corner['fe0'] = 3;
-  db.checkoutSessions.push({ account_id: U.E, stripe_session_id: 'cs_e1', stripe_subscription_id: 'sub_e1', state: 'completed' });
-  rosterData.subsById['sub_e1'] = perResSub('sub_e1', 1, 'trialing');
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-E', body: { facility_id: 'fe0' } }), env);
-  const body = await res.json().catch(() => ({}));
-  ok(res.status === 200 && body.changed === true && body.quantity === 3
-    && rosterData.subsById['sub_e1'].items.data[0].quantity === 3,
-    'roster-sync: subscription found through checkout_sessions, trialing syncs');
-}
-{ // Mixed cart: the per-resident item is items[1]; the write names
-  // index 1 and leaves the package item alone.
-  rosterData.corner['fc1'] = 5;
-  delete db.subs['sub_r3']; delete db.subs['sub_r4'];
-  db.subs['sub_r5'] = { user_id: U.C, stripe_subscription_id: 'sub_r5' };
-  rosterData.subsById['sub_r5'] = { id: 'sub_r5', status: 'active', items: { data: [
-    { id: 'si_r5a', price: { id: PKG1 }, quantity: 1 },
-    { id: 'si_r5b', price: { id: PERRES }, quantity: 2 },
-  ] } };
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-C', body: { facility_id: 'fc1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  const up = rosterData.updates[rosterData.updates.length - 1];
-  ok(res.status === 200 && body.quantity === 5 && up && up.form.get('items[1][id]') === 'si_r5b'
-    && up.form.get('items[1][quantity]') === '5' && !up.form.get('items[0][quantity]'),
-    'roster-sync: mixed cart — only the per-resident item is written');
-}
-{ // Practice homes never count (SYNC-SPEC guard, Dec 2, 2026): a home
-  // signed FIRST and marked practice AFTER still holds a filed
-  // agreement — the billing layer drops it before counting anyway.
-  // fg1 carries no is_practice key at all (flag absent = counted as
-  // before, today's behavior); fg-prac is flagged and signed.
-  db.facilities[U.G] = [
-    { id: 'fg1', capacity: 6, is_demo: false },
-    { id: 'fg-prac', capacity: 6, is_demo: false, is_practice: true },
-  ];
-  db.agreements.add('fg1'); db.agreements.add('fg-prac');
-  rosterData.corner['fg1'] = 2; rosterData.corner['fg-prac'] = 7;
-  db.subs['sub_g1'] = { user_id: U.G, stripe_subscription_id: 'sub_g1' };
-  rosterData.subsById['sub_g1'] = perResSub('sub_g1', 1);
-  const callsBefore = rosterData.cornerCalls.length;
-  const res = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg1' } }), env);
-  const body = await res.json().catch(() => ({}));
-  const called = rosterData.cornerCalls.slice(callsBefore).map(c => c.facility);
-  ok(res.status === 200 && body.quantity === 2 && body.homes === 1 && body.active_residents === 2,
-    'roster-sync: signed practice home excluded — quantity is the real home roster only (2)');
-  ok(!called.includes('fg-prac'),
-    'roster-sync: the practice home roster is never even read');
-  // The practice home as the account's ONLY signed home: no binder
-  // homes at all, so nothing syncs and nothing is written — its 7
-  // rehearsal residents move the quantity in neither direction.
-  db.agreements.delete('fg1');
+{
   const ups = rosterData.updates.length;
-  const res2 = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg-prac' } }), env);
-  const body2 = await res2.json().catch(() => ({}));
-  ok(res2.status === 200 && body2.synced === false && body2.reason === 'no-binder-homes'
-    && rosterData.updates.length === ups,
-    'roster-sync: practice home alone — no binder homes, nothing written');
-  db.agreements.add('fg1');
-  // An explicit is_practice: false counts exactly as before.
-  db.facilities[U.G][0] = { id: 'fg1', capacity: 6, is_demo: false, is_practice: false };
-  rosterData.corner['fg1'] = 3;
-  const res3 = await worker.fetch(rosterReq('POST', { token: 'tok-G', body: { facility_id: 'fg1' } }), env);
-  const body3 = await res3.json().catch(() => ({}));
-  ok(res3.status === 200 && body3.quantity === 3 && body3.homes === 1,
-    'roster-sync: is_practice false — counted as before');
+  const res = await worker.fetch(new Request('https://worker.example/roster-sync', { method: 'POST', body: '{}' }), env);
+  const free = await worker.fetch(new Request('https://worker.example/binder-free-open', { method: 'POST', body: '{}' }), env);
+  ok((await res.json()).synced === false && (await free.json()).opened === false && rosterData.updates.length === ups,
+    'retired routes: the roster no longer moves the bill and nothing opens free');
 }
 globalThis.fetch = rosterOrigFetch;
 

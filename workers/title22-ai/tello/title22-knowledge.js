@@ -74,7 +74,7 @@ Asked how to become a trainer partner, or for classroom access: email hello@titl
 
 - The binder mirrors the real paper pages: MAR, PRN, vitals, ADL tracker, and the rest, one screen per page, print mirrors paper.
 - It stays locked. It opens only when the home has paid and signed the agreement. No agreement signed, the MAR stays locked.
-- First 2 residents free per home, then $5 per resident per month. The free home signs too; billing starts past 2 residents only with a card on file, never a silent charge.
+- Paid per home, before residents are added: $5 a month covers 3 residents, then $5 for each more. The owner signs, chooses how many residents, and pays. Adding past the paid number asks for payment first. The bill stays until the owner lowers the number.
 
 ## Tello Staff and the family shelf
 

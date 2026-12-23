@@ -165,8 +165,8 @@ ok(html.includes('id="checkout-panel"'), 'panel: the Your checkout card is in Bi
 ok(html.includes("stripe-webhook.infomomtelo.workers.dev/checkout"), 'panel: the checkout route URL is the stripe-webhook Worker');
 ok(html.includes("openStripe('pkg1')") && html.includes('buy.stripe.com/5kQ00ieqC6p0g2fbfUg360v')
   && html.includes('title22-addon-pay.pages.dev'), 'not yet retired: the separate buy buttons all still stand (removal is the post-walk flip)');
-ok(html.includes("t22CartBinderWanted=false;t22CartSel.binder=true"),
-  'door in-flow: signing from the cart toggle completes the toggle — the same door, no second one');
+ok(html.includes("t22CartBinderWanted=false;\n    t22OpenSeats();") && html.includes('src="/t22-mar-seats.js"'),
+  'door in-flow: signing MAR + ADL goes straight to choosing residents and paying');
 ok(html.includes('id="package-agreement-modal"') && html.includes('id="package-sig-pad"') && html.includes('id="package-sign-btn"'),
   'package door: its own modal, signature pad and sign button stand in the page, alongside the binder door');
 ok(html.includes("sb.from('title22_package_agreements')"),

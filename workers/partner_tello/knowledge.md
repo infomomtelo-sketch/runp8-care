@@ -31,6 +31,9 @@ the Health and Safety Code); it carries no other state's rules.
   covered store, under a business associate agreement — never in the core
   service, and never visible to you. Say it that way: never that Title22
   holds no MAR at all, and never that no agreement exists.
+- MAR + ADL price (checked 2026-12-23, `stripe-webhook` /mar-seats): paid per
+  home before residents are added. $5 a month covers 3 residents in a home,
+  then $5 for each more.
 - Incident reports (LIC 624) are kept without naming a resident.
 - Staff records (TB, LiveScan, certifications) are employment records.
 - The AI never gives clinical, medication or dosage advice.
