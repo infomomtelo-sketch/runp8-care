@@ -2000,3 +2000,6 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
   publishing a change to it.
 - While a MAR + ADL record is loading and untouched for 20s, the idle slides
   cover it (no PIN) and leave when it opens or on a tap (mar.html).
+- Adding a resident holds the button ("Saving…") until the re-read ends and
+  never clears the cached home id mid-add: a second tap on a slow first add
+  said "named no home… Nothing was added" over a saved resident (2026-12-23).
