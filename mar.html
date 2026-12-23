@@ -3711,8 +3711,12 @@ function t22bRosterHTML(){
     +'</div><p><button class="t22b-btn primary" type="submit">+ Add resident</button></p></form>'
     +(typeof t22SeatsRoomHTML==='function'&&fid?t22SeatsRoomHTML(fid,t22bActiveResidents().length):'')+'</div>';
 }
+function t22bAddButton(busy){
+  const b=document.querySelector('#t22b-form-resident button');
+  if(b){b.disabled=busy;b.textContent=busy?'Saving\u2026':'+ Add resident';}
+}
 async function t22bAddResident(prefill){
-  const fid=t22bStateFid;
+  const fid=currentFacility.id;  // never the cache: it can be empty mid-reload
   const name=prefill?prefill.name:t22bFormVal('t22b-res-name');
   const room=prefill?prefill.room:t22bFormVal('t22b-res-room');
   if(!name){
@@ -3721,11 +3725,13 @@ async function t22bAddResident(prefill){
   }
   if(t22bResidentSaving)return;  // a create is not a log row: one tap, one resident
   t22bResidentSaving=true;
+  t22bAddButton(true);
   // Pay first (Eli, Dec 23, 2026): nothing is added past what this home has
   // paid for, and an unread payment record adds nothing.
   try{
+    await t22bEnsureState();  // the count below must be this home's
     const ok=await t22SeatAllows(fid,t22bActiveResidents().length,function(){t22bAddResident({name:name,room:room});});
-    if(!ok){t22bResidentSaving=false;return;}
+    if(!ok){t22bResidentSaving=false;t22bAddButton(false);return;}
   }catch(e){
     t22bResidentSaving=false;
     t22bRosterMsg=(e&&e.message?e.message:'Connection problem.')+' Nothing was added.';
@@ -3740,15 +3746,20 @@ async function t22bAddResident(prefill){
     t22bRosterMsg='That resident could not be added \u2014 '+(e&&e.message?e.message:'connection problem')+'. Nothing was added.';
     t22bRosterMsgErr=true;t22bRenderBinder();return;
   }
+  /* The corner holds the resident now, under its server id: re-read it,
+     so the Roster and every page's picker render the corner's truth.
+     The cache keeps naming this home while that runs, and the button
+     stays held: a second tap on a slow first add used to find no home
+     and say nothing was added, over a resident that had been. */
+  try{await t22bEnsureState(true);}
+  catch(e){
+    // The re-read failed, the save did not: show the new resident anyway.
+    if(created&&t22bState&&t22bStateFid===fid)t22bState.residents=(t22bState.residents||[]).concat([created]);
+  }
   t22bResidentSaving=false;
-  /* The corner holds the resident now, under its server id: drop the
-     cached state the way a home switch does and re-read, so the
-     Roster and every page's picker render the corner's truth — and
-     the new resident is the selected one. */
-  t22bState=null;t22bStateFid=null;
+  t22bAddButton(false);
   t22bRosterMsg=name+' is on the shelf.';
   t22bRosterMsgErr=false;
-  try{await t22bEnsureState();}catch(e){/* the next open re-reads */}
   if(created&&created.id){t22bSelResId=created.id;t22bMarResId=created.id;t22bMedsResId=created.id;}
   if(t22bStillHere(fid))t22bRenderBinder();
 }
