@@ -214,15 +214,9 @@ const CHECKOUT_LINE_NAMES = {
 // Pure: a cart + the account's state -> the Stripe line items, or the
 // reasons this cart cannot be checked out. The /checkout route is a
 // thin shell over this; the test suite drives it directly. Prices are
-// COMPUTED here, never taken from the client: the binder is always
-// $5/resident (Eli, Dec 9, 2026 — the first 2 residents in each home
-// are free, then $5 per resident; the quantity is the BILLABLE count,
-// max(0, declared residents − 2 per binder home), floored at one
-// resident per home before the free allowance; the roster sync keeps
-// it true after purchase). The $20/home package price is gone. Staff
-// is $5/home when the binder is in the cart or already on the
-// account, $10/home otherwise (FLOW.md §1 — "binder present", the
-// same reading for both).
+// COMPUTED here, never taken from the client. MAR + ADL is not sold
+// here (see /mar-seats). Staff is $5/home when the binder is on the
+// account, $10/home otherwise.
 //
 // cart:    { package: 'pkg1'|'pkg2'|'pkg3'|null,
 //            trainingTier: 'small'|'medium'|'large'|'xl'|null,
@@ -237,10 +231,6 @@ function computeCheckoutLines(cart, account) {
   const errors = [];
   const unpriced = [];
   const items = [];
-  // True when the cart held a binder line that priced to $0 (first 2
-  // free, agreement filed): the empty-cart guard below names the free
-  // path for that cart instead of "your cart is empty".
-  let binderFree = false;
   if (cart.package) {
     if (account.packageOnAccount) {
       errors.push('Your account already has a Title22 package — it stays as it is, and the cart cannot sell you a second one.');
@@ -263,33 +253,11 @@ function computeCheckoutLines(cart, account) {
       items.push({ price: CHECKOUT_PRICES.training[cart.trainingTier], quantity: 1, kind: 'training' });
     }
   }
+  // MAR + ADL is not sold by the cart (Dec 23, 2026): it is bought one home
+  // at a time through /mar-seats, which records how many residents that
+  // home paid for.
   if (cart.binderHomes > 0) {
-    if (account.binderOnAccount) {
-      errors.push('The Resident Binder is already on for your account.');
-    } else if (!account.agreementFiled) {
-      errors.push('The Resident Binder needs the signed agreement first — sign it in Billing, then come back to your checkout.');
-    } else {
-      // One price, one rule (Eli, Dec 9, 2026): always the per-resident
-      // price, package or not. The first 2 residents in each home are
-      // free, so the quantity is the billable count — never less than
-      // one resident per home, minus 2 per home, floored at zero.
-      // A billable count of 0 sends NO binder line to Checkout:
-      // Stripe Checkout takes only positive quantities, so a quantity-0
-      // line would fail the whole session. A $0-only cart therefore
-      // reaches the empty-cart guard below, which names the free path
-      // instead of "your cart is empty". The free tier opens through
-      // the /binder-free-open route (agreement alone, no Stripe item):
-      // the app calls it when the agreement is signed and when the
-      // binder door renders signed-but-not-subscribed, and the roster
-      // sync adds the billing line when the roster first passes 2.
-      if (!CHECKOUT_PRICES.binderPerResident) {
-        unpriced.push(CHECKOUT_LINE_NAMES.binderPerResident);
-      } else {
-        const billable = Math.max(0, Math.max(cart.binderResidents || 0, cart.binderHomes) - 2 * cart.binderHomes);
-        if (billable > 0) items.push({ price: CHECKOUT_PRICES.binderPerResident, quantity: billable, kind: 'binder' });
-        else binderFree = true;
-      }
-    }
+    errors.push('MAR + ADL is bought one home at a time — open MAR + ADL and choose how many residents. Nothing was charged.');
   }
   if (cart.staffHomes > 0) {
     if (account.staffOnAccount) {
@@ -300,10 +268,7 @@ function computeCheckoutLines(cart, account) {
       else items.push({ price: CHECKOUT_PRICES[slot], quantity: cart.staffHomes, kind: 'staff' });
     }
   }
-  if (!items.length && !errors.length && !unpriced.length) {
-    if (binderFree) errors.push('MAR + ADL is free for your first 2 residents in each home — it opens on your signed agreement. Nothing to check out.');
-    else errors.push('Your cart is empty.');
-  }
+  if (!items.length && !errors.length && !unpriced.length) errors.push('Your cart is empty.');
   return { items, errors, unpriced };
 }
 
@@ -1748,57 +1713,12 @@ async function handleCheckout(request, env) {
   return checkoutJson(request, 200, { url: session.url, session_id: session.id });
 }
 
-// --- Roster sync: the /roster-sync route (2026-12-01, SYNC-SPEC) ---
+// --- Reading the resident store (used by /mar-seats) ---
 //
-// The per-resident binder price ($5/mo, CHECKOUT_PRICES.binderPerResident)
-// is honest only while the line's quantity tracks the roster: a resident
-// who leaves must stop billing, and a resident who arrives must start
-// (Eli, Nov 28, 2026). Checkout sets the quantity ONCE, from the count
-// the buyer declared; this route is what keeps it true afterwards.
-//
-// The binder front end calls it after a roster change lands in the
-// corner (resident added, binder closed to the back shelf, binder
-// returned). Its auth is the home owner's own Supabase session token —
-// the same wall as /checkout, verified the same way — and the corner is
-// read with that token FORWARDED: the corner authenticates the caller
-// itself, and this Worker holds no corner credential of its own.
-//
-// The count: SYNC-SPEC names a corner GET /binder/roster-count. That
-// route is not in the corner's contract (binder-transport.js carries no
-// such call), so the count is read from the read the contract DOES
-// offer: GET /binder/state?facility=<id>&active=1, whose residents are
-// exactly the active binders — the transport's own loadState(activeOnly)
-// reads it the same way. A resident counts while their binder is
-// active; a closed (back-shelf) binder does not count, and records are
-// never deleted, only uncounted. If the corner grows the dedicated
-// count route, cornerActiveResidents() below is the one function to
-// re-point.
-//
-// Multi-home: the subscription is the ACCOUNT's, and its one
-// per-resident line bills the account's binder homes together — the
-// checkout quantity was the billable count across the whole purchase.
-// So the synced quantity is the BILLABLE sum across the account's
-// binder homes, where a binder home is a home a filed
-// binder_agreements row names: each home contributes max(0, its
-// active residents − 2), so a home with 2 or fewer residents bills
-// $0 and a home whose roster empties bills $0 until residents arrive
-// again — the first-2-free rule (Eli, Dec 9, 2026), restated per
-// home. The facility_id in the body names the home whose roster
-// changed; it must be one of the caller's own homes, and it is the
-// home the audit row records.
-//
-// Guards, from the spec: ONLY the per-resident line is ever touched —
-// the line is found by its price id, so flat $30/$20 subscriptions
-// (Diko's $35 among them) have nothing here to find and are never
-// quantity-synced; proration_behavior 'none' — the new count bills
-// from the next invoice, never a mid-cycle micro-charge; and every
-// quantity CHANGE writes an audit row (binder_roster_sync_log,
-// migrations/2026-12-01_title22_binder_roster_sync.sql) — best-effort,
-// exactly like recordCheckoutSession: the audit is traceability, not
-// entitlement, and a not-yet-run migration must not block a sync.
-// Practice homes never count: accountBinderFacilities drops a home
-// flagged is_practice before the agreement intersection, so a home
-// signed first and marked practice after bills none of its roster.
+// A resident counts while their binder is active; a closed (back-shelf) one
+// does not. The read is made with the caller's own token, forwarded: the store
+// authenticates the caller itself and this Worker holds no credential for it.
+// Practice homes never count.
 const BINDER_CORNER_URL = 'https://s9xb7irxtl.execute-api.us-east-2.amazonaws.com';
 
 // Active binders at one home, read from the corner with the owner's
@@ -1896,52 +1816,6 @@ async function findPerResidentLine(env, subscriptionIds) {
   return null;
 }
 
-// Set one item's quantity with proration_behavior 'none' — the
-// quantity twin of stripeSwapSubscriptionPrice above: the new count
-// first bites at the next invoice. Returns the updated subscription,
-// or null when Stripe refused.
-async function stripeSetItemQuantity(env, sub, itemIndex, item, quantity) {
-  if (!sub || !sub.id || !item || !item.id || !env.STRIPE_SECRET_KEY) return null;
-  const form = new URLSearchParams();
-  form.set(`items[${itemIndex}][id]`, item.id);
-  form.set(`items[${itemIndex}][quantity]`, String(quantity));
-  form.set('proration_behavior', 'none');
-  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
-    method: 'POST',
-    headers: {
-      'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: form.toString(),
-  });
-  if (!res.ok) return null;
-  return await res.json().catch(() => null);
-}
-
-// Add a NEW item to a subscription (free-tier billing, Dec 9, 2026):
-// items without an id are added, not updated — the twin of
-// stripeSetItemQuantity above. proration_behavior 'none', the sync's
-// standing rule: the new line bills from the next invoice, never a
-// mid-cycle micro-charge. Returns the updated subscription, or null
-// when Stripe refused — the caller degrades loudly, never silently.
-async function stripeAddSubscriptionItem(env, sub, priceId, quantity) {
-  if (!sub || !sub.id || !priceId || !env.STRIPE_SECRET_KEY) return null;
-  const form = new URLSearchParams();
-  form.set('items[0][price]', priceId);
-  form.set('items[0][quantity]', String(quantity));
-  form.set('proration_behavior', 'none');
-  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(sub.id)}`, {
-    method: 'POST',
-    headers: {
-      'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: form.toString(),
-  });
-  if (!res.ok) return null;
-  return await res.json().catch(() => null);
-}
-
 // Does this subscription have a card on file to bill a new line
 // against? The subscription's own default payment method, or the
 // customer's — either one counts. A read failure answers false: the
@@ -1956,358 +1830,241 @@ async function subscriptionHasPaymentMethod(env, sub) {
   return !!(c && c.invoice_settings && typeof c.invoice_settings.default_payment_method === 'string' && c.invoice_settings.default_payment_method);
 }
 
-// The free tier grew past 2 billable residents with no per-resident
-// line to update: add the line, but ONLY onto a live subscription
-// (active, trialing, or past_due — the states a billing home can be
-// in) that already has a payment method on file. Never a silent
-// charge, never a new subscription, never a fake $0.01 charge.
-// Returns { sub, itemId } on success; { hasSubscription: true,
-// subscriptionId } when a live subscription exists but no card is on
-// file; null when there is no live subscription at all.
-async function addBinderLineToSubscription(env, userId, quantity) {
+// --- MAR + ADL paid residents, per home: the /mar-seats route (2026-12-23) ---
+//
+// Eli's rule: MAR + ADL is paid BEFORE residents are added, one home at a
+// time. $5 a month covers 3 residents in a home (the first 2 are free only
+// once that home pays for at least 1), then $5 for each more. Adding past the
+// paid number asks for payment first, and the difference is charged then.
+// The bill never drops by itself; the owner lowers it.
+//
+// The paid number per home lives on the account's Stripe subscription as
+// metadata mar_<facilityId>, so only Stripe and this Worker can write it and
+// no database change is needed. The one per-resident line bills every home
+// together: its quantity moves by the difference in billable residents.
+//
+// A subscription from before this route has no mar_v mark: what its line
+// already pays for is read as paid, so nobody pays twice.
+//
+// NOT enforced by the AWS resident store: the app asks this route before it
+// adds a resident. Server-side refusal needs a door upload.
+const MAR_MIN_SEATS = 3;
+const marBillable = n => (n > 0 ? Math.max(1, n - 2) : 0);
+const marKey = facilityId => 'mar_' + facilityId;
+
+// Ledger ids plus whatever Stripe itself files under this account, so a paid
+// checkout is found even if a ledger row was never written.
+async function marSubscriptionIds(env, userId) {
   const ids = await accountSubscriptionIds(env, userId);
-  let liveSub = null;
+  try {
+    const q = encodeURIComponent(`metadata['account_id']:'${userId}'`);
+    const res = await fetch(`https://api.stripe.com/v1/subscriptions/search?query=${q}&limit=20`, {
+      headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY },
+    });
+    if (res.ok) {
+      const body = await res.json().catch(() => null);
+      ((body && body.data) || []).forEach(s => { if (s && s.id && !ids.includes(s.id)) ids.push(s.id); });
+    }
+  } catch (e) { /* the ledgers already answered */ }
+  return ids;
+}
+
+// A home whose door was never opened answers 403: it has no residents yet.
+async function marActive(token, facilityId) {
+  try { return await cornerActiveResidents(token, facilityId); }
+  catch (e) { if (e && e.status === 403) return 0; throw e; }
+}
+
+// { found, seats: { facilityId: paid residents } }
+async function marPaidSeats(env, token, ids, signedHomes) {
+  const found = await findPerResidentLine(env, ids);
+  const seats = {};
+  if (!found) return { found, seats };
+  const md = found.sub.metadata || {};
+  if (md.mar_v) {
+    for (const [k, v] of Object.entries(md)) {
+      if (k.startsWith('mar_') && k !== 'mar_v' && Number(v) > 0) seats[k.slice(4)] = Number(v);
+    }
+    return { found, seats };
+  }
+  let left = Number(found.item.quantity) || 0;
+  const homes = [...signedHomes].sort();
+  let first = null;
+  for (const fid of homes) {
+    const active = await marActive(token, fid);
+    if (active > 0 && !first) first = fid;
+    const take = Math.min(left, Math.max(0, active - 2));
+    if (take > 0) { seats[fid] = take + 2; left -= take; }
+  }
+  const spare = first || homes[0];
+  if (left > 0 && spare) seats[spare] = (seats[spare] || 2) + left;
+  return { found, seats };
+}
+
+async function stripeSubscriptionPost(env, subId, form) {
+  const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subId)}`, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  return res.ok;
+}
+
+// A live monthly subscription with a card, to put the line on.
+async function marCardSubscription(env, ids) {
   for (const id of ids) {
     const sub = await stripeSubscription(env, id);
-    if (!sub || !sub.id) continue;
-    if (!['active', 'trialing', 'past_due'].includes(sub.status)) continue;
-    if (liveSub === null) liveSub = sub;
-    if (await subscriptionHasPaymentMethod(env, sub)) {
-      const updated = await stripeAddSubscriptionItem(env, sub, CHECKOUT_PRICES.binderPerResident, quantity);
-      if (!updated) return null;
-      const item = ((updated.items && updated.items.data) || []).find(i => i && i.price && i.price.id === CHECKOUT_PRICES.binderPerResident) || null;
-      return { sub: updated, itemId: item ? item.id : null };
-    }
+    if (!sub || !sub.id || !['active', 'trialing'].includes(sub.status)) continue;
+    const item = sub.items && sub.items.data && sub.items.data[0];
+    const interval = item && item.price && item.price.recurring && item.price.recurring.interval;
+    if (interval !== 'month') continue;
+    if (await subscriptionHasPaymentMethod(env, sub)) return sub;
   }
-  if (liveSub) return { hasSubscription: true, subscriptionId: liveSub.id };
   return null;
 }
-// home whose roster moved, old qty, new qty, the count behind it, and
-// the source. BEST-EFFORT, deliberately, like recordCheckoutSession:
-// the table is staged in
-// migrations/2026-12-01_title22_binder_roster_sync.sql and may not be
-// run yet when this route first serves. A failed insert is logged and
-// the sync stands — the audit is traceability, not entitlement.
-async function recordRosterSync(env, row) {
-  try {
-    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/binder_roster_sync_log`, {
-      method: 'POST',
-      headers: { ...sbHeaders(env), 'Prefer': 'return=minimal' },
-      body: JSON.stringify(row),
-    });
-    if (!res.ok) {
-      console.error('binder_roster_sync_log insert failed: HTTP ' + res.status +
-        ' — is migrations/2026-12-01_title22_binder_roster_sync.sql run yet? The sync itself is unaffected.');
-    }
-  } catch (e) {
-    console.error('binder_roster_sync_log insert failed:', (e && e.message) || String(e));
-  }
-}
 
-// --- Free-tier door: the /binder-free-open route (2026-12-09) ---
-//
-// The free home signs too (Eli, Dec 9, 2026): a home that owes $0
-// (first 2 residents free in each home) still signs the binder
-// agreement, and the agreement is the gate even at $0. $0 cannot go
-// through Stripe Checkout, so no Stripe item can ever stamp the door
-// flag for such a home — this route is the stamp instead.
-//
-// The decision is server-side throughout, never a client claim: the
-// app calls it with the home's id and its own session token, and the
-// route checks ownership, the filed agreement, and the corner roster
-// itself before stamping anything. The stamp is the same
-// profiles.title22_binder_addon the checkout handler writes, so the
-// app door, the home_addon_access RPC (team members), and the corner
-// door all read it the same way — no RPC or corner change needed.
-//
-// The decision runs on the ACCOUNT total, not one home: the
-// subscription is the account's and its one per-resident line bills
-// the account's binder homes together, exactly like the roster sync.
-// A home opens free only while the whole account owes $0. The
-// facility_id in the body names the home that triggered the call; it
-// must be one of the caller's own binder homes, and it is the home
-// the route records. Practice homes never open (they are dropped by
-// accountBinderFacilities before the agreement intersection, the
-// same guard the sync uses).
-//
-// The stamp is idempotent — stamping an already-open flag changes
-// nothing — and it is never a charge: no Stripe call is made here,
-// and no subscription is created. When the roster later grows past
-// 2 billable residents the roster sync starts billing (adding the
-// line where a card is on file, or answering needs-payment-method);
-// the flag is not re-checked then, and the door does not close for
-// lack of a card — the agreement is the gate, billing follows it.
-async function handleBinderFreeOpen(request, env) {
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: checkoutCors(request) });
-  }
-  // The same probe as /checkout and /roster-sync: a 200 here is how a
-  // deployed route proves itself apart from the webhook flow's 405.
-  if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'binder-free-open' });
+async function handleMarSeats(request, env) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: checkoutCors(request) });
+  if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'mar-seats' });
   if (request.method !== 'POST') return checkoutJson(request, 405, { error: 'Method not allowed' });
-
   const missing = missingBindings(env);
   if (missing.length) {
-    console.error('binder-free-open route is misconfigured — missing binding(s):', missing.join(', '));
-    return checkoutJson(request, 500, { error: 'The free binder door is not set up yet — email hello@title-22.com and we will take it from there.' });
+    console.error('mar-seats route is misconfigured — missing binding(s):', missing.join(', '));
+    return checkoutJson(request, 500, { error: 'Payment is not set up yet — email hello@title-22.com.' });
   }
-
   const auth = request.headers.get('authorization') || '';
   const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
   const user = await supabaseUserFromToken(env, token);
   if (!user) return checkoutJson(request, 401, { error: 'Sign in to Title22 first, then try again.' });
-
   let body;
-  try { body = await request.json(); } catch (e) {
-    return checkoutJson(request, 400, { error: 'That request could not be read — the binder was not opened.' });
+  try { body = await request.json(); } catch (e) { body = null; }
+  const fid = body && typeof body.facility_id === 'string' ? body.facility_id.trim() : '';
+  if (!fid) return checkoutJson(request, 400, { error: 'That request named no home — nothing was charged.' });
+  const want = body.residents == null ? null : body.residents;
+  if (want !== null && !(Number.isInteger(want) && want >= 1 && want <= 500)) {
+    return checkoutJson(request, 400, { error: 'Choose a number of residents from 1 to 500 — nothing was charged.' });
   }
-  const facilityId = body && typeof body.facility_id === 'string' ? body.facility_id.trim() : '';
-  if (!facilityId) return checkoutJson(request, 400, { error: 'That request named no home — the binder was not opened.' });
 
-  let facilities;
   try {
-    facilities = await accountFacilities(env, user.id);
-  } catch (e) {
-    return checkoutJson(request, 502, { error: 'Your homes could not be read just now — the binder was not opened. Try again in a moment.' });
-  }
-  const named = (facilities || []).find(f => f && f.id === facilityId);
-  if (!named) {
-    return checkoutJson(request, 403, { error: 'That home is not on this account — the binder was not opened.' });
-  }
-  if (named.is_practice === true) {
-    return checkoutJson(request, 200, { ok: true, opened: false, reason: 'practice' });
-  }
-
-  let binderHomes;
-  try {
-    binderHomes = await accountBinderFacilities(env, user.id, facilities);
-  } catch (e) {
-    return checkoutJson(request, 502, { error: 'Your binder homes could not be read just now — the binder was not opened. Try again in a moment.' });
-  }
-  if (!binderHomes.includes(facilityId)) {
-    return checkoutJson(request, 200, { ok: true, opened: false, reason: 'no-agreement' });
-  }
-
-  // Every binder home is counted BEFORE anything is stamped: a corner
-  // read that fails anywhere aborts the whole call, because a flag
-  // stamped from a partial roster would open a home that owes money —
-  // the one direction this route may never err in.
-  let activeResidents = 0;
-  let billable = 0;
-  const countAll = async () => {
-    activeResidents = 0;
-    billable = 0;
-    for (const fid of binderHomes) {
-      const count = await cornerActiveResidents(token, fid);
-      activeResidents += count;
-      billable += Math.max(0, count - 2);
+    const read = async path => {
+      const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { headers: sbHeaders(env) });
+      if (!res.ok) throw new Error(path.split('?')[0] + ' read failed: HTTP ' + res.status);
+      return (await res.json()) || [];
+    };
+    const home = (await read(`facilities?id=eq.${encodeURIComponent(fid)}&select=id,user_id,is_demo,is_practice`))
+      .find(f => f && f.id === fid);
+    const owner = !!home && home.user_id === user.id;
+    if (!home || (!owner && !(await read(`facility_members?facility_id=eq.${encodeURIComponent(fid)}&user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`)).length)) {
+      return checkoutJson(request, 403, { error: 'That home is not on your account — nothing was charged.' });
     }
-  };
-  try {
-    try {
-      await countAll();
-    } catch (e) {
-      // 403: the corner will not read a home whose door was never stamped, so
-      // a first-time free home could not be counted and never opened. Stamp,
-      // count, and take the stamp back unless the account owes nothing.
-      if (!e || e.status !== 403) throw e;
-      if (!await patchProfile(env, user.id, { title22_binder_addon: true })) throw e;
-      let free = false;
-      try {
-        await countAll();
-        free = billable === 0;
-      } finally {
-        if (!free) await patchProfile(env, user.id, { title22_binder_addon: false });
+    if (home.is_demo || home.is_practice === true) {
+      return checkoutJson(request, 200, { ok: true, owner, exempt: true });
+    }
+    const ownerId = home.user_id;
+    const signedHomes = await accountBinderFacilities(env, ownerId, await accountFacilities(env, ownerId));
+    const signed = signedHomes.includes(fid);
+    const ids = await marSubscriptionIds(env, ownerId);
+    const { found, seats } = await marPaidSeats(env, token, ids, signedHomes);
+    const covered = seats[fid] || 0;
+    const active = signed ? await marActive(token, fid) : 0;
+    const card = found ? null : await marCardSubscription(env, ids);
+    const state = { ok: true, owner, signed, covered, active, card_on_file: !!(found || card) };
+    if (want === null) return checkoutJson(request, 200, state);
+
+    if (!owner) return checkoutJson(request, 403, { error: 'Only the home’s owner pays for MAR + ADL — nothing was charged.' });
+    if (!signed) return checkoutJson(request, 422, { error: 'Sign the MAR + ADL agreement for this home first — nothing was charged.' });
+    const target = Math.max(MAR_MIN_SEATS, want);
+    if (target < active) {
+      return checkoutJson(request, 422, { error: 'This home has ' + active + ' residents on file — choose at least ' + active + '. Nothing was charged.' });
+    }
+    if (target === covered) return checkoutJson(request, 200, { ...state, paid: true, changed: false });
+
+    const delta = marBillable(target) - marBillable(covered);
+    seats[fid] = target;
+    const form = new URLSearchParams();
+    form.set('metadata[mar_v]', '1');
+    for (const [home_, n] of Object.entries(seats)) form.set(`metadata[${marKey(home_)}]`, String(n));
+    const chargeNow = () => {
+      form.set('proration_behavior', 'always_invoice');
+      form.set('payment_behavior', 'error_if_incomplete');
+    };
+    let subId = null, oldQuantity = null, newQuantity = null;
+    if (found) {
+      subId = found.sub.id;
+      oldQuantity = Number(found.item.quantity) || 0;
+      newQuantity = Math.max(0, oldQuantity + delta);
+      form.set('items[0][id]', found.item.id);
+      form.set('items[0][quantity]', String(newQuantity));
+      if (delta > 0) chargeNow(); else form.set('proration_behavior', 'none');
+    } else if (card) {
+      subId = card.id;
+      newQuantity = marBillable(target);
+      form.set('items[0][price]', CHECKOUT_PRICES.binderPerResident);
+      form.set('items[0][quantity]', String(newQuantity));
+      chargeNow();
+    }
+
+    if (subId) {
+      if (!await stripeSubscriptionPost(env, subId, form)) {
+        return checkoutJson(request, 402, { error: 'The card on file was not accepted, so nothing changed. Update your card in Billing, or email hello@title-22.com.' });
       }
+      if (!await patchProfile(env, ownerId, { title22_binder_addon: true })) {
+        console.error('mar-seats: paid but title22_binder_addon not stamped for account', ownerId);
+      }
+      try {
+        await fetch(`${env.SUPABASE_URL}/rest/v1/binder_roster_sync_log`, {
+          method: 'POST',
+          headers: { ...sbHeaders(env), 'Prefer': 'return=minimal' },
+          body: JSON.stringify({ account_id: ownerId, facility_id: fid, stripe_subscription_id: subId,
+            stripe_item_id: found ? found.item.id : null, old_quantity: oldQuantity, new_quantity: newQuantity,
+            active_residents: active, homes: signedHomes.length, source: 'seats' }),
+        });
+      } catch (e) { /* the log is a record, not the entitlement */ }
+      return checkoutJson(request, 200, { ...state, paid: true, changed: true, covered: target });
     }
-  } catch (e) {
-    console.error('binder-free-open corner read failed:', (e && e.message) || String(e));
-    return checkoutJson(request, 502, { error: 'The binder store could not be read just now — the binder was not opened. Try again in a moment.' });
-  }
-  if (billable > 0) {
-    return checkoutJson(request, 200, {
-      ok: true, opened: false, reason: 'billable',
-      billable, active_residents: activeResidents, homes: binderHomes.length,
-    });
-  }
 
-  const stamped = await patchProfile(env, user.id, { title22_binder_addon: true });
-  if (!stamped) {
-    console.error('binder-free-open stamp failed for account', user.id);
-    return checkoutJson(request, 502, { error: 'The binder could not be opened just now — try again in a moment.' });
+    // No card anywhere: Stripe's own payment page. The paid number rides on
+    // the subscription it creates.
+    const qty = marBillable(target);
+    const pay = new URLSearchParams();
+    pay.set('mode', 'subscription');
+    pay.set('line_items[0][price]', CHECKOUT_PRICES.binderPerResident);
+    pay.set('line_items[0][quantity]', String(qty));
+    pay.set('client_reference_id', ownerId);
+    pay.set('metadata[account_id]', ownerId);
+    pay.set('metadata[cart]', 'binder');
+    pay.set('subscription_data[metadata][account_id]', ownerId);
+    pay.set('subscription_data[metadata][cart]', 'binder');
+    pay.set('subscription_data[metadata][mar_v]', '1');
+    pay.set(`subscription_data[metadata][${marKey(fid)}]`, String(target));
+    if (user.email) pay.set('customer_email', user.email);
+    const urls = checkoutReturnUrls(request, body);
+    pay.set('success_url', urls.success);
+    pay.set('cancel_url', urls.cancel);
+    const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: pay.toString(),
+    });
+    const session = await res.json().catch(() => null);
+    if (!res.ok || !session || !session.url) {
+      return checkoutJson(request, 502, { error: 'Stripe could not open the payment page just now — nothing was charged. Try again in a moment.' });
+    }
+    await recordCheckoutSession(env, { account_id: ownerId, facility_ids: [fid],
+      lines: [{ price: CHECKOUT_PRICES.binderPerResident, quantity: qty, kind: 'binder' }],
+      stripe_session_id: session.id, state: 'created' });
+    return checkoutJson(request, 200, { ...state, url: session.url });
+  } catch (e) {
+    console.error('mar-seats failed:', (e && e.message) || String(e));
+    return checkoutJson(request, 502, { error: 'Your MAR + ADL payment record could not be read just now — nothing was charged. Try again in a moment.' });
   }
-  return checkoutJson(request, 200, {
-    ok: true, opened: true, billable: 0,
-    active_residents: activeResidents, homes: binderHomes.length,
-  });
 }
 
-async function handleRosterSync(request, env) {
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: checkoutCors(request) });
-  }
-  // The same probe as /checkout: a 200 here is how a deployed route
-  // proves itself apart from the webhook flow's 405, so the trigger's
-  // silence before Eli's deploy is never mistaken for a broken sync.
-  if (request.method === 'GET') return checkoutJson(request, 200, { ok: true, route: 'roster-sync' });
-  if (request.method !== 'POST') return checkoutJson(request, 405, { error: 'Method not allowed' });
-
-  const missing = missingBindings(env);
-  if (missing.length) {
-    console.error('roster-sync route is misconfigured — missing binding(s):', missing.join(', '));
-    return checkoutJson(request, 500, { error: 'Roster sync is not set up yet — email hello@title-22.com and we will take it from there.' });
-  }
-
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
-  const user = await supabaseUserFromToken(env, token);
-  if (!user) return checkoutJson(request, 401, { error: 'Sign in to Title22 first, then try again.' });
-
-  let body;
-  try { body = await request.json(); } catch (e) {
-    return checkoutJson(request, 400, { error: 'That sync request could not be read — the count was not changed.' });
-  }
-  const facilityId = body && typeof body.facility_id === 'string' ? body.facility_id.trim() : '';
-  if (!facilityId) return checkoutJson(request, 400, { error: 'That sync request named no home — the count was not changed.' });
-
-  let facilities;
-  try {
-    facilities = await accountFacilities(env, user.id);
-  } catch (e) {
-    return checkoutJson(request, 502, { error: 'Your homes could not be read just now — the count was not changed. Try again in a moment.' });
-  }
-  // The named home must be the caller's own: the sync runs on the
-  // caller's subscription, so a home the caller does not own can
-  // neither move it nor be counted toward it.
-  if (!facilities.some(f => f.id === facilityId)) {
-    return checkoutJson(request, 403, { error: 'That home is not on this account — the count was not changed.' });
-  }
-
-  let binderHomes;
-  try {
-    binderHomes = await accountBinderFacilities(env, user.id, facilities);
-  } catch (e) {
-    return checkoutJson(request, 502, { error: 'Your binder homes could not be read just now — the count was not changed. Try again in a moment.' });
-  }
-  if (!binderHomes.length) {
-    return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-binder-homes' });
-  }
-
-  // Every binder home is counted BEFORE anything is written: a corner
-  // read that fails anywhere aborts the sync whole, because a quantity
-  // computed from a partial roster would under-bill a real home — the
-  // one direction this route may never err in.
-  // First-2-free (Eli, Dec 9, 2026): the billable count runs PER HOME —
-  // each home contributes max(0, its active residents − 2) — so the sum
-  // below is billable residents, not total residents. A $0 quantity is
-  // valid here: the Subscriptions API takes zero-quantity items (unlike
-  // Checkout, which takes only positive quantities), so a roster that
-  // drops to 2 or fewer per home bills $0 from the next invoice.
-  let activeResidents = 0;
-  let quantity = 0;
-  try {
-    for (const fid of binderHomes) {
-      const count = await cornerActiveResidents(token, fid);
-      activeResidents += count;
-      quantity += Math.max(0, count - 2);
-    }
-  } catch (e) {
-    console.error('roster-sync corner read failed:', (e && e.message) || String(e));
-    return checkoutJson(request, 502, { error: 'The binder store could not be read just now — the count was not changed. Try again in a moment.' });
-  }
-
-  const found = await findPerResidentLine(env, await accountSubscriptionIds(env, user.id));
-  if (!found) {
-    // No per-resident line. When the billable count is 0 this is the
-    // free tier exactly as designed — nothing is owed, nothing is
-    // touched; the binder opens through /binder-free-open, not here.
-    if (quantity === 0) {
-      return checkoutJson(request, 200, { ok: true, synced: false, reason: 'no-per-resident-line' });
-    }
-    // Billable > 0 with no line: the free tier grew past 2 residents.
-    // Never a silent charge — add the line only onto a live
-    // subscription that already has a card on file; otherwise record
-    // the need and say so, so the app can ask for a card. A $0
-    // quantity is never faked into a $0.01 charge and no subscription
-    // is ever created from this route.
-    const added = await addBinderLineToSubscription(env, user.id, quantity);
-    if (added && added.sub) {
-      await recordRosterSync(env, {
-        account_id: user.id,
-        facility_id: facilityId,
-        stripe_subscription_id: added.sub.id,
-        stripe_item_id: added.itemId || null,
-        old_quantity: null,
-        new_quantity: quantity,
-        active_residents: activeResidents,
-        homes: binderHomes.length,
-        source: 'line-added',
-      });
-      return checkoutJson(request, 200, {
-        ok: true, synced: true, changed: true, quantity,
-        previous_quantity: null,
-        active_residents: activeResidents, homes: binderHomes.length,
-        line_added: true,
-      });
-    }
-    if (added && added.hasSubscription) {
-      // A live subscription exists but no card is on file: the need
-      // goes in the audit trail (the row carries the subscription, no
-      // item — the quantity was NOT set, and the source says so).
-      await recordRosterSync(env, {
-        account_id: user.id,
-        facility_id: facilityId,
-        stripe_subscription_id: added.subscriptionId,
-        stripe_item_id: null,
-        old_quantity: null,
-        new_quantity: quantity,
-        active_residents: activeResidents,
-        homes: binderHomes.length,
-        source: 'needs-payment-method',
-      });
-    } else {
-      // No live subscription at all: the audit table cannot record
-      // this (stripe_subscription_id is NOT NULL there), so it goes
-      // in the Worker tail instead — loud, and findable.
-      console.error('roster-sync needs-payment-method — account', user.id, 'owes a binder line of', quantity, 'but has no live subscription to add it to.');
-    }
-    return checkoutJson(request, 200, {
-      ok: true, synced: false, reason: 'needs-payment-method',
-      billable: quantity,
-      active_residents: activeResidents, homes: binderHomes.length,
-    });
-  }
-  const { sub, item, itemIndex } = found;
-  const oldQuantity = typeof item.quantity === 'number' ? item.quantity : null;
-  if (oldQuantity === quantity) {
-    return checkoutJson(request, 200, {
-      ok: true, synced: true, changed: false, quantity,
-      active_residents: activeResidents, homes: binderHomes.length,
-    });
-  }
-
-  const updated = await stripeSetItemQuantity(env, sub, itemIndex, item, quantity);
-  if (!updated) {
-    console.error('roster-sync quantity update failed for subscription', sub.id);
-    return checkoutJson(request, 502, { error: 'Stripe could not update the resident count just now — the count was not changed. Try again in a moment.' });
-  }
-
-  await recordRosterSync(env, {
-    account_id: user.id,
-    facility_id: facilityId,
-    stripe_subscription_id: sub.id,
-    stripe_item_id: item.id,
-    old_quantity: oldQuantity,
-    new_quantity: quantity,
-    active_residents: activeResidents,
-    homes: binderHomes.length,
-    source: 'trigger',
-  });
-  return checkoutJson(request, 200, {
-    ok: true, synced: true, changed: true, quantity,
-    previous_quantity: oldQuantity,
-    active_residents: activeResidents, homes: binderHomes.length,
-  });
+// Retired 2026-12-23. An app copy cached from before still calls these:
+// no home opens free any more, and the roster no longer moves the bill.
+function handleRetired(request, answer) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: checkoutCors(request) });
+  return checkoutJson(request, 200, answer);
 }
 
 export default {
@@ -2319,8 +2076,9 @@ export default {
     let pathname = '';
     try { pathname = new URL(request.url).pathname; } catch (e) { pathname = ''; }
     if (pathname === '/checkout') return handleCheckout(request, env);
-    if (pathname === '/roster-sync') return handleRosterSync(request, env);
-    if (pathname === '/binder-free-open') return handleBinderFreeOpen(request, env);
+    if (pathname === '/mar-seats') return handleMarSeats(request, env);
+    if (pathname === '/roster-sync') return handleRetired(request, { ok: true, synced: false, reason: 'paid-seats' });
+    if (pathname === '/binder-free-open') return handleRetired(request, { ok: true, opened: false, reason: 'paid-only' });
 
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 

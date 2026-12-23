@@ -1974,3 +1974,19 @@ class" goes to `title22.app/?class=<class code>&ref=<code>`, so sign-up and
 payment stay with Title22. `title22_admin_pause_trainer_page(code, true)` switches
 a page off after a report. NOT yet in Partner Tello's `knowledge.md`: add it
 there in the PR that makes the page live for everyone. Nothing for tello.live.
+
+## MAR + ADL is paid first, per home (2026-12-23)
+
+The owner: sign, choose how many residents, see the total, pay, then it opens;
+adding past the paid number asks for payment first. $5 a month covers 3
+residents in a home, then $5 each. The bill stays until the owner lowers it.
+
+- `stripe-webhook` `/mar-seats` reads and sells the number; it is stored as
+  Stripe subscription metadata `mar_<facilityId>` (no SQL). One per-resident
+  line bills all homes. Older lines with no `mar_v` count as already paid.
+- `t22-mar-seats.js` is the one pay screen (index.html and mar.html).
+- `/roster-sync` and `/binder-free-open` are retired: the roster never moves
+  the bill and nothing opens free. Homes already open keep their records; they
+  pay only to add.
+- NOT enforced by the AWS resident store. The app asks before adding.
+- Deploy the Worker BEFORE merging the app, or every add is refused.

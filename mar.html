@@ -39,6 +39,7 @@
 <script src="/vendor/supabase-js-2.110.5.min.js"></script>
 <!-- Training hours: the RCFE requirements as data, and the arithmetic (tests/training-rules.test.mjs). -->
 <script src="/training-rules.js"></script>
+<script src="/t22-mar-seats.js"></script>
 <script>
   if (typeof window.supabase === 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
@@ -2474,7 +2475,7 @@
                 <div><div style="font-weight:700;font-size:15px">MAR + ADL &mdash; resident records</div><div style="font-size:13px;color:var(--text2)">One package: the daily med pass &mdash; given, refused, held, missed &mdash; and daily care records &mdash; bathing, dressing, meals, mobility, toileting &mdash; written at the bedside, in the binder on your shelf, on your phone.</div></div>
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home</div></div>
+                <div id="binder-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">$5 covers 3 residents in a home</div></div>
                 <div id="binder-addon-state" style="display:flex;align-items:center;gap:12px"><div style="font-size:13px;font-weight:600;color:var(--text2)">Coming soon</div></div>
               </div>
             </div>
@@ -3678,16 +3679,26 @@ function t22bRosterHTML(){
     +t22bFieldHTML('t22b-res-room','Room','text','Optional')
     +'</div><p><button class="t22b-btn primary" type="submit">+ Add resident</button></p></form></div>';
 }
-async function t22bAddResident(){
+async function t22bAddResident(prefill){
   const fid=t22bStateFid;
-  const name=t22bFormVal('t22b-res-name');
-  const room=t22bFormVal('t22b-res-room');
+  const name=prefill?prefill.name:t22bFormVal('t22b-res-name');
+  const room=prefill?prefill.room:t22bFormVal('t22b-res-room');
   if(!name){
     t22bRosterMsg='Write the resident\u2019s name \u2014 the resident was not added.';
     t22bRosterMsgErr=true;t22bRenderBinder();return;
   }
   if(t22bResidentSaving)return;  // a create is not a log row: one tap, one resident
   t22bResidentSaving=true;
+  // Pay first (Eli, Dec 23, 2026): nothing is added past what this home has
+  // paid for, and an unread payment record adds nothing.
+  try{
+    const ok=await t22SeatAllows(fid,t22bActiveResidents().length,function(){t22bAddResident({name:name,room:room});});
+    if(!ok){t22bResidentSaving=false;return;}
+  }catch(e){
+    t22bResidentSaving=false;
+    t22bRosterMsg=(e&&e.message?e.message:'Connection problem.')+' Nothing was added.';
+    t22bRosterMsgErr=true;t22bRenderBinder();return;
+  }
   let created=null;
   try{
     const resp=await t22BinderFetch('/binder/residents',{method:'POST',body:{resident:{name:name,room:room}},facility:fid});
@@ -10274,7 +10285,7 @@ async function refreshBinderAddonRows(){
     // 2 free in each home. The $20-per-home package price is gone —
     // this used to switch on t22Package, and the switch is what kept
     // showing $20 after the price itself was retired.
-    priceEl.innerHTML = '<span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home</div>';
+    priceEl.innerHTML = '<span style="font-size:1.4rem;font-weight:700">$5</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per resident</span><div style="font-size:12px;color:var(--text2)">$5 covers 3 residents in a home</div>';
   }
   if(!currentFacility||currentFacility.is_demo)return;
   const res=await readBinderAgreement();
@@ -10372,7 +10383,8 @@ async function signBinderAgreement(){
     // One checkout: if this signing came from the cart panel's binder
     // toggle, the signature was the last thing the toggle was waiting
     // for — complete it and re-render the panel from fresh state.
-    if(t22CartBinderWanted){t22CartBinderWanted=false;t22CartSel.binder=true;}
+    t22CartBinderWanted=false;
+    t22OpenSeats();
     if(document.getElementById('checkout-panel'))renderCheckoutPanel(true);
   }catch(e){
     if(err){err.textContent='The signature could not be filed ('+(e.message||e)+'). Nothing was signed \u2014 try again, and if it keeps failing, email hello@title-22.com.';err.style.display='';}
@@ -10764,12 +10776,12 @@ async function renderBindersDoor() {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">&#10003; MAR + ADL is open — ${home}</div>
       <div style="font-size:13px;color:var(--text2)">Agreement signed by ${esc(ag.agreement.signer_name)} &middot; subscription active. Resident records live in their own covered corner, never in Title22's staff records.</div></div>
-      <button class="btn btn-primary" style="font-size:14px" onclick="openMarApp()">Open MAR</button></div>`;
+      <button class="btn btn-primary" style="font-size:14px" onclick="openMarApp()">Open MAR</button></div><div id="t22-seats-line"></div>`;
   } else if (signed && !subscribed) {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">Agreement on file &#10003; — one step left</div>
-      <div style="font-size:13px;color:var(--text2)">Signed by ${esc(ag.agreement.signer_name)}. MAR + ADL opens when it is added in Your checkout.</div></div>
-      <button class="btn btn-primary" style="font-size:14px" onclick="switchTab('billing')">Go to Your checkout</button></div>`;
+      <div style="font-size:13px;color:var(--text2)">Signed by ${esc(ag.agreement.signer_name)}. Choose how many residents and pay. $5 a month covers 3, then $5 each.</div></div>
+      <button class="btn btn-primary" style="font-size:14px" onclick="t22OpenSeats()">Choose residents</button></div>`;
   } else if (subscribed && !signed) {
     html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div><div style="font-weight:700;font-size:15px">Subscribed &#10003; — the agreement comes next</div>
@@ -10779,13 +10791,13 @@ async function renderBindersDoor() {
     html = `<div style="font-size:14px">
       <div style="font-weight:700;font-size:15px;margin-bottom:6px">Two steps open MAR + ADL</div>
       <div style="color:var(--text2);margin-bottom:4px">1. Sign the MAR + ADL agreement — one signature covers MAR, ADL charting, and resident records.</div>
-      <div style="color:var(--text2);margin-bottom:12px">2. Add MAR + ADL in Your checkout — it opens the moment both are done.</div>
+      <div style="color:var(--text2);margin-bottom:12px">2. Choose how many residents and pay — $5 a month covers 3, then $5 each.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn btn-primary" style="font-size:14px" onclick="openBinderAgreement()">1 &middot; Read &amp; sign the agreement</button>
-        <button class="btn btn-outline" style="font-size:14px" onclick="switchTab('billing')">2 &middot; Go to Your checkout</button>
+        <button class="btn btn-primary" style="font-size:14px" onclick="openBinderAgreement()">Read &amp; sign the agreement</button>
       </div></div>`;
   }
   el.innerHTML = html;
+  if (signed && subscribed) t22SeatsDoorLine(currentFacility.id);
   refreshT22BinderGate();
   t22MarPageGuard();   // mar.html page guard — defined at the end of this file
 }
@@ -10981,9 +10993,7 @@ async function renderCheckoutPanel(force) {
   } else {
     const on = t22CartSel.binder;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">MAR + ADL — $5/mo per resident</div><div style="font-size:12px;color:var(--text2)">First 2 residents free in each home — then $5 per resident per month, counted from your binder roster.</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('binder')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
-      + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',-1)">−</button><strong>${t22CartSel.binderHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('binder',1)">+</button></div>` : '')
-      + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="font-size:13px">Residents covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(-1)">−</button><strong>${Math.max(t22CartSel.binderResidents || 0, t22CartSel.binderHomes)}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartResidents(1)">+</button></div>` : '')
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">MAR + ADL — $5/mo per resident</div><div style="font-size:12px;color:var(--text2)">Paid one home at a time: $5 covers 3 residents, then $5 each.</div></div><button class="btn btn-outline" style="font-size:13px" onclick="t22CartToggle('binder')">Choose residents</button></div>`
       + (ctx.agreementFiled
         ? `<div style="font-size:12px;color:var(--teal);margin-top:8px">Agreement on file — signed ${esc(ctx.agreement.signer_name)}, ${esc(new Date(ctx.agreement.signed_at).toLocaleDateString())}.</div>`
         : `<div style="font-size:12px;color:var(--text2);margin-top:8px">Starts with a signed agreement — tapping Add opens it here, in Title22. No signed agreement, no resident binder.</div>`)
@@ -11024,7 +11034,7 @@ async function renderCheckoutPanel(force) {
   } else if (r.total === 0) {
     // $0 never goes through Stripe Checkout. The free home opens on its
     // signed agreement, and the main Title22 page does that step.
-    h += `<div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:10px">Free — your first 2 residents in each home cost nothing. MAR + ADL opens on your signed agreement; if your roster grows past 2, billing starts at $5 per resident.</div>`;
+    h += `<div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:10px">Nothing to pay here. MAR + ADL is paid from its own screen, one home at a time.</div>`;
     h += '<button class="btn btn-primary" style="font-size:14px" onclick="window.location.href=\'/\'">Nothing to pay — back to Title22</button>';
   } else if (r.pkgAgreementUnknown) {
     h += `<div style="background:var(--gray-bg);border-radius:var(--radius);padding:10px 14px;font-size:13px;margin-bottom:10px">We couldn&rsquo;t check your package agreement just now, so checkout waits — try again in a moment.</div>`;
@@ -11077,6 +11087,8 @@ function t22CartToggle(which) {
     const ctx = t22CartCtx;
     if (!ctx || !ctx.agreementKnown) { t22Toast("We couldn't check your agreement just now — try again in a moment."); return; }
     if (!ctx.agreementFiled) { t22CartBinderWanted = true; openBinderAgreement(); return; }
+    t22OpenSeats();
+    return;
   }
   t22CartSel[which] = !t22CartSel[which];
   renderCheckoutPanel();
@@ -11104,7 +11116,7 @@ async function t22CartCheckout(btn) {
   // guard is the backstop for a stale render. Nothing is charged,
   // and the binder opens on the signed agreement, not here.
   if (r.total === 0) {
-    t22Toast('Free — MAR + ADL opens on your signed agreement. Nothing to check out.');
+    t22Toast('Nothing to check out.');
     if (btn) { btn.disabled = false; btn.textContent = 'Go to checkout — $0/mo'; }
     return;
   }
@@ -12925,6 +12937,9 @@ function renderResidents(){
 }
 
 function openResidentModal(resId){
+  // On a home with MAR + ADL, residents are added on its Roster only — that is
+  // where the paid number is checked.
+  if(t22BinderCornerMode()&&!resId){switchTab('residents');return;}
   // Add and edit both. Blocked at the function rather than by hiding buttons,
   // because goAddResident() and editCurrentResident() reach it by other doors.
   if(t22RosterFixed()){t22Toast(T22_ROSTER_FIXED_MSG);return;}
@@ -21226,13 +21241,13 @@ function renderRefNote(){
 <div id="t22m-closed" style="display:none;position:fixed;inset:0;z-index:99999;background:#f7f5f0;visibility:visible;align-items:center;justify-content:center;padding:20px">
   <div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius-lg);padding:28px;max-width:440px;width:100%">
     <div style="font-weight:700;font-size:17px;margin-bottom:8px">MAR + ADL isn&rsquo;t open for this home</div>
-    <div id="t22m-closed-body" style="font-size:14px;color:var(--text2);margin-bottom:16px">MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Add MAR + ADL in Your checkout. Both live in Title22, under <strong>Billing</strong> for this home.</div>
+    <div id="t22m-closed-body" style="font-size:14px;color:var(--text2);margin-bottom:16px">MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Choose how many residents and pay. Both live in Title22, under <strong>Billing</strong> for this home.</div>
     <a class="btn btn-primary" style="font-size:14px;text-decoration:none" href="/">Back to Title22</a>
   </div>
 </div>
 <script>
 var T22M_CLOSED_COPY={
-  both:'MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Add MAR + ADL in Your checkout. Both live in Title22, under <strong>Billing</strong> for this home.',
+  both:'MAR + ADL opens for a home when two steps are done: <strong>1.</strong> Sign the MAR + ADL agreement. <strong>2.</strong> Choose how many residents and pay. Both live in Title22, under <strong>Billing</strong> for this home.',
   agreement:'This home has MAR + ADL in its checkout, but the agreement isn&rsquo;t signed yet. MAR + ADL opens the moment it is &mdash; in Title22, open <strong>Billing</strong> for this home and sign the MAR + ADL agreement.',
   checkout:'This home&rsquo;s agreement is signed, but MAR + ADL isn&rsquo;t in its checkout yet. It opens the moment both are done &mdash; in Title22, open <strong>Billing</strong> for this home.',
   unknown:'Title22 couldn&rsquo;t check this home&rsquo;s MAR + ADL just now, so this page stays closed until it can. Try again in a moment.',
