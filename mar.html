@@ -1057,6 +1057,8 @@
   }
   /* Staff logins: Training first, none of the owner extras. */
   #menu-staff-training,#nav-staff-training{--c:#0F6E56}
+  #t22-staff-opening{display:none}
+  body.t22-staff #t22-staff-opening{display:block}
   body.t22-staff #menu-dashboard,body.t22-staff #nav-dashboard,body.t22-staff #menu-lessons,body.t22-staff #nav-lessons,body.t22-staff #menu-walkthrough,body.t22-staff #menu-follow,body.t22-staff #tab-dashboard,body.t22-staff #menu-inservice,body.t22-staff #nav-inservice,body.t22-staff #user-menu a[href="https://title-22.com"],body.t22-staff #lessons-view,body.t22-staff #lessons-note{display:none!important}
   body:not(.t22-staff) #menu-staff-training,body:not(.t22-staff) #nav-staff-training{display:none!important}
 
@@ -1735,6 +1737,7 @@
         <button id="mn-daily" onclick="switchTab('daily')"><svg class="ic"><use href="#i-note"/></svg>Daily log</button>
         <button id="mn-residents" onclick="switchTab('residents')"><svg class="ic"><use href="#i-home"/></svg>Residents</button>
       </div>
+      <div id="t22-staff-opening" class="empty" style="margin-top:40px">Opening MAR + ADL&hellip;</div>
       <div id="tab-dashboard">
         <div id="lite-banner" style="background:#fef3c7;padding:12px;border-radius:8px;margin-bottom:16px">Title22 — Facility &amp; staff compliance only (Title 22 Div 6 Ch 8). No MAR / 602A / PHI. No BAA required.</div>
         <div class="page-header"><h1>Compliance dashboard</h1><button class="btn btn-outline" style="font-size:13px" onclick="switchTab('checklist')">View full checklist →</button></div>
@@ -3304,9 +3307,12 @@ async function refreshT22BinderGate(){
     // This page lands before the gate is read, when the MAR tab does not exist yet,
     // so the first screen was the old Compliance dashboard. Once the gate opens,
     // move off it to the MAR (only if no other page was chosen in the meantime).
-    // The dashboard has no menu entry on this page, so seeing it means it is still the landing screen.
-    const dashUp=(function(){const d=document.getElementById('tab-dashboard');return !!d&&getComputedStyle(d).display!=='none'&&document.getElementById('page-app').classList.contains('active');})();
-    if(passed&&(window.__t22MarLanding||dashUp)){window.__t22MarLanding=false;try{switchTab('mar');}catch(e){}}
+    // The dashboard has no menu entry on this page, so it still being up means this is the landing screen.
+    // Read the tab's own style, not the computed one: a staff login hides the dashboard by CSS, which
+    // read as "already moved on" and left that person on a blank page (2026-12-24).
+    const dashUp=(function(){const d=document.getElementById('tab-dashboard');return !!d&&d.style.display!=='none'&&document.getElementById('page-app').classList.contains('active');})();
+    // Someone with neither MAR nor ADL switched on gets switchTab's dashboard rule (Forms), not an alert.
+    if(passed&&(window.__t22MarLanding||dashUp)){window.__t22MarLanding=false;try{switchTab(allowedTabs().includes('mar')?'mar':'dashboard');}catch(e){}}
   }catch(e){
     // A failed read is "couldn't check", never "not signed": record it
     // as unknown for this home (passed stays false — fail closed) and
@@ -8875,6 +8881,7 @@ function switchTab(name){
   if(name!=='ai')closeAiCabinet(true);
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById('page-app').classList.add('active');
+  const opening=document.getElementById('t22-staff-opening');if(opening)opening.remove();
   ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','partners','documents','binders'].forEach(t=>{
     const tab=document.getElementById('tab-'+t);
     const nav=document.getElementById('nav-'+t);
