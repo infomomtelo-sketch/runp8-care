@@ -2013,3 +2013,5 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
 - Sandbox, practice and sample homes: neither.
 - Tello Staff itself is free 30 days for Title22 accounts, then off until paid
   (enforced in the tello-staff repo).
+- Clock-in opens in the SAME tab (a phone blocks a new window after an await).
+  A staff login not yet copied into Tello Staff is added by its clock server.

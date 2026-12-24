@@ -6307,7 +6307,9 @@ async function t22OpenClock() {
     const sess = data && data.session;
     if (sess && currentFacility) {
       const pass = encodeURIComponent(JSON.stringify({ access_token: sess.access_token, facility: currentFacility.id }));
-      window.open(base + '#t22=' + pass, '_blank', 'noopener');
+      // Same tab: a phone blocks a new window opened after the await above,
+      // and Back returns here still signed in.
+      window.location.assign(base + '#t22=' + pass);
       return;
     }
   } catch (e) { /* fall through */ }
