@@ -2015,3 +2015,9 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
   (enforced in the tello-staff repo).
 - Clock-in opens in the SAME tab (a phone blocks a new window after an await).
   A staff login not yet copied into Tello Staff is added by its clock server.
+- The clock is INSIDE the staff login (2026-12-24): `t22MountClock` frames
+  staff.tello.live/clock at the top of the staff Training screen; the frame
+  says when it is ready, its height, and when the camera is open (then it goes
+  full screen). On for a paid owner and during their 30 free days. No name
+  list, no idle sign-out there. The camera opens by itself only from 30 minutes
+  before a scheduled shift to its end; otherwise a Clock In button.

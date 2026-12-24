@@ -2035,6 +2035,8 @@
              staff login) still need their own courses. The My courses card
              is moved here for them by t22PlaceMyCourses; everyone else keeps
              it on the Training tab. -->
+        <!-- Staff logins: the time clock (t22MountClock). -->
+        <div id="staff-clock-card" style="height:0;overflow:hidden"></div>
         <div id="lessons-my-courses-slot"></div>
         <!-- Said plainly and up front, because the rest of this app is the
              compliance record and this is not part of it. -->
@@ -4572,6 +4574,7 @@ function clearSession(){
   telloDockMessages=[];telloDockFacility=null;
   telloVoiceReset();
   clearPortfolioCard();
+  t22CloseClock(); // the next person on this phone must not see the last one's clock
   currentUser=null;currentFacility=null;
   emailVerifyDismissed=false;
   document.getElementById('nav-app').style.display='none';
@@ -6283,54 +6286,78 @@ function t22TelloWho() {
   return f.user_id === currentUser.id ? 'owner' : '';
 }
 
-async function t22ApplyTelloMenu() {
+function t22ApplyTelloMenu() {
   const who = t22TelloWho();
   const staffApp = document.getElementById('menu-tello-staff');
   const clock = document.getElementById('menu-tello-clock');
   const card = document.getElementById('dash-tello-staff-card');
   if (staffApp) staffApp.style.display = who === 'owner' ? 'flex' : 'none';
   if (card && who !== 'owner' && !demoMode) card.style.display = 'none';
-  if (clock) clock.style.display = 'none';
-  if (who !== 'staff' || !clock) return;
-  const f = currentFacility;
-  const home = await readHomeAddonAccess();
-  if (currentFacility !== f || !home || !home.staff) return;
-  clock.style.display = 'flex';
-  t22MenuSections();
+  if (who !== 'staff' && clock) clock.style.display = 'none';
+  t22MountClock();
 }
 
-// Opens the time clock already signed in as this staff login.
-async function t22OpenClock() {
-  const base = 'https://staff.tello.live/clock/';
-  try {
-    const { data } = await sb.auth.getSession();
-    const sess = data && data.session;
-    if (sess && currentFacility) {
-      const pass = encodeURIComponent(JSON.stringify({ access_token: sess.access_token, facility: currentFacility.id }));
-      // Same tab: a phone blocks a new window opened after the await above,
-      // and Back returns here still signed in.
-      window.location.assign(base + '#t22=' + pass);
-      return;
-    }
-  } catch (e) { /* fall through */ }
-  t22Toast('Sign in again, then tap Tello Clock-in.');
+// The time clock sits at the top of a staff login's own screen (staff.tello.live
+// in a frame, signed in with this login). It shows only once the clock says it is
+// on for this home; no home, or not on, and nothing is shown.
+const T22_CLOCK_ORIGIN = 'https://staff.tello.live';
+let t22ClockLoadedAt = 0;
+function t22CloseClock() {
+  const card = document.getElementById('staff-clock-card');
+  if (card) { card.innerHTML = ''; card.removeAttribute('data-home'); card.style.cssText = 'height:0;overflow:hidden'; }
+  const item = document.getElementById('menu-tello-clock');
+  if (item) item.style.display = 'none';
 }
+async function t22MountClock(fresh) {
+  const card = document.getElementById('staff-clock-card');
+  const home = currentFacility;
+  if (!card) return;
+  if (!home || t22TelloWho() !== 'staff') { t22CloseClock(); return; }
+  if (!fresh && card.getAttribute('data-home') === home.id) return;
+  t22CloseClock();
+  card.setAttribute('data-home', home.id);
+  const { data } = await sb.auth.getSession();
+  const sess = data && data.session;
+  if (!sess || currentFacility !== home || card.getAttribute('data-home') !== home.id) return;
+  const frame = document.createElement('iframe');
+  frame.title = 'Time clock';
+  frame.allow = 'camera; geolocation; autoplay';
+  frame.style.cssText = 'width:100%;height:420px;border:0;display:block';
+  frame.src = T22_CLOCK_ORIGIN + '/clock/?embed=1#t22=' + encodeURIComponent(JSON.stringify({ access_token: sess.access_token, facility: home.id }));
+  t22ClockLoadedAt = Date.now();
+  card.appendChild(frame);
+}
+window.addEventListener('message', (e) => {
+  const card = document.getElementById('staff-clock-card');
+  const frame = card && card.querySelector('iframe');
+  if (e.origin !== T22_CLOCK_ORIGIN || !frame || e.source !== frame.contentWindow || !e.data) return;
+  const msg = e.data.t22clock;
+  if (msg === 'ready') {
+    card.style.cssText = 'margin-bottom:16px;border-radius:var(--radius);overflow:hidden';
+    const item = document.getElementById('menu-tello-clock');
+    if (item) { item.style.display = 'flex'; t22MenuSections(); }
+  } else if (msg === 'camera-on') {
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100dvh;border:0;z-index:2147483000';
+    card.style.overflow = 'visible';
+  } else if (msg === 'camera-off') {
+    frame.style.cssText = 'width:100%;height:' + (frame.dataset.h || 420) + 'px;border:0;display:block';
+    card.style.overflow = 'hidden';
+  } else if (msg === 'reload') {
+    if (Date.now() - t22ClockLoadedAt > 30000) t22MountClock(true);
+  } else if (msg && msg.height > 0) {
+    frame.dataset.h = msg.height; // kept while the camera is full screen, for after
+    if (frame.style.position !== 'fixed') frame.style.height = msg.height + 'px';
+  }
+});
+// A phone left open overnight gets a fresh sign-in when it is looked at again.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && t22ClockLoadedAt && Date.now() - t22ClockLoadedAt > 3600000 && t22TelloWho() === 'staff') t22MountClock(true);
+});
 
-async function openStaffApp() {
-  const base = 'https://staff.tello.live/app/';  // the app itself — the root address is the marketing page
-  try {
-    const { data } = await sb.auth.getSession();
-    const sess = data && data.session;
-    if (sess && currentFacility) {
-      const payload = encodeURIComponent(JSON.stringify({
-        access_token: sess.access_token, refresh_token: sess.refresh_token,
-        expires_at: sess.expires_at, facility: currentFacility.id
-      }));
-      window.open(base + '#t22=' + payload, '_blank', 'noopener');
-      return;
-    }
-  } catch (e) { /* fall through to the plain open */ }
-  window.open(base, '_blank', 'noopener');
+function t22OpenClock() {
+  switchTab('lessons');
+  const card = document.getElementById('staff-clock-card');
+  if (card) card.scrollIntoView({ block: 'start' });
 }
 
 /* ---------- Checkout return confirmation (Nov 26, 2026) ----------
