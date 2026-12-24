@@ -108,6 +108,7 @@
   #nav-staff,#menu-staff,.tile-staff{--c:#2456A6}
   #nav-checklist,#menu-checklist,.tile-checklist{--c:#6A4C9C}
   #nav-incidents,#menu-incidents,.tile-incidents{--c:#B23A55}
+  #menu-tello-staff,#menu-tello-clock{--c:#8a6d12}
   #nav-documents,#menu-documents{--c:#96580A}
   #nav-forms,#menu-forms{--c:#475569}
   #nav-training,#menu-training,.tile-training{--c:#3B6D11}
@@ -1020,6 +1021,8 @@
           <button class="t22-mi menu-main" id="menu-checklist" onclick="switchTab('checklist');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-check-circle"/></svg> Checklist</button>
           <button class="t22-mi menu-main" id="menu-binders" onclick="t22GoMar();closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-archive"/></svg> MAR + ADL</button>
           <button class="t22-mi menu-main" id="menu-incidents" onclick="switchTab('incidents');closeUserMenu()" style="display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)" onmouseover="this.style.background='var(--gray-bg)'" onmouseout="this.style.background='none'"><svg class="ic"><use href="#i-alert"/></svg> Incidents</button>
+          <button class="t22-mi menu-main" id="menu-tello-staff" onclick="openStaffApp();closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)"><svg class="ic"><use href="#i-calendar"/></svg> Tello Staff</button>
+          <button class="t22-mi menu-main" id="menu-tello-clock" onclick="t22OpenClock();closeUserMenu()" style="display:none;align-items:center;gap:10px;width:100%;padding:11px 14px;border:none;background:none;cursor:pointer;font-size:16px;border-radius:6px;color:var(--text)"><svg class="ic"><use href="#i-clock"/></svg> Tello Clock-in</button>
         </div>
         <div class="t22-msec">Set up</div>
         <div class="t22-mgrid">
@@ -1572,8 +1575,8 @@
         <div style="margin-top:20px" class="card" id="dash-tello-staff-card">
           <div class="card-title">Tello Staff</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Schedule board &amp; Today's Board for your homes.</div>
-          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Free during your 30-day proof — then $10/mo per home, only if you choose it.</div>
-          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px">Opens Tello Staff, signed in with your Title22 account. The time clock still uses each person's own PIN.</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Free for 30 days, then $10/mo per home, only if you choose it.</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px">Opens Tello Staff, signed in with your Title22 account. Staff clock in with their own PIN or Title22 login.</div>
           <a class="btn btn-primary" style="font-size:13px" href="https://staff.tello.live" target="_blank" rel="noopener" onclick="openStaffApp();return false;">Open Tello Staff</a>
         </div>
         <div style="margin-top:20px" class="card">
@@ -6268,6 +6271,49 @@ async function readStaffAddonActive() {
    and the staff app stores it where its sign-in already looks, so the
    home's people land signed in. If no session can be read, the plain
    address still opens and the staff app's own sign-in is the fallback. */
+// Who sees Tello in the account menu (2026-12-24):
+// - the home's OWNER: "Tello Staff". It is one Tello account per owner, so a
+//   team administrator or supervisor would land in an empty one of their own.
+// - a STAFF LOGIN, when the home pays for Tello Staff: "Tello Clock-in".
+// - nobody in the sandbox, a practice home or a sample home.
+function t22TelloWho() {
+  const f = currentFacility;
+  if (demoMode || !currentUser || !f || f.is_demo || f.is_practice || isSampleFacility(f)) return '';
+  if (t22IsStaffLogin()) return 'staff';
+  return f.user_id === currentUser.id ? 'owner' : '';
+}
+
+async function t22ApplyTelloMenu() {
+  const who = t22TelloWho();
+  const staffApp = document.getElementById('menu-tello-staff');
+  const clock = document.getElementById('menu-tello-clock');
+  const card = document.getElementById('dash-tello-staff-card');
+  if (staffApp) staffApp.style.display = who === 'owner' ? 'flex' : 'none';
+  if (card && who !== 'owner' && !demoMode) card.style.display = 'none';
+  if (clock) clock.style.display = 'none';
+  if (who !== 'staff' || !clock) return;
+  const f = currentFacility;
+  const home = await readHomeAddonAccess();
+  if (currentFacility !== f || !home || !home.staff) return;
+  clock.style.display = 'flex';
+  t22MenuSections();
+}
+
+// Opens the time clock already signed in as this staff login.
+async function t22OpenClock() {
+  const base = 'https://staff.tello.live/clock/';
+  try {
+    const { data } = await sb.auth.getSession();
+    const sess = data && data.session;
+    if (sess && currentFacility) {
+      const pass = encodeURIComponent(JSON.stringify({ access_token: sess.access_token, facility: currentFacility.id }));
+      window.open(base + '#t22=' + pass, '_blank', 'noopener');
+      return;
+    }
+  } catch (e) { /* fall through */ }
+  t22Toast('Sign in again, then tap Tello Clock-in.');
+}
+
 async function openStaffApp() {
   const base = 'https://staff.tello.live/app/';  // the app itself — the root address is the marketing page
   try {
@@ -7593,6 +7639,7 @@ function applyRoleUI(){
   applyLiteMode();
   t22ApplyStaffMenu();
   t22ApplyClassView();
+  t22ApplyTelloMenu();
   t22MenuSections();
   t22ApplyBinderLevelUI();
   t22MarTileNote();
@@ -11688,6 +11735,7 @@ Three things that hold whatever the question is:
    If online_courses.training_links is false, online courses are not switched on for this account yet: say so plainly, and that hours can be logged by hand meanwhile. Never describe buttons they do not have, and never name the course provider.
 
 5. Finding your way around the app. When someone asks where something is ("where do I find...", "how do I get to..."), give the path in the menu's own words. Everything is in the menu: on a phone, tap the round button with the first letter of their name, at the top right; on a computer there is also a list down the left side, where Staff logins is called "Team access", My home is "Facility info" and Checklist is "Compliance checklist". The phone menu is big buttons in groups:
+   - Tello: the home's owner also has "Tello Staff" under "Every day" (schedule and time clock app; free for 30 days, then $10 per home a month). A staff login has "Tello Clock-in" when the home pays for Tello Staff; it opens the clock already signed in. Nobody else sees either one.
    - "Every day": Dashboard (the readiness score and what needs attention, with large buttons for MAR + ADL and Training, then Staff, Compliance checklist and Incidents. The "DSS Audit Export (90 days)" button is here, for printing a packet for an analyst.), Staff, Training, Checklist, MAR + ADL, Incidents.
      Staff: add staff with "+ Add staff"; open a person to file CPR, First Aid, Live Scan, TB and other records; "Scan to fill" reads a certificate photo.
      Training: what each person still needs, and "Log training".

@@ -2003,3 +2003,13 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
 - Adding a resident holds the button ("Saving…") until the re-read ends and
   never clears the cached home id mid-add: a second tap on a slow first add
   said "named no home… Nothing was added" over a saved resident (2026-12-23).
+
+## Tello in the account menu (2026-12-24)
+
+- Home OWNER: "Tello Staff" (menu and dashboard card). Never a non-owner: it
+  is one Tello account per owner.
+- STAFF LOGIN, only when the owner's `title22_staff_addon` is true: "Tello
+  Clock-in", opens staff.tello.live/clock already signed in.
+- Sandbox, practice and sample homes: neither.
+- Tello Staff itself is free 30 days for Title22 accounts, then off until paid
+  (enforced in the tello-staff repo).
