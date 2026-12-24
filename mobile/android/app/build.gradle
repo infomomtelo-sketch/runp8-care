@@ -1,0 +1,43 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "app.title22.mobile"
+    compileSdk 36
+    defaultConfig {
+        applicationId "app.title22.mobile"
+        minSdk 24
+        targetSdk 36
+        versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())
+        versionName "1.0.0"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // Signed only when the upload key is given to the build. It is never in git.
+    def key = System.getenv("T22_KEYSTORE")
+    if (key) {
+        signingConfigs {
+            upload {
+                storeFile file(key)
+                storePassword System.getenv("T22_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("T22_KEY_ALIAS")
+                keyPassword System.getenv("T22_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (key) signingConfig signingConfigs.upload
+        }
+    }
+}
+
+dependencies {
+    // Shows title22.app full screen in Chrome itself, so Google sign-in, phone
+    // alerts, printing, downloads and the camera work exactly as on the site.
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.6.2"
+}
