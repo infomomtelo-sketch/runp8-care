@@ -3699,10 +3699,43 @@ function t22bWirePicker(el,fn){
 let t22bRosterMsg='';
 let t22bRosterMsgErr=false;
 let t22bResidentSaving=false;
+// Fix a mistyped name or room (Dec 24, 2026): PUT /binder/residents/{id}
+// (§4.3), name and room only. One row is open at a time, and what is typed
+// is kept here so a re-draw of the page does not wipe it.
+let t22bEdit=null;  // {fid,id,name,room,saving}
+function t22bEditing(fid,id){return t22bEdit&&t22bEdit.fid===fid&&t22bEdit.id===id?t22bEdit:null;}
+function t22bEditRowHTML(e){
+  const input='font-size:16px;width:100%;min-width:140px;padding:8px;border:1.5px solid var(--border);border-radius:8px';
+  return '<tr><td colspan="5"><form id="t22b-form-edit">'
+    +'<label style="display:block;max-width:320px;margin-bottom:8px">Name<input id="t22b-edit-name" style="'+input+'" value="'+esc(e.name)+'"></label>'
+    +'<label style="display:block;max-width:320px;margin-bottom:10px">Room<input id="t22b-edit-room" style="'+input+'" value="'+esc(e.room)+'"></label>'
+    +'<button class="t22b-btn primary" type="submit"'+(e.saving?' disabled':'')+'>'+(e.saving?'Saving\u2026':'Save')+'</button> '
+    +'<button class="t22b-btn" type="button" id="t22b-edit-cancel"'+(e.saving?' disabled':'')+'>Cancel</button>'
+    +'</form></td></tr>';
+}
+async function t22bSaveResidentEdit(){
+  const e=t22bEdit;
+  if(!e||e.saving||!currentFacility||currentFacility.id!==e.fid)return;
+  const name=e.name.trim(),room=e.room.trim();
+  const say=function(msg,err){t22bRosterMsg=msg;t22bRosterMsgErr=!!err;if(t22bStillHere(e.fid))t22bRenderBinder();};
+  if(!name){say('Write the resident\u2019s name \u2014 nothing was changed.',true);return;}
+  e.saving=true;say('',false);
+  try{await t22BinderFetch('/binder/residents/'+encodeURIComponent(e.id),{method:'PUT',body:{resident:{name:name,room:room}},facility:e.fid});}
+  catch(x){e.saving=false;say('That change could not be saved \u2014 '+(x&&x.message?x.message:'connection problem')+'. Nothing was changed.',true);return;}
+  // Show what the server holds, not what was typed.
+  try{await t22bEnsureState(true);}
+  catch(x){t22bEdit=null;say('Saved. Reload the page to see the change.',false);return;}
+  if(t22bEdit===e)t22bEdit=null;
+  const now=t22bActiveResidents().filter(function(r){return r.id===e.id;})[0];
+  if(now&&now.name===name)say('Saved: '+name+'.',false);
+  else say('The server did not take that change. The name is unchanged.',true);
+}
 function t22bRosterHTML(){
   const rows=t22bActiveResidents().map(function(r){
     const info=r.info||{};
-    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.room||'—')+'</td><td>'+esc(info.ambulatory||'—')+'</td><td>'
+    const e=t22bEditing(t22bStateFid,r.id);
+    if(e)return t22bEditRowHTML(e);
+    return '<tr><td>'+esc(r.name)+'<br><button type="button" class="t22b-btn" style="margin-top:6px" data-t22b-edit="'+esc(r.id)+'">Edit</button></td><td>'+esc(r.room||'—')+'</td><td>'+esc(info.ambulatory||'—')+'</td><td>'
       +esc(info.physician||'—')+'</td><td>'+esc(info.emergency||'—')+'</td></tr>';
   }).join('');
   const fid=t22bStateFid;
@@ -3772,6 +3805,23 @@ async function t22bAddResident(prefill){
 function t22bWireRoster(el){
   const f=document.getElementById('t22b-form-resident');
   if(f)f.addEventListener('submit',function(ev){ev.preventDefault();t22bAddResident();});
+  el.querySelectorAll('[data-t22b-edit]').forEach(function(b){
+    b.addEventListener('click',function(){
+      const r=t22bActiveResidents().filter(function(x){return String(x.id)===b.getAttribute('data-t22b-edit');})[0];
+      if(!r)return;
+      t22bEdit={fid:t22bStateFid,id:r.id,name:r.name||'',room:r.room||'',saving:false};
+      t22bRosterMsg='';t22bRenderBinder();
+    });
+  });
+  const ef=document.getElementById('t22b-form-edit');
+  if(!ef)return;
+  ef.addEventListener('submit',function(ev){ev.preventDefault();t22bSaveResidentEdit();});
+  ['name','room'].forEach(function(k){
+    const i=document.getElementById('t22b-edit-'+k);
+    if(i)i.addEventListener('input',function(){if(t22bEdit)t22bEdit[k]=i.value;});
+  });
+  const c=document.getElementById('t22b-edit-cancel');
+  if(c)c.addEventListener('click',function(){t22bEdit=null;t22bRosterMsg='';t22bRenderBinder();});
 }
 
 // --- Today by pass: today's doses in AM · Noon · PM · Bedtime

@@ -2021,3 +2021,11 @@ residents in a home, then $5 each. The bill stays until the owner lowers it.
   full screen). On for a paid owner and during their 30 free days. No name
   list, no idle sign-out there. The camera opens by itself only from 30 minutes
   before a scheduled shift to its end; otherwise a Clock In button.
+
+## Fixing a mistyped resident name (2026-12-24)
+
+MAR + ADL Residents -> Roster has an Edit button (mar.html,
+`t22bSaveResidentEdit`): name and room only, `PUT /binder/residents/{id}`.
+It re-reads the record and says so if the server did not take the change.
+The live server's handling of that PUT was not checked from here (its code is
+not in this repo or title22-binder).
