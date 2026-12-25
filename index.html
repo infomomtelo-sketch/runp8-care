@@ -4595,6 +4595,16 @@ async function handleLogout(){
 const ACCESS_LABEL={administrator:'Administrator',supervisor:'Supervisor',in_house_caregiver:'In-House Caregiver',caregiver:'Caregiver',readonly:'View only'};
 // A staff login is made by the administrator: its code IS its password, and
 // the home pays. Its synthesized address never receives mail.
+// A staff login gets its own home screen icon and name, so it is not mistaken
+// for the main Title22 one. The phone reads these when the icon is added.
+function t22HomeIcon(staff){
+  const set=(sel,attr,v)=>{const el=document.querySelector(sel);if(el&&el.getAttribute(attr)!==v)el.setAttribute(attr,v);};
+  set('link[rel="apple-touch-icon"]','href',staff?'/staff-apple-touch-icon.png':'/apple-touch-icon.png');
+  set('link[rel="manifest"]','href',staff?'/staff.webmanifest':'/manifest.webmanifest');
+  let t=document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if(staff){if(!t){t=document.createElement('meta');t.name='apple-mobile-web-app-title';document.head.appendChild(t);}t.content='T22 Staff';}
+  else if(t)t.remove();
+}
 function t22IsStaffLogin(){return /@staff\.title22\.app$/i.test((currentUser&&currentUser.email)||'');}
 // A staff login's address is a made-up one; show the person's name instead.
 function t22StaffDisplayName(){
@@ -7560,6 +7570,7 @@ function t22MenuSections(){
 function t22ApplyStaffMenu(){
   const staff=!demoMode&&t22IsStaffLogin();
   document.body.classList.toggle('t22-staff',staff);
+  t22HomeIcon(staff);
   // Hide "More" when a staff login has nothing left under it.
   const menu=document.getElementById('user-menu'),more=menu&&menu.querySelector('.menu-more-toggle');
   if(!more)return;

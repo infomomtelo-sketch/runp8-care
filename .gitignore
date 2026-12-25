@@ -16,3 +16,8 @@ workers/partner_tello/.wrangler/
 
 # Partner Tello's home-screen icon (/meet).
 !partner_tello-apple-touch-icon.png
+
+# The staff home-screen icons are served by the site.
+!staff-apple-touch-icon.png
+!staff-icon-192.png
+!staff-icon-512.png
