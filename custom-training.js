@@ -11,6 +11,12 @@ function t22CtAddDays(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUT
 function t22CtAddMonths(d,n){const[y,m,day]=d.split('-').map(Number);const last=new Date(Date.UTC(y,m-1+n+1,0)).getUTCDate();return new Date(Date.UTC(y,m-1+n,Math.min(day,last))).toISOString().slice(0,10);}
 function t22CtSame(a,b){return String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();}
 function t22CtApplies(item,staffId){return !!item&&item.active!==false&&(item.applies_all||(item.staff_ids||[]).includes(staffId));}
+// The training log entries that belong to one of the home's items for one
+// person: tied to a logged record, or carrying the item's title.
+function t22CtEntries(item,staff,records,trainings){
+  const ids=(records||[]).filter(r=>r.item_id===item.id&&r.staff_id===staff.id&&r.training_id).map(r=>r.training_id);
+  return (trainings||[]).filter(t=>t.staff_id===staff.id&&(ids.includes(t.id)||t22CtSame(t.topic,item.title)));
+}
 // Where one person stands on one item. Done by an acknowledgment, a logged
 // record, or a training log entry whose course name is the item's title.
 function t22CtStatus(item,staff,records,trainings,today){
@@ -70,16 +76,24 @@ function t22CtRowHtml(item,staff,trainings,opts){
   const rec=t22Ct.records.find(r=>r.item_id===item.id&&r.staff_id===staff.id&&r.done_on===st.last);
   const how=st.last?`<div style="font-size:12px;color:var(--text2);margin-top:2px">${rec&&rec.method==='acknowledged'?'Acknowledged':'Logged'} ${esc(t22CtDate(st.last))}${opts.manage&&rec&&rec.method==='logged'&&!rec.training_id?` · <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtUndo('${esc(rec.id)}')">Undo</button>`:''}</div>`:'';
   const ack=opts.self&&st.state!=='done'?`<button type="button" class="btn btn-primary" style="font-size:13px;margin-top:8px" onclick="t22CtAck('${esc(item.id)}','${esc(staff.id)}')">I have read / watched this</button>`:'';
-  return `<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius)">
+  const tags=t22TopicTags(T22T.hoursByTopic(t22CtEntries(item,staff,t22Ct.records,trainings)));
+  return tags+`<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius)">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong class="t22-block-title">${esc(item.title)}</strong><span style="color:${color};font-weight:600;font-size:12px">${label}${st.due?' · due '+esc(t22CtDate(st.due)):''}</span></div>
     <div style="font-size:11px;color:var(--text2);margin-top:2px">Home training · ${T22_CT_REPEAT[item.interval_months]||''}</div>
     ${how}${opts.materials?t22CtMaterialsHtml(item):''}${ack}
   </div>`;
 }
 // Appended under each person on the administrator's "What each person still needs".
+function t22CtShownFor(staff){
+  if(!t22Ct.ready||!t22CtManager()||!currentFacility||t22Ct.facility!==currentFacility.id)return [];
+  return t22Ct.items.filter(i=>t22CtApplies(i,staff.id));
+}
+// Log entries whose tag already sits on a home training card.
+function t22CtTagged(items,staff,trainings){
+  return items.flatMap(i=>t22CtEntries(i,staff,t22Ct.records,trainings));
+}
 function t22CtBlocksFor(staff){
-  if(!t22Ct.ready||!t22CtManager()||!currentFacility||t22Ct.facility!==currentFacility.id)return '';
-  return t22Ct.items.filter(i=>t22CtApplies(i,staff.id)).map(i=>t22CtRowHtml(i,staff,trainingAll,{manage:true})).join('');
+  return t22CtShownFor(staff).map(i=>t22CtRowHtml(i,staff,trainingAll,{manage:true})).join('');
 }
 
 // ---- administrator: the home's list ------------------------------------
@@ -216,8 +230,9 @@ function t22CtRenderMine(){
     const mine=items.map(i=>t22CtRowHtml(i,staff,rows,{self:true,materials:true})).join('');
     // The state-required checks, the same ones the administrator sees, read-only.
     const admins=staff.role==='administrator'||staff.admin_cert_expiry?[staff]:[];
-    const state=trainingPersonBlocks(staff,rows,admins,false,today);
-    return mine+state;
+    const all=trainingPersonBlocks(staff,rows,admins,false,today,{html:mine,tagged:t22CtTagged(items,staff,rows)});
+    // Same order as the administrator's list.
+    return all;
   }).join('')||'<div style="font-size:13px;color:var(--text2)">Nothing is listed for you yet.</div>';
 }
 async function t22CtAck(itemId,staffId){

@@ -16134,28 +16134,35 @@ function trainingBlock(title,st,extra){
 }
 // ARF (2026-09-30): the ARF checks for one person. No phases, no dementia
 // hours, no hands-on log and no medication hours by size: those are RCFE law.
-function trainingArfBlocks(s,rows,admins,edit,today){
+// Topic hour tags, shown right above the card they belong to.
+function t22TopicTags(byTopic,keys){
+  const tags=T22T.TOPICS.filter(t=>(!keys||keys.includes(t.key))&&byTopic[t.key]>0).map(t=>`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--gray-light)">${esc(t.label)} ${byTopic[t.key]} hr</span>`).join('');
+  return tags?`<div style="display:flex;gap:6px;flex-wrap:wrap;clear:both;margin:14px 0 -4px">${tags}</div>`:'';
+}
+function trainingArfBlocks(s,rows,admins,edit,today,home){
   const R=T22T.RULES;
   const note=t=>`<div style="font-size:12px;margin-top:4px;color:var(--text2)">${t}</div>`;
   const hired=s.hire_date?new Date(s.hire_date+'T12:00:00'):null;
   const recent=hired&&(Date.now()-hired.getTime())<396*86400000;
   const directCare=s.role!=='administrator'||rows.some(r=>(r.counts_toward||'direct_care')==='direct_care');
   let b='';
+  const byTopic=T22T.hoursByTopic(rows),used=[];
+  const tag=(...keys)=>{used.push(...keys);return t22TopicTags(byTopic,keys);};
   const ic=T22T.arfInfectionControlStatus(rows,s.hire_date,today);
   if(ic.status==='needs_hire_date'||ic.status!=='complete'||recent)
-    b+=trainingBlock('Infection Control Plan training',ic,note(`From the Infection Control Lead, within ${R.arf_infection_control.within_days_of_hire} calendar days of starting (${esc(R.arf_infection_control.citation)}). Log it with the topic "${esc(trainingTopicLabel('infection_control'))}".`));
+    b+=tag('infection_control')+trainingBlock('Infection Control Plan training',ic,note(`From the Infection Control Lead, within ${R.arf_infection_control.within_days_of_hire} calendar days of starting (${esc(R.arf_infection_control.citation)}). Log it with the topic "${esc(trainingTopicLabel('infection_control'))}".`));
   const ep=T22T.arfEmergencyPlanStatus(rows,s.hire_date,today);
-  b+=trainingBlock('Emergency and Disaster Plan training',ep,note(`Upon hire, then every year (${esc(R.arf_emergency_plan.citation)}). Log it with the topic "${esc(trainingTopicLabel('emergency'))}".`));
+  b+=tag('emergency')+trainingBlock('Emergency and Disaster Plan training',ep,note(`Upon hire, then every year (${esc(R.arf_emergency_plan.citation)}). Log it with the topic "${esc(trainingTopicLabel('emergency'))}".`));
   const ea=T22T.elderAbuseStatus(rows,s.hire_date,today);
   if(ea.status!=='needs_hire_date'&&(ea.status!=='complete'||recent))
-    b+=trainingBlock('Elder and dependent adult abuse reporting training',ea,note(`Within ${R.elder_abuse.within_days_of_hire} days of the first day of work (${esc(R.elder_abuse.citation)}). Log it with the topic "${esc(trainingTopicLabel('elder_abuse'))}".`));
+    b+=tag('elder_abuse')+trainingBlock('Elder and dependent adult abuse reporting training',ea,note(`Within ${R.elder_abuse.within_days_of_hire} days of the first day of work (${esc(R.elder_abuse.citation)}). Log it with the topic "${esc(trainingTopicLabel('elder_abuse'))}".`));
   if(directCare){
     const faExp=s.first_aid_cert_expiry||null,faOn=!!(s.first_aid_cert_date||faExp);
     const faExpired=!!faExp&&faExp<today;
     const fa=faExpired?{status:'overdue',label:'Expired',gaps:['The first aid certificate on the staff record expired on '+new Date(faExp+'T12:00:00').toLocaleDateString()+'.']}
       :faOn?{status:'complete',label:'On file'}
       :{status:'in_progress',label:'Not on file',gaps:['No first aid certificate on the staff record (Staff tab).']};
-    b+=trainingBlock('First aid (direct care staff)',fa,note(`From persons qualified by an agency such as the American Red Cross (${esc(R.arf_first_aid.citation)}). No hours are set.`));
+    b+=tag('first_aid')+trainingBlock('First aid (direct care staff)',fa,note(`From persons qualified by an agency such as the American Red Cross (${esc(R.arf_first_aid.citation)}). No hours are set.`));
   }
   if(admins.includes(s)){
     const exp=trainingAdminExpiry(s,admins);
@@ -16167,12 +16174,15 @@ function trainingArfBlocks(s,rows,admins,edit,today){
       +note(`Every 2-year certification period (${esc(A.citation)}). New administrators: ${A.initial_certification.hours} hours of initial certification training, in person or live-stream (no self-paced), and the state exam within ${A.initial_certification.exam_within_days} days of finishing it.`)+expInput);
     const hv=T22T.arfHivTbStatus(rows,s.hire_date,today);
     const H=R.arf_admin_hiv_tb;
-    b+=trainingBlock('HIV and TB training (administrator)',hv,(hv.hours?`<div style="font-size:12px;margin-top:4px">HIV ${hv.hours.hiv} / ${H.hours.hiv} · TB ${hv.hours.tb} / ${H.hours.tb}${hv.round==='update'?' · 2-year update':''}</div>`:'')
+    b+=tag('hiv','tb')+trainingBlock('HIV and TB training (administrator)',hv,(hv.hours?`<div style="font-size:12px;margin-top:4px">HIV ${hv.hours.hiv} / ${H.hours.hiv} · TB ${hv.hours.tb} / ${H.hours.tb}${hv.round==='update'?' · 2-year update':''}</div>`:'')
       +note(`Within ${H.within_months} months of becoming administrator (counted from the hire date), then an update every 2 years (${esc(H.citation)}). Log it with the topics "${esc(trainingTopicLabel('hiv'))}" and "${esc(trainingTopicLabel('tb'))}".`));
   }
-  const byTopic=T22T.hoursByTopic(rows);
-  const chips=T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--gray-light)">${esc(t.label)} ${byTopic[t.key]} hr</span>`).join('');
-  if(chips)b+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${chips}</div>`;
+  // The home's own cards, then any hours that have no card, labelled so they
+  // are not read as belonging to the card above or below.
+  b+=(home&&home.html)||'';
+  const rest=T22T.hoursByTopic(rows.filter(r=>!(home&&home.tagged||[]).includes(r)));
+  const more=t22TopicTags(rest,T22T.TOPICS.map(t=>t.key).filter(k=>!used.includes(k)));
+  if(more)b+=`<div style="font-size:12px;color:var(--text2);margin-top:16px">Other logged hours</div>`+more.replace('margin:14px 0 -4px','margin:6px 0 0');
   return b;
 }
 // What Tello is told about training for this facility type: the numbers the
@@ -16198,7 +16208,7 @@ function t22TrainingRulesForTello(type){
 }
 // One person's state-required checks. Used by the administrator's list and,
 // read-only, by a staff member's own screen (custom-training.js).
-function trainingPersonBlocks(s,rows,admins,edit,today){
+function trainingPersonBlocks(s,rows,admins,edit,today,home){
   const R=T22T.RULES;
   let blocks='';
   const need={any:false,dementia:false,postural_hospice:false};
@@ -16247,11 +16257,12 @@ function trainingPersonBlocks(s,rows,admins,edit,today){
     blocks+=trainingBlock('Administrator certificate renewal',ce,(ce.hours?`<div style="font-size:12px;margin-top:4px">${hh.counted} / ${R.admin_ce.total_hours} countable hours · Live (in person or live-stream) ${hh.live} / ${R.admin_ce.min_live_hours} · Self-paced ${hh.self_paced} (up to ${R.admin_ce.max_self_paced_hours} count) · dementia ${hh.dementia} / ${R.admin_ce.minimums.dementia} · laws and regulations ${hh.laws_regs} / ${R.admin_ce.minimums.laws_regs}</div>`:'')+expInput);
   }
   if(!trainingAppliesHere()&&t22FacType()==='arf'){
-    blocks=trainingArfBlocks(s,rows,admins,edit,today);
+    blocks=trainingArfBlocks(s,rows,admins,edit,today,home);
   }else if(!trainingAppliesHere()){
     const byTopic=T22T.hoursByTopic(rows);
     blocks=`<div style="font-size:12px;color:var(--text2);margin-top:4px">${T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>esc(t.label)+' '+byTopic[t.key]+' hr').join(' · ')||'No hours logged yet.'}</div>`;
   }
+  if(t22FacType()!=='arf'||trainingAppliesHere())blocks+=(home&&home.html)||'';
   return blocks;
 }
 function renderTrainings(){
@@ -16289,7 +16300,7 @@ function renderTrainings(){
       t22SearchCount('training-search-count',q,people.length,trainingStaff.length,'staff');
       summary.innerHTML=!people.length?t22NoMatch(q):people.map(s=>{
         const rows=trainingRowsFor(s.id);
-        const blocks=trainingPersonBlocks(s,rows,admins,edit,today)+t22CtBlocksFor(s);
+        const blocks=trainingPersonBlocks(s,rows,admins,edit,today,{html:t22CtBlocksFor(s),tagged:t22CtTagged(t22CtShownFor(s),s,rows)});
         return `<div><div class="t22-name">${esc(s.name||s.full_name||'Staff')}${s.hire_date?`<span style="font-weight:400;color:var(--text2);font-size:12px"> · hired ${esc(new Date(s.hire_date+'T12:00:00').toLocaleDateString())}</span>`:''}${t22ReportButton(s,rows)}</div>${blocks}</div>`;
       }).join('');
     }
