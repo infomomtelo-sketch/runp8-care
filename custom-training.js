@@ -53,7 +53,7 @@ async function t22CtFetch(){
   try{
     const it=await sb.from('title22_ct_items').select('*').eq('facility_id',fid).eq('active',true).order('created_at');
     if(it.error)throw it.error;
-    const rc=await t22SelectAll(o=>sb.from('title22_ct_records').select('*',o).eq('facility_id',fid).order('done_on',{ascending:false}).order('id'));
+    const rc=await t22SelectAll(o=>sb.from('title22_ct_records').select('id,facility_id,item_id,staff_id,method,done_on,training_id,item_snapshot',o).eq('facility_id',fid).order('done_on',{ascending:false}).order('id'));
     if(rc.error)throw rc.error;
     if(!currentFacility||currentFacility.id!==fid)return false;
     t22Ct={ready:true,items:it.data||[],records:rc.data||[],facility:fid};
@@ -94,6 +94,22 @@ function t22CtTagged(items,staff,trainings){
 }
 function t22CtBlocksFor(staff){
   return t22CtShownFor(staff).map(i=>t22CtRowHtml(i,staff,trainingAll,{manage:true})).join('');
+}
+
+// ---- training report ---------------------------------------------------
+function t22CtReportEntries(staffId){
+  if(!t22Ct.ready||!currentFacility||t22Ct.facility!==currentFacility.id)return [];
+  return t22Ct.records.filter(r=>r.staff_id===staffId&&r.method==='acknowledged').map(r=>{
+    const s=r.item_snapshot||t22Ct.items.find(i=>i.id===r.item_id)||{};
+    return{record_id:r.id,staff_id:staffId,topic:s.title||'Home training',description:s.description||'',hours:null,training_date:r.done_on};
+  });
+}
+async function t22CtAddSignatures(staffId,entries){
+  if(!entries.some(t=>t.record_id))return;
+  const{data,error}=await sb.from('title22_ct_records').select('id,signer_name,signature_image,signed_at').eq('facility_id',currentFacility.id).eq('staff_id',staffId).eq('method','acknowledged');
+  if(error)return;
+  const by=new Map((data||[]).map(r=>[r.id,r]));
+  entries.forEach(t=>{const r=by.get(t.record_id);if(r)Object.assign(t,{signer_name:r.signer_name,signature_image:r.signature_image,signed_at:r.signed_at});});
 }
 
 // ---- administrator: the home's list ------------------------------------
@@ -235,12 +251,59 @@ function t22CtRenderMine(){
     return all;
   }).join('')||'<div style="font-size:13px;color:var(--text2)">Nothing is listed for you yet.</div>';
 }
-async function t22CtAck(itemId,staffId){
+// ---- acknowledge and sign ----------------------------------------------
+function t22CtConsent(title){return 'I have read or watched "'+title+'". I agree to sign this record electronically, and that my typed name and drawn signature count the same as signing on paper. I may ask to sign on paper instead.';}
+let t22CtSig=null;
+function t22CtCloseSign(){const m=document.getElementById('ct-sign-modal');if(m)m.remove();t22CtSig=null;}
+function t22CtSignReady(){
+  const b=document.getElementById('ct-sign-btn');
+  if(b)b.disabled=!(t22CtSig&&t22CtSig.drawn&&document.getElementById('ct-sign-name').value.trim().length>1&&document.getElementById('ct-sign-agree').checked);
+}
+function t22CtClearSign(){const c=document.getElementById('ct-sign-pad');if(!c||!t22CtSig)return;c.getContext('2d').clearRect(0,0,c.width,c.height);t22CtSig.drawn=false;t22CtSignReady();}
+function t22CtAck(itemId,staffId){
   const item=t22Ct.items.find(i=>i.id===itemId);
-  if(!item||!confirm('I confirm I have read / watched "'+item.title+'".'))return;
-  const{data,error}=await sb.rpc('title22_ct_ack',{p_item_id:itemId,p_staff_id:staffId});
-  if(error||data!==true){alert('Could not record that. Sign out and back in, then try again.');return;}
+  if(!item)return;
+  t22CtCloseSign();
+  const m=document.createElement('div');
+  m.id='ct-sign-modal';
+  m.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Sign training" style="background:#fff;color:#1a1a18;border-radius:12px;padding:16px;width:100%;max-width:440px;max-height:100%;overflow:auto">
+    <div style="font-weight:700;margin-bottom:8px">Sign: ${esc(item.title)}</div>
+    <label style="display:flex;gap:8px;font-size:13px;align-items:flex-start"><input type="checkbox" id="ct-sign-agree" onchange="t22CtSignReady()" style="width:18px;height:18px;flex:0 0 18px"/> <span>${esc(t22CtConsent(item.title))}</span></label>
+    <div class="form-group" style="margin-top:10px"><label>Your full name</label><input type="text" id="ct-sign-name" autocomplete="name" maxlength="120" oninput="t22CtSignReady()"/></div>
+    <div style="font-size:12px;margin-bottom:4px">Sign in the box</div>
+    <canvas id="ct-sign-pad" style="display:block;width:100%;height:160px;border:1.5px solid #999;border-radius:8px;background:#fff;touch-action:none"></canvas>
+    <div id="ct-sign-error" style="display:none;color:var(--red);font-size:12px;margin-top:6px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button type="button" class="btn btn-primary" id="ct-sign-btn" disabled onclick="t22CtSign('${esc(itemId)}','${esc(staffId)}')">Sign</button>
+      <button type="button" class="btn btn-outline" onclick="t22CtClearSign()">Clear</button>
+      <button type="button" class="btn btn-outline" onclick="t22CtCloseSign()">Cancel</button>
+    </div></div>`;
+  document.body.appendChild(m);
+  const c=document.getElementById('ct-sign-pad');
+  c.width=c.clientWidth||400;c.height=160;
+  const x=c.getContext('2d');x.lineWidth=2;x.lineCap='round';x.strokeStyle='#1a1a18';
+  t22CtSig={drawn:false};
+  let last=null;
+  const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
+  c.onpointerdown=e=>{last=pos(e);try{c.setPointerCapture(e.pointerId);}catch(err){}};
+  c.onpointermove=e=>{if(!last||!t22CtSig)return;const p=pos(e);x.beginPath();x.moveTo(last.x,last.y);x.lineTo(p.x,p.y);x.stroke();last=p;t22CtSig.drawn=true;t22CtSignReady();};
+  c.onpointerup=c.onpointercancel=()=>{last=null;};
+}
+async function t22CtSign(itemId,staffId){
+  const item=t22Ct.items.find(i=>i.id===itemId);
+  const btn=document.getElementById('ct-sign-btn'),err=document.getElementById('ct-sign-error');
+  if(!item||!btn||btn.disabled)return;
+  btn.disabled=true;
+  let res=await sb.rpc('title22_ct_sign',{p_item_id:itemId,p_staff_id:staffId,p_name:document.getElementById('ct-sign-name').value.trim(),
+    p_signature:document.getElementById('ct-sign-pad').toDataURL('image/png'),p_consent:t22CtConsent(item.title)});
+  // Until the e-sign migration has run there is no such function: record the
+  // acknowledgment alone, and say that no signature was saved.
+  let unsigned=false;
+  if(res.error&&res.error.code==='PGRST202'){res=await sb.rpc('title22_ct_ack',{p_item_id:itemId,p_staff_id:staffId});unsigned=true;}
+  if(res.error||res.data!==true){err.textContent='Could not record that. Sign out and back in, then try again.';err.style.display='';btn.disabled=false;return;}
+  t22CtCloseSign();
   await t22CtFetch();
   t22CtRenderMine();
-  t22Toast('Recorded.');
+  t22Toast(unsigned?'Recorded without a signature.':'Signed and recorded.');
 }

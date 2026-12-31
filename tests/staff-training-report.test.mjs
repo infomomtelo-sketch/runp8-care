@@ -35,11 +35,17 @@ ok(t22ReportDate('2026-03-02') === '03/02/2026', 'date formatted mm/dd/yyyy');
 const out = t22TrainingReportHtml({ facilityName: 'Abcd Home', staffName: 'Jo Example', year: 2026, entries });
 ok(/Staff Training Report - 2026/.test(out), 'title has the year');
 ok(/Jo Example/.test(out) && /Abcd Home/.test(out), 'staff and home named');
-ok(/Total Hours Recorded<\/td><td class="c" colspan="2">6\.5</.test(out), 'total hours = 4 + 1 + 1.5');
+ok(/Total Hours Recorded<\/td><td class="c">6\.5</.test(out), 'total hours = 4 + 1 + 1.5');
 ok(!/Last year course/.test(out) && !/No date/.test(out), 'other years and undated entries are left out');
 ok(!/<script>alert/.test(out) && /&lt;script&gt;/.test(out), 'course names are escaped');
-ok(/CAREGIVER SIGNATURE/.test(out) && /ADMINISTRATOR SIGNATURE/.test(out) && /DATE COMPLETED/.test(out), 'three signature lines');
-ok(/class="line"><\/span>/.test(out) && !/class="line">[^<]/.test(out), 'signature lines are blank');
+ok(['Employee name', 'Training date', 'Employee signature', 'Facilitator/ Instructor', 'Course/Training Descriptions'].every(h => out.includes(h)), 'the five column headings');
+ok(!/CAREGIVER SIGNATURE|ADMINISTRATOR SIGNATURE|DATE COMPLETED/.test(out), 'no signature block at the bottom');
+ok(!/<img/.test(out), 'nobody signed: the signature cells are blank');
+const signed = t22TrainingReportHtml({ facilityName: '', staffName: 'Jo', year: 2026, entries: [
+  { topic: 'Phone policy', hours: null, training_date: '2026-04-01', signer_name: 'Jo <b>', signed_at: '2026-04-01T18:00:00Z', signature_image: 'data:image/png;base64,iVBOR=' },
+  { topic: 'Bad', hours: null, training_date: '2026-04-02', signature_image: 'data:image/png;base64,x" onerror="alert(1)' }] });
+ok((signed.match(/<img/g) || []).length === 1 && /e-signed 04\/01\/2026/.test(signed) && /Jo &lt;b&gt;/.test(signed), 'a signature shows with name and date, escaped');
+ok(!/onerror/.test(signed), 'a malformed signature value is not written into the page');
 ok(/As recorded in Title22/.test(out) && /does not say whether any requirement is met/.test(out), 'says "as recorded", claims no requirement is met');
 ok(!/(meets?|satisf|complian|DSS)/i.test(out.replace('does not say whether any requirement is met','')), 'no compliance claim anywhere else');
 const empty = t22TrainingReportHtml({ facilityName: '', staffName: 'X', year: 2024, entries });
