@@ -2029,3 +2029,7 @@ MAR + ADL Residents -> Roster has an Edit button (mar.html,
 It re-reads the record and says so if the server did not take the change.
 The live server's handling of that PUT was not checked from here (its code is
 not in this repo or title22-binder).
+
+## Script versions
+
+title22.app browser-caches .js files for hours. After editing a root .js file run `node tests/asset-version.test.mjs --write` so pages load the new copy.
