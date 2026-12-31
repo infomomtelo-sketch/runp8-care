@@ -93,7 +93,7 @@ ok(signin.includes("if(demoMode){fail('Staff sign-in does not work in the practi
 // The join-by-email bind: the join RPC takes only the staff id, and the
 // sign-in failure signs the person straight back out — no half session.
 ok(/async function t22StaffLoginJoinRpc\(staffId\)\{[\s\S]{0,400}sb\.rpc\('title22_staff_login_join',\{p_staff_id:staffId\}\)/.test(html), 'join RPC: called with the staff id only');
-ok(signin.includes('await sb.auth.signOut();') && signin.includes("Couldn't finish signing you in"), 'sign-in: a failed join signs out again');
+ok(signin.includes("await sb.auth.signOut({scope:'local'});") && signin.includes("Couldn't finish signing you in"), 'sign-in: a failed join signs out again');
 
 // Team: the maker is now "Make login", the list is staff logins, and the
 // code is never displayed after saving.

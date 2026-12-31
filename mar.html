@@ -9461,7 +9461,7 @@ function clearSession(){
 
 async function handleLogout(){
   if(demoMode){window.location.href='https://title22.app/';return;}
-  await sb.auth.signOut();
+  await sb.auth.signOut({scope:'local'});
   clearSession();
 }
 
@@ -17333,9 +17333,20 @@ async function removeLaunchPhoto(stepKey){
 // ===== DOCUMENTS =====
 const DOC_TYPE_LABELS={lic601:'LIC 601 — Identification and Emergency Information',lic602a:'LIC 602A — Medical Assessment',cert:'Certificate',isp:'ISP',tb_test:'TB test / clearance',cpr_card:'CPR card',first_aid:'First Aid card',livescan:'LiveScan clearance',training_cert:'Initial training',mandated_reporter:'Mandated Reporter training',inservice_cert:'In-service training certificate',other:'Other'};
 let facilityDocs=[];
+// Caregivers may only file a document against their own staff record (the
+// database rule), so they get no "linked to" boxes.
+function t22OwnDocsOnly(){return currentUserRole==='caregiver'||currentUserRole==='in_house_caregiver';}
+async function t22MyStaffId(){
+  const{data,error}=await sb.rpc('title22_my_staff_ids',{p_facility_id:currentFacility.id});
+  if(error)throw error;
+  const row=Array.isArray(data)?data[0]:data;
+  if(row&&typeof row==='object')return row.title22_my_staff_ids||row.staff_id||row.id||null;
+  return row||null;
+}
 async function loadDocuments(){
   if(!currentFacility)return;
   const up=document.getElementById('doc-upload-row'); if(up)up.style.display=canEdit()?'':'none';
+  ['doc-resident','doc-staff'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=t22OwnDocsOnly()?'none':'';});
   const resSel=document.getElementById('doc-resident');
   if(resSel){
     let rs=(window.residents&&window.residents.length)?window.residents:null;
@@ -17414,13 +17425,23 @@ async function handleDocUpload(inp){
   const file=inp.files&&inp.files[0]; if(!file)return;
   const status=document.getElementById('doc-upload-status');
   const docType=(document.getElementById('doc-type')||{}).value||'other';
-  const residentId=(document.getElementById('doc-resident')||{}).value||null;
-  const staffId=(document.getElementById('doc-staff')||{}).value||null;
+  let residentId=(document.getElementById('doc-resident')||{}).value||null;
+  let staffId=(document.getElementById('doc-staff')||{}).value||null;
   const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
   const id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2));
   const path=currentFacility.id+'/'+id+'.'+ext;
   if(status)status.textContent='Uploading\u2026';
   try{
+    // Looked up before the file is stored, so a refusal leaves nothing behind.
+    if(t22OwnDocsOnly()){
+      residentId=null;
+      staffId=await t22MyStaffId();
+      if(!staffId){
+        if(status)status.textContent='Not uploaded: your login is not linked to a staff record in this home. Ask your administrator.';
+        inp.value='';
+        return;
+      }
+    }
     const{error:upErr}=await sb.storage.from('facility-documents').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
     if(upErr)throw upErr;
     const insErr=await insertDocumentRow({facility_id:currentFacility.id,resident_id:residentId,staff_id:staffId,doc_type:docType,title:file.name,file_name:file.name,storage_path:path,mime_type:file.type||null,size_bytes:file.size,uploaded_by:currentUser.id,source:'upload'});
@@ -18148,7 +18169,7 @@ async function offerToSwitchAccount(invitedEmail){
     clearInviteToken();renderInviteNotice();
     return;
   }
-  try{await sb.auth.signOut();}catch(e){}
+  try{await sb.auth.signOut({scope:'local'});}catch(e){}
   clearSession();
   renderInviteNotice();
   showPage('signup');
@@ -18301,7 +18322,7 @@ async function handleStaffLogin(){
   currentUser=data.user;
   const joined=await t22StaffLoginJoinRpc(row.staff_id);
   if(!joined||!joined.ok){
-    try{await sb.auth.signOut();}catch(e){}
+    try{await sb.auth.signOut({scope:'local'});}catch(e){}
     currentUser=null;
     fail("Couldn't finish signing you in \u2014 ask your administrator to reset your login.");
     return;

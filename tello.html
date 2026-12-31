@@ -574,7 +574,7 @@ async function signInGoogle(){
   const{error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:'https://title22.app/tello'}});
   if(error)gateMsg(error.message);
 }
-async function signOut(){voiceStop();await sb.auth.signOut();location.reload()}
+async function signOut(){voiceStop();await sb.auth.signOut({scope:'local'});location.reload()}
 
 sb.auth.onAuthStateChange((_,session)=>{
   const u=session?.user||null;

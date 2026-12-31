@@ -187,7 +187,7 @@ async function handleStaffLogin(){
   }
   const joined=await t22StaffLoginJoinRpc(row.staff_id);
   if(!joined||!joined.ok){
-    try{await sb.auth.signOut();}catch(e){}
+    try{await sb.auth.signOut({scope:'local'});}catch(e){}
     if(btn){btn.disabled=false;btn.textContent='Sign in';}
     fail("Couldn't finish signing you in \u2014 ask your administrator to reset your login.");
     return;
