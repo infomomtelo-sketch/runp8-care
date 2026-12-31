@@ -5708,7 +5708,7 @@ async function signBinderAgreement(){
 }
 
 function t22ReportButton(s,rows){
-  const mine=(rows&&rows.length?rows:[]);
+  const mine=(rows||[]).concat(t22CtReportEntries(s.id));
   const years=t22ReportYears(mine);
   if(!years.length)return '';
   const opts=years.length>1?`<select id="tr-rep-year-${esc(s.id)}" style="font-size:12px;margin-left:6px">${years.map(y=>`<option value="${y}">${y}</option>`).join('')}</select>`:'';
@@ -5716,8 +5716,9 @@ function t22ReportButton(s,rows){
 }
 // === STAFF TRAINING REPORT (pure — extracted by tests/staff-training-report.test.mjs) ===
 // One person, one calendar year, as recorded in Title22 (2026-12-13). Rows are
-// the staff_trainings entries saved for that person; the signature lines and the
-// date completed are always BLANK, to be signed on paper. It never says a
+// the staff_trainings entries saved for that person, plus home trainings they
+// acknowledged. A signature shows only where the person e-signed; other cells
+// are left BLANK to be signed on paper (2026-12-31). It never says a
 // requirement is met, and it holds no resident information.
 function t22ReportDate(d){
   if(!d)return '';
@@ -5738,39 +5739,41 @@ function t22TrainingReportHtml({facilityName,staffName,year,entries}){
   const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const rows=t22TrainingReportRows(entries,year);
   const total=rows.reduce((n,t)=>n+(Number(t.hours)||0),0);
-  const body=rows.map(t=>`<tr><td>${e(t.topic||'Training')}</td><td class="c">${e(t22ReportHours(t.hours))}</td><td class="c">Done ${e(t22ReportDate(t.training_date))}</td></tr>`).join('');
+  const sig=t=>/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(t.signature_image||'')
+    ?`<img src="${t.signature_image}" alt="Signature"/><div class="by">${e(t.signer_name)} · e-signed ${e(t22ReportDate(t.signed_at))}</div>`:'';
+  const body=rows.map(t=>`<tr><td>${e(staffName)}</td><td class="c">${e(t22ReportDate(t.training_date))}</td><td class="s">${sig(t)}</td><td>${e(t.supervisor||'')}</td><td>${e(t.topic||'Training')}${t.description?`<div class="by">${e(t.description)}</div>`:''}</td><td class="c">${t.hours==null?'':e(t22ReportHours(t.hours))}</td></tr>`).join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Staff Training Report - ${e(year)}</title><style>
-body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18;font-size:13px}
+body{font-family:Arial,sans-serif;padding:24px;color:#1a1a18;font-size:12px}
 h1{font-size:20px;margin:0 0 4px}.sub{color:#555;margin:0 0 14px}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #222;padding:5px 8px;text-align:left}
-th{background:#444;color:#fff}.c{text-align:center;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #222;padding:5px 6px;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+th{background:#444;color:#fff}.c{text-align:center}td.s{width:150px;height:34px}td.s img{max-width:140px;max-height:40px;display:block}
+.by{font-size:10px;color:#555}tr{page-break-inside:avoid}
 tr.total td{background:#444;color:#fff;font-weight:700}
-.sig{margin-top:26px;display:flex;align-items:flex-end;gap:8px}.sig span.l{flex:0 0 190px}.sig span.line{flex:1;border-bottom:1px solid #222;height:22px;max-width:360px}
 .note{margin-top:22px;font-size:11px;color:#555}.bar{margin:0 0 14px}
-@media print{.bar{display:none}}
+@media print{.bar{display:none}body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>
 <div class="bar"><button onclick="window.print()">Print</button></div>
 <h1>Staff Training Report - ${e(year)}</h1>
 <p class="sub">${e(staffName)}${facilityName?' · '+e(facilityName):''}</p>
-<table><thead><tr><th>Course Name</th><th class="c">Duration (hrs)</th><th class="c">Done</th></tr></thead><tbody>${body||'<tr><td colspan="3">No training entries saved for this year.</td></tr>'}
-<tr class="total"><td>Total Hours Recorded</td><td class="c" colspan="2">${e(t22ReportHours(total))}</td></tr></tbody></table>
-<div class="sig"><span class="l">CAREGIVER SIGNATURE:</span><span class="line"></span></div>
-<div class="sig"><span class="l">ADMINISTRATOR SIGNATURE:</span><span class="line"></span></div>
-<div class="sig"><span class="l">DATE COMPLETED:</span><span class="line"></span></div>
-<p class="note">As recorded in Title22: this lists the training entries saved in Title22 for this person in ${e(year)}. It does not say whether any requirement is met.</p>
+<table><thead><tr><th>Employee name</th><th class="c">Training date</th><th>Employee signature</th><th>Facilitator/ Instructor</th><th>Course/Training Descriptions</th><th class="c">Hours</th></tr></thead><tbody>${body||'<tr><td colspan="6">No training entries saved for this year.</td></tr>'}
+<tr class="total"><td colspan="5">Total Hours Recorded</td><td class="c">${e(t22ReportHours(total))}</td></tr></tbody></table>
+<p class="note">As recorded in Title22: this lists the training entries and home training acknowledgments saved in Title22 for this person in ${e(year)}. It does not say whether any requirement is met.</p>
 </body></html>`;
 }
 // === END STAFF TRAINING REPORT ===
-function printStaffTrainingReport(staffId){
+async function printStaffTrainingReport(staffId){
   const s=(typeof trainingStaffById!=='undefined'&&trainingStaffById[staffId])||null;
   if(!s){t22Toast('Could not find that person.');return;}
-  const mine=(trainingAll||[]).filter(t=>t.staff_id===staffId);
+  const mine=(trainingAll||[]).filter(t=>t.staff_id===staffId).concat(t22CtReportEntries(staffId));
   const sel=document.getElementById('tr-rep-year-'+staffId);
   const years=t22ReportYears(mine);
   const year=sel&&sel.value?Number(sel.value):(years.includes(new Date().getFullYear())?new Date().getFullYear():(years[0]||new Date().getFullYear()));
   if(!t22TrainingReportRows(mine,year).length){t22Toast('No training entries are saved for '+year+'.');return;}
   const w=window.open('','_blank');
   if(!w){t22Toast('Allow pop-ups to print the report.');return;}
+  // Signatures are read only when a report is printed. The window is opened
+  // first so a phone browser does not block it.
+  await t22CtAddSignatures(staffId,mine);
   w.document.write(t22TrainingReportHtml({facilityName:(currentFacility&&currentFacility.name)||'',staffName:s.full_name||s.name||'Staff',year,entries:mine}));
   w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},250);
   try{track('staff_training_report_print');}catch(e){}
