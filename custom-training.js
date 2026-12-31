@@ -294,12 +294,22 @@ function t22CtRenderMine(){
   }).join('')||'<div style="font-size:13px;color:var(--text2)">Nothing is listed for you yet.</div>';
 }
 // ---- acknowledge and sign ----------------------------------------------
-function t22CtConsent(title){return 'I have read or watched "'+title+'". I agree to sign this record electronically, and that my typed name and drawn signature count the same as signing on paper. I may ask to sign on paper instead.';}
+function t22CtConsent(title,date){return 'I have read or watched "'+title+'". The date completed, '+t22CtDate(date)+', is correct. I agree to sign this record electronically, and that my typed name and drawn signature count the same as signing on paper. I may ask to sign on paper instead.';}
 let t22CtSig=null;
 function t22CtCloseSign(){const m=document.getElementById('ct-sign-modal');if(m)m.remove();t22CtSig=null;}
 function t22CtSignReady(){
   const b=document.getElementById('ct-sign-btn');
-  if(b)b.disabled=!(t22CtSig&&t22CtSig.drawn&&document.getElementById('ct-sign-name').value.trim().length>1&&document.getElementById('ct-sign-agree').checked);
+  if(b)b.disabled=!(t22CtSig&&t22CtSig.drawn&&t22CtSignDate()&&document.getElementById('ct-sign-name').value.trim().length>1&&document.getElementById('ct-sign-agree').checked);
+}
+// The day the training happened: today or earlier. The signing date is set by
+// the database and shows on the report beside the signature.
+function t22CtSignDate(){const el=document.getElementById('ct-sign-date');const v=el?el.value:'';return v&&v<=t22CtToday()?v:'';}
+// The person agrees to the wording with the date in it, so a new date unticks.
+function t22CtSignDateChange(itemId){
+  const item=t22Ct.items.find(i=>i.id===itemId),d=t22CtSignDate();
+  if(item)document.getElementById('ct-sign-text').textContent=t22CtConsent(item.title,d||t22CtToday());
+  document.getElementById('ct-sign-agree').checked=false;
+  t22CtSignReady();
 }
 function t22CtClearSign(){const c=document.getElementById('ct-sign-pad');if(!c||!t22CtSig)return;c.getContext('2d').clearRect(0,0,c.width,c.height);t22CtSig.drawn=false;t22CtSignReady();}
 function t22CtAck(itemId,staffId){
@@ -311,7 +321,8 @@ function t22CtAck(itemId,staffId){
   m.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
   m.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Sign training" style="background:#fff;color:#1a1a18;border-radius:12px;padding:16px;width:100%;max-width:440px;max-height:100%;overflow:auto">
     <div style="font-weight:700;margin-bottom:8px">Sign: ${esc(item.title)}</div>
-    <label style="display:flex;gap:8px;font-size:13px;align-items:flex-start"><input type="checkbox" id="ct-sign-agree" onchange="t22CtSignReady()" style="width:18px;height:18px;flex:0 0 18px"/> <span>${esc(t22CtConsent(item.title))}</span></label>
+    <div class="form-group"><label>Date completed</label><input type="date" id="ct-sign-date" value="${t22CtToday()}" max="${t22CtToday()}" onchange="t22CtSignDateChange('${esc(itemId)}')"/></div>
+    <label style="display:flex;gap:8px;font-size:13px;align-items:flex-start"><input type="checkbox" id="ct-sign-agree" onchange="t22CtSignReady()" style="width:18px;height:18px;flex:0 0 18px"/> <span id="ct-sign-text">${esc(t22CtConsent(item.title,t22CtToday()))}</span></label>
     <div class="form-group" style="margin-top:10px"><label>Your full name</label><input type="text" id="ct-sign-name" autocomplete="name" maxlength="120" oninput="t22CtSignReady()"/></div>
     <div style="font-size:12px;margin-bottom:4px">Sign in the box</div>
     <canvas id="ct-sign-pad" style="display:block;width:100%;height:160px;border:1.5px solid #999;border-radius:8px;background:#fff;touch-action:none"></canvas>
@@ -336,14 +347,24 @@ async function t22CtSign(itemId,staffId){
   const item=t22Ct.items.find(i=>i.id===itemId);
   const btn=document.getElementById('ct-sign-btn'),err=document.getElementById('ct-sign-error');
   if(!item||!btn||btn.disabled)return;
+  const date=t22CtSignDate();
+  if(!date)return;
   btn.disabled=true;
-  let res=await sb.rpc('title22_ct_sign',{p_item_id:itemId,p_staff_id:staffId,p_name:document.getElementById('ct-sign-name').value.trim(),
-    p_signature:document.getElementById('ct-sign-pad').toDataURL('image/png'),p_consent:t22CtConsent(item.title)});
+  const fail=m=>{err.textContent=m;err.style.display='';btn.disabled=false;};
+  const args={p_item_id:itemId,p_staff_id:staffId,p_name:document.getElementById('ct-sign-name').value.trim(),
+    p_signature:document.getElementById('ct-sign-pad').toDataURL('image/png'),p_consent:t22CtConsent(item.title,date)};
+  let res=await sb.rpc('title22_ct_sign',{...args,p_done_on:date});
+  // Until the date-completed migration has run only today can be recorded:
+  // never save a different date from the one the person agreed to.
+  if(res.error&&res.error.code==='PGRST202'){
+    if(date!==t22CtToday())return fail('An earlier date cannot be saved yet. Choose today, or try again later.');
+    res=await sb.rpc('title22_ct_sign',args);
+  }
   // Until the e-sign migration has run there is no such function: record the
   // acknowledgment alone, and say that no signature was saved.
   let unsigned=false;
   if(res.error&&res.error.code==='PGRST202'){res=await sb.rpc('title22_ct_ack',{p_item_id:itemId,p_staff_id:staffId});unsigned=true;}
-  if(res.error||res.data!==true){err.textContent='Could not record that. Sign out and back in, then try again.';err.style.display='';btn.disabled=false;return;}
+  if(res.error||res.data!==true)return fail('Could not record that. Sign out and back in, then try again.');
   t22CtCloseSign();
   await t22CtFetch();
   t22CtRenderMine();
