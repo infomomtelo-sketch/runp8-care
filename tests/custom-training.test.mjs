@@ -33,5 +33,14 @@ const recs = [
   { id: 'd', item_id: 'k', staff_id: 's', method: 'logged', done_on: '2026-12-03', training_id: 't1' },
   { id: 'e', item_id: 'j', staff_id: 'x', method: 'logged', done_on: '2026-12-02', training_id: null }];
 ok(t22CtReportRecords(recs, 's').map(r => r.id).join() === 'b,c', 'report: completions without hours once per day; entries with hours are not repeated');
+const dated = { id: 'h', title: 'HIV', interval_months: 24, due_days: 30, first_due: '2027-06-30', applies_all: true };
+const at = (done, today, hire) => { const r = S(dated, { id: 's', hire_date: hire || null }, done.map(d => ({ item_id: 'h', staff_id: 's', done_on: d })), [], today); return r.state + ' ' + r.due; };
+ok(at([], '2027-01-01') === 'due 2027-06-30', 'set date: to do, due on that date');
+ok(at([], '2027-06-10') === 'due_soon 2027-06-30' && at([], '2027-07-01') === 'overdue 2027-06-30', 'set date: due soon, then overdue');
+ok(at(['2027-03-01'], '2027-04-01') === 'done 2029-06-30', 'done early moves to the date 2 years on');
+ok(at(['2027-07-10'], '2027-07-11') === 'done 2029-06-30', 'done late clears it; next date stays fixed');
+ok(at(['2020-01-01'], '2027-07-01') === 'overdue 2027-06-30', 'an old completion does not count');
+ok(at(['2027-03-01', '2027-04-01'], '2029-07-01') === 'overdue 2029-06-30', 'two in one cycle do not cover the next');
+ok(at([], '2028-01-05', '2028-01-01') === 'due 2029-06-30', 'hired after the first date: starts at the next one');
 console.log(fails ? `\n${fails} FAILURES` : '\nall passed');
 process.exit(fails ? 1 : 0);

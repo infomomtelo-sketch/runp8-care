@@ -17,6 +17,30 @@ function t22CtEntries(item,staff,records,trainings){
   const ids=(records||[]).filter(r=>r.item_id===item.id&&r.staff_id===staff.id&&r.training_id).map(r=>r.training_id);
   return (trainings||[]).filter(t=>t.staff_id===staff.id&&(ids.includes(t.id)||t22CtSame(t.topic,item.title)));
 }
+// A training with a set due date repeats on that date: first_due, then every
+// interval after it. A completion counts for the cycle that ends on the next
+// date (no earlier than one interval before it). A late one clears the missed
+// date and moves to the next date after it. Someone hired after the first date
+// starts at the next one.
+function t22CtDated(item,staff,dates,today){
+  const months=Number(item.interval_months)||0,first=String(item.first_due).slice(0,10),hired=staff.hire_date||'';
+  const last=dates.length?dates[dates.length-1]:null;
+  if(!months){
+    if(last)return{state:'done',last,due:null};
+    const due=hired>first?t22CtAddDays(hired,Number(item.due_days)||0):first;
+    return{state:today>due?'overdue':(today>=t22CtAddDays(due,-T22_CT_SOON_DAYS)?'due_soon':'due'),last:null,due};
+  }
+  const at=k=>t22CtAddMonths(first,k*months);
+  let k=0,met=false;
+  while(at(k)<hired)k++;
+  dates.forEach(d=>{
+    if(d<=t22CtAddMonths(first,(k-1)*months))return;
+    met=true;
+    if(d<=at(k))k++;else while(at(k)<=d)k++;
+  });
+  const due=at(k);
+  return{state:today>due?'overdue':(today>=t22CtAddDays(due,-T22_CT_SOON_DAYS)?'due_soon':(met?'done':'due')),last,due};
+}
 // Where one person stands on one item. Done by an acknowledgment, a logged
 // record, or a training log entry whose course name is the item's title.
 function t22CtStatus(item,staff,records,trainings,today){
@@ -24,6 +48,7 @@ function t22CtStatus(item,staff,records,trainings,today){
     .concat((trainings||[]).filter(t=>t.staff_id===staff.id&&t22CtSame(t.topic,item.title)).map(t=>t.training_date))
     .filter(Boolean).sort();
   const last=dates.length?dates[dates.length-1]:null;
+  if(item.first_due)return t22CtDated(item,staff,dates,today);
   const months=Number(item.interval_months)||0;
   if(last){
     if(!months)return{state:'done',last,due:null};
@@ -149,7 +174,7 @@ function t22CtRenderManage(){
     return `<div style="padding:10px 0;border-bottom:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="font-weight:600;font-size:13px">${esc(i.title)}</div>
       <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtRemove('${esc(i.id)}')">Remove</button></div>
-      <div style="font-size:12px;color:var(--text2);margin-top:2px">${T22_CT_REPEAT[i.interval_months]||''} · ${i.applies_all?'All staff':who.length+' selected'} · ${done} of ${who.length} up to date</div>
+      <div style="font-size:12px;color:var(--text2);margin-top:2px">${T22_CT_REPEAT[i.interval_months]||''}${i.first_due?' · due date '+esc(t22CtDate(i.first_due)):''} · ${i.applies_all?'All staff':who.length+' selected'} · ${done} of ${who.length} up to date</div>
       ${t22CtMaterialsHtml(i)}
     </div>`;
   }).join('');
@@ -183,17 +208,19 @@ async function t22CtAdd(){
       const up=await sb.storage.from(T22_CT_BUCKET).upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(up.error)throw up.error;
     }
-    const{error}=await sb.from('title22_ct_items').insert({facility_id:currentFacility.id,title,description:description||null,link_url:link||null,file_path:path,file_name:file?file.name:null,
+    const firstDue=val('ct-first-due');
+    const{error}=await sb.from('title22_ct_items').insert({...(firstDue?{first_due:firstDue}:{}),facility_id:currentFacility.id,title,description:description||null,link_url:link||null,file_path:path,file_name:file?file.name:null,
       interval_months:Number(document.getElementById('ct-repeat').value)||0,due_days:Number.isFinite(days)?Math.min(365,Math.max(0,days)):30,applies_all:all,staff_ids:all?[]:ids});
     if(error)throw error;
-    ['ct-title','ct-desc','ct-link','ct-file'].forEach(id=>{document.getElementById(id).value='';});
+    ['ct-title','ct-desc','ct-link','ct-file','ct-first-due'].forEach(id=>{document.getElementById(id).value='';});
     document.querySelectorAll('#ct-staff-picks input').forEach(x=>{x.checked=false;});
     track('custom_training_added',{});
     await t22CtFetch();renderTrainings();
     t22Toast('Training added.');
   }catch(e){
     if(path)await sb.storage.from(T22_CT_BUCKET).remove([path]).catch(()=>{});
-    fail('Could not add it: '+String((e&&e.message)||e));
+    const msg=String((e&&e.message)||e);
+    fail(/first_due/.test(msg)?'The due date option is not switched on yet. Clear the date to add this training, or try again later.':'Could not add it: '+msg);
   }finally{btn.disabled=false;}
 }
 async function t22CtRemove(id){
