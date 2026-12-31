@@ -1849,6 +1849,7 @@
                 <div class="form-group"><label>First due (days after hire)</label><input type="number" id="ct-due" min="0" max="365" value="30"/></div>
               </div>
               <div style="font-size:11px;color:var(--text2);margin:-4px 0 8px">For staff already hired, the days count from today.</div>
+              <div class="form-group"><label>Or a set due date (optional)</label><input type="date" id="ct-first-due"/><div style="font-size:11px;color:var(--text2);margin-top:4px">Repeats on this date, following Repeat above. Staff hired after it start at the next one. For different dates per person, add one training for each.</div></div>
               <div class="form-group"><label>Who</label><select id="ct-who" style="width:100%" onchange="document.getElementById('ct-staff-picks').style.display=this.value==='some'?'':'none'"><option value="all">All staff, including new hires</option><option value="some">Selected staff</option></select></div>
               <div id="ct-staff-picks" style="display:none;margin-bottom:8px"></div>
               <div class="error-msg" id="ct-error"></div>
