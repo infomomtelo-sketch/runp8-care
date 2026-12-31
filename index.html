@@ -1865,7 +1865,7 @@
         <div class="card" id="training-log-card" style="margin-top:16px">
           <div class="card-title">Log training</div>
           <div class="form-group"><label>Staff member</label><select id="tr-staff"><option value="">Select staff...</option></select></div>
-          <div class="form-group" id="tr-ct-wrap" style="display:none"><label>One of your own trainings?</label><select id="tr-ct-item" onchange="t22CtPicked()"></select><div style="font-size:11px;color:var(--text2);margin-top:4px">Marks it complete for this person. Leave hours and topic area empty if it is not state-required training.</div></div>
+          <div class="form-group" id="tr-ct-wrap" style="display:none"><label>One of your own trainings?</label><select id="tr-ct-item" onchange="t22CtPicked()"></select><div style="font-size:11px;color:var(--text2);margin-top:4px">Marks it complete for this person. For acknowledgment only, with no training hours, enter 0 hours or leave hours and topic area empty.</div></div>
           <div class="form-group"><label>Course or session</label><input type="text" id="tr-topic" autocomplete="off" placeholder="e.g., Understanding dementia, CPR review..."/></div>
           <!-- Topic area, hands-on, delivery and "counts toward" are stored as
                data (migrations/2026-09-29_title22_training_requirements.sql)
@@ -5757,7 +5757,7 @@ tr.total td{background:#444;color:#fff;font-weight:700}
 <p class="sub">${e(staffName)}${facilityName?' · '+e(facilityName):''}</p>
 <table><thead><tr><th>Employee name</th><th class="c">Training date</th><th>Employee signature</th><th>Facilitator/ Instructor</th><th>Course/Training Descriptions</th><th class="c">Hours</th></tr></thead><tbody>${body||'<tr><td colspan="6">No training entries saved for this year.</td></tr>'}
 <tr class="total"><td colspan="5">Total Hours Recorded</td><td class="c">${e(t22ReportHours(total))}</td></tr></tbody></table>
-<p class="note">As recorded in Title22: this lists the training entries and home training acknowledgments saved in Title22 for this person in ${e(year)}. It does not say whether any requirement is met.</p>
+<p class="note">As recorded in Title22: this lists the training entries and home training completions saved in Title22 for this person in ${e(year)}. It does not say whether any requirement is met.</p>
 </body></html>`;
 }
 // === END STAFF TRAINING REPORT ===
@@ -16008,11 +16008,11 @@ async function saveTraining(){
   const hours=parseFloat(document.getElementById('tr-hours').value);
   const topicArea=document.getElementById('tr-topic-area').value;
   if(!staffId){err.textContent='Please select a staff member.';err.classList.add('show');return;}
-  // One of the home's own trainings, with no hours and no topic area: mark it
-  // complete and write nothing to the hours record.
+  // One of the home's own trainings, with 0 hours (or hours and topic area
+  // both empty): mark it complete and write nothing to the hours record.
   const ctEl=document.getElementById('tr-ct-item');
   const ctId=t22CtManager()&&ctEl?ctEl.value:'';
-  if(ctId&&!topicArea&&!document.getElementById('tr-hours').value){
+  if(ctId&&(hours===0||(!topicArea&&!document.getElementById('tr-hours').value))){
     const ctFail=await t22CtLog(ctId,staffId,document.getElementById('tr-date').value||t22CtToday(),null);
     if(ctFail){err.textContent=ctFail;err.classList.add('show');return;}
     ctEl.value='';document.getElementById('tr-topic').value='';

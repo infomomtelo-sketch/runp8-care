@@ -37,6 +37,17 @@ function t22CtStatus(item,staff,records,trainings,today){
   const due=t22CtAddDays(start,Number(item.due_days)||0);
   return{state:today>due?'overdue':'due',last:null,due};
 }
+// Completions that belong on the training report but have no hours entry:
+// acknowledgments, and ones an administrator marked complete without hours.
+// One row per training per day; the acknowledgment wins, as it may be signed.
+function t22CtReportRecords(records,staffId){
+  const by=new Map();
+  (records||[]).filter(r=>r.staff_id===staffId&&(r.method==='acknowledged'||(r.method==='logged'&&!r.training_id))).forEach(r=>{
+    const k=r.item_id+'|'+r.done_on;
+    if(!by.has(k)||r.method==='acknowledged')by.set(k,r);
+  });
+  return [...by.values()];
+}
 // === END CUSTOM TRAINING ===
 
 const T22_CT_BUCKET='training-materials';
@@ -99,7 +110,7 @@ function t22CtBlocksFor(staff){
 // ---- training report ---------------------------------------------------
 function t22CtReportEntries(staffId){
   if(!t22Ct.ready||!currentFacility||t22Ct.facility!==currentFacility.id)return [];
-  return t22Ct.records.filter(r=>r.staff_id===staffId&&r.method==='acknowledged').map(r=>{
+  return t22CtReportRecords(t22Ct.records,staffId).map(r=>{
     const s=r.item_snapshot||t22Ct.items.find(i=>i.id===r.item_id)||{};
     return{record_id:r.id,staff_id:staffId,topic:s.title||'Home training',description:s.description||'',hours:null,training_date:r.done_on};
   });
@@ -199,7 +210,11 @@ async function t22CtUndo(recordId){
 }
 // Called by saveTraining. Returns an error message, or null when recorded.
 async function t22CtLog(itemId,staffId,date,trainingId){
-  const{error}=await sb.from('title22_ct_records').insert({facility_id:currentFacility.id,item_id:itemId,staff_id:staffId,method:'logged',done_on:date,training_id:trainingId||null});
+  const item=t22Ct.items.find(i=>i.id===itemId);
+  // The title is kept with the record so the report still names it after the
+  // training is removed from the list.
+  const{error}=await sb.from('title22_ct_records').insert({facility_id:currentFacility.id,item_id:itemId,staff_id:staffId,method:'logged',done_on:date,training_id:trainingId||null,
+    item_snapshot:item?{title:item.title,description:item.description||null}:null});
   // Already logged for that day is not a failure.
   return error&&error.code!=='23505'?error.message:null;
 }
