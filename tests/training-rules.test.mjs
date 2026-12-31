@@ -234,7 +234,10 @@ ok(!T.appliesTo(T.RULES.annual, 'arf') && !T.appliesTo(T.RULES.admin_ce, 'arf'),
   eq(T.arfInfectionControlStatus([], hire, '2026-09-25').status, 'in_progress', 'infection control: day 5, not yet logged = in progress');
   eq(T.arfInfectionControlStatus([], hire, '2026-10-01').status, 'overdue', 'infection control: day 11, not logged = overdue');
   eq(T.arfInfectionControlStatus([row('2026-09-28', 1, 'infection_control')], hire, '2026-10-05').status, 'complete', 'infection control: logged on day 8 = complete');
-  eq(T.arfInfectionControlStatus([row('2026-10-02', 1, 'infection_control')], hire, '2026-10-05').status, 'overdue', 'infection control: logged on day 12 = still overdue');
+  eq(T.arfInfectionControlStatus([row('2026-10-02', 1, 'infection_control')], hire, '2026-10-05').label, 'Completed late', 'infection control: logged on day 12 = completed late');
+  const il = T.arfInfectionControlStatus([row('2026-10-02', 1, 'infection_control')], hire, '2026-10-05');
+  eq([il.status, il.late, il.due], ['complete', true, '2026-09-30'], 'late training is done, flagged late, deadline kept');
+  eq(T.arfInfectionControlStatus([row('2026-11-01', 1, 'infection_control')], hire, '2026-10-05').status, 'overdue', 'infection control: a future-dated entry does not count');
   eq(T.arfInfectionControlStatus([], hire, today).due, '2026-09-30', 'infection control due date is hire + 10 days');
 
   // Emergency and Disaster Plan: upon hire, then yearly.
@@ -245,6 +248,9 @@ ok(!T.appliesTo(T.RULES.annual, 'arf') && !T.appliesTo(T.RULES.admin_ce, 'arf'),
   const eo = T.arfEmergencyPlanStatus([row('2024-05-01', 1, 'emergency')], eh, '2026-06-01');
   eq(eo.status, 'overdue', 'emergency plan: a whole year ended with none = overdue');
   ok(eo.gaps.some(g => /None logged in the year ending 2026-04-30/.test(g)), 'and the year that ended short is named');
+  const ec = T.arfEmergencyPlanStatus([row('2024-05-01', 1, 'emergency'), row('2026-05-15', 1, 'emergency')], eh, '2026-06-01');
+  eq([ec.status, ec.late, ec.label], ['complete', true, 'Logged this year'], 'emergency plan: this year logged after a missed year is not left overdue');
+  ok(ec.gaps.some(g => /None logged in the year ending 2026-04-30/.test(g)), 'and the missed year stays visible');
   eq(T.arfEmergencyPlanStatus([], '2026-09-20', '2026-09-25').gaps, ['Not logged yet. Due upon hire.'], 'emergency plan: a new hire is told it is due upon hire');
 
   // HIV (3) and TB (1) within 6 months of becoming administrator, then every 2 years.

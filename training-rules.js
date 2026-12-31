@@ -319,8 +319,13 @@
     const now = toDate(today) || toDate(new Date());
     if (!hire) return { code, status: 'needs_hire_date' };
     const dueBy = new Date(hire.getTime() + days * DAY);
-    const done = rows.map(normalise).some(e => e.topic === topic && e.date && e.date <= dueBy);
-    return { code, status: done ? 'complete' : (now > dueBy ? 'overdue' : 'in_progress'), due: iso(dueBy) };
+    const es = rows.map(normalise).filter(e => e.topic === topic && e.date).sort((a, b) => a.date - b.date);
+    if (es.some(e => e.date <= dueBy)) return { code, status: 'complete', due: iso(dueBy) };
+    // Taken after the deadline: the training is done, and the record still says it was late.
+    const late = es.find(e => e.date <= now);
+    if (late) return { code, status: 'complete', late: true, label: 'Completed late', due: iso(dueBy),
+      gaps: ['Logged ' + iso(late.date) + ', after the ' + iso(dueBy) + ' deadline.'] };
+    return { code, status: now > dueBy ? 'overdue' : 'in_progress', due: iso(dueBy) };
   }
 
   // Elder abuse reporting training within 60 days of hire (WIC §15655(a)).
@@ -357,6 +362,8 @@
     if (!prev) gaps.push('None logged in the year ending ' + iso(new Date(addMonths(hire, k * R.period_months).getTime() - DAY)) + '.');
     if (!cur) gaps.push(k === 0 ? 'Not logged yet. Due upon hire.' : 'Not logged yet this year.');
     const status = cur && prev ? 'complete' : (!prev ? 'overdue' : 'in_progress');
+    // This year is logged but last year was missed: done for now, with the missed year named.
+    if (cur && !prev) return { code: R.code, status: 'complete', late: true, label: 'Logged this year', due, gaps };
     return { code: R.code, status, due, gaps };
   }
 

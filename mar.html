@@ -19063,7 +19063,7 @@ function startHandsOnEntry(staffId){
 }
 function trainingBlock(title,st,extra){
   const done=st.status==='complete';
-  const color=done?'var(--green)':(st.status==='overdue'?'var(--red)':'var(--amber)');
+  const color=done?(st.late?'var(--amber)':'var(--green)'):(st.status==='overdue'?'var(--red)':'var(--amber)');
   const label=st.label||{complete:'Complete',in_progress:'In progress',overdue:'Overdue',needs_hire_date:'Needs a hire date',needs_expiry:'Needs certificate expiry',needs_capacity:'Needs licensed capacity'}[st.status]||st.status;
   const gaps=(st.gaps||[]).map(g=>`<li>${esc(g)}</li>`).join('');
   const warns=(st.warnings||[]).map(w=>`<div style="color:var(--red);font-size:12px;margin-top:4px">⚠ ${esc(w)}</div>`).join('');
