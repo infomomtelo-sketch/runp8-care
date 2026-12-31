@@ -25,7 +25,7 @@ ok(S(item, vet, [], [{ staff_id: 'other', topic: 'Phone Policy', training_date: 
 ok(S({ ...item, interval_months: 0 }, vet, rec('2020-01-01'), [], '2030-01-01').state === 'done', 'once only stays done');
 ok(t22CtAddMonths('2026-08-31', 6) === '2027-02-28', 'month end is held');
 ok(t22CtApplies({ applies_all: false, staff_ids: ['s'] }, 's') && !t22CtApplies({ applies_all: false, staff_ids: [] }, 's') && !t22CtApplies({ applies_all: true, active: false }, 's'), 'who it applies to');
-ok(html.includes('<script src="/custom-training.js"></script>') && html.includes('html:t22CtBlocksFor(s)'), 'wired into the Training tab');
+ok(/<script src="\/custom-training\.js\?v=[0-9a-f]+"><\/script>/.test(html) && html.includes('html:t22CtBlocksFor(s)'), 'wired into the Training tab');
 const recs = [
   { id: 'a', item_id: 'i', staff_id: 's', method: 'logged', done_on: '2026-12-01', training_id: null },
   { id: 'b', item_id: 'i', staff_id: 's', method: 'acknowledged', done_on: '2026-12-01' },
