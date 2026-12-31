@@ -8,7 +8,9 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const a = src.indexOf('// === CUSTOM TRAINING (pure'), b = src.indexOf('// === END CUSTOM TRAINING ===');
 ok(a >= 0 && b > a, 'markers present');
-const { t22CtStatus: S, t22CtAddMonths, t22CtApplies } = new Function(src.slice(a, b) + '\nreturn{t22CtStatus,t22CtAddMonths,t22CtApplies};')();
+const { t22CtStatus: S, t22CtAddMonths, t22CtApplies, t22CtEntries } = new Function(src.slice(a, b) + '\nreturn{t22CtStatus,t22CtAddMonths,t22CtApplies,t22CtEntries};')();
+const log = [{ id: 't1', staff_id: 's', topic: 'Renamed course' }, { id: 't2', staff_id: 's', topic: 'phone policy' }, { id: 't3', staff_id: 's', topic: 'Other' }, { id: 't4', staff_id: 'x', topic: 'Phone Policy' }];
+ok(t22CtEntries({ id: 'i', title: 'Phone Policy' }, { id: 's' }, [{ item_id: 'i', staff_id: 's', training_id: 't1' }], log).map(t => t.id).join() === 't1,t2', "an item's entries: linked by record or named after it, this person only");
 const item = { id: 'i', title: 'Phone Policy', interval_months: 12, due_days: 30, created_at: '2026-06-01T10:00:00Z', applies_all: true };
 const vet = { id: 's', hire_date: '2020-01-01' }, hire = { id: 's', hire_date: '2026-08-01' };
 const rec = d => [{ item_id: 'i', staff_id: 's', done_on: d }];
@@ -23,6 +25,6 @@ ok(S(item, vet, [], [{ staff_id: 'other', topic: 'Phone Policy', training_date: 
 ok(S({ ...item, interval_months: 0 }, vet, rec('2020-01-01'), [], '2030-01-01').state === 'done', 'once only stays done');
 ok(t22CtAddMonths('2026-08-31', 6) === '2027-02-28', 'month end is held');
 ok(t22CtApplies({ applies_all: false, staff_ids: ['s'] }, 's') && !t22CtApplies({ applies_all: false, staff_ids: [] }, 's') && !t22CtApplies({ applies_all: true, active: false }, 's'), 'who it applies to');
-ok(html.includes('<script src="/custom-training.js"></script>') && html.includes('trainingPersonBlocks(s,rows,admins,edit,today)+t22CtBlocksFor(s)'), 'wired into the Training tab');
+ok(html.includes('<script src="/custom-training.js"></script>') && html.includes('html:t22CtBlocksFor(s)'), 'wired into the Training tab');
 console.log(fails ? `\n${fails} FAILURES` : '\nall passed');
 process.exit(fails ? 1 : 0);
