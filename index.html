@@ -33,6 +33,7 @@
 <script src="/vendor/supabase-js-2.110.5.min.js"></script>
 <!-- Training hours: the RCFE requirements as data, and the arithmetic (tests/training-rules.test.mjs). -->
 <script src="/training-rules.js"></script>
+<script src="/custom-training.js"></script>
 <script src="/t22-mar-seats.js"></script>
 <script>
   if (typeof window.supabase === 'undefined') {
@@ -1830,6 +1831,31 @@
             <a class="btn btn-outline" style="font-size:13px" href="https://title22-addon-pay.pages.dev/" target="_blank" rel="noopener">See courses &amp; prices</a>
           </div>
         </div>
+        <div id="ct-my-slot-training"></div>
+        <!-- Custom trainings (custom-training.js): the home's own policies,
+             notices and videos. Hidden until its migration has run. -->
+        <div class="card" id="ct-manage-card" style="display:none;margin-bottom:16px">
+          <div class="card-title">Your own trainings</div>
+          <div style="font-size:12px;color:var(--text2);line-height:1.6">Policies, notices and videos staff must read or watch. They see them with due dates and tap to acknowledge. These are kept apart from state-required hours: to count hours, log them below with hours and a topic area. Time staff spend on training you require is generally paid work time.<span id="ct-rcfe-note"> Material used toward required RCFE training needs a qualified trainer's approval (22 CCR §87411).</span></div>
+          <div id="ct-list" style="margin-top:8px"></div>
+          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:13px">+ Add a training</summary>
+            <div style="margin-top:10px">
+              <div class="form-group"><label>Topic name</label><input type="text" id="ct-title" maxlength="140" autocomplete="off" placeholder="e.g., Phone use policy"/></div>
+              <div class="form-group"><label>Description (optional)</label><textarea id="ct-desc" rows="3" style="width:100%"></textarea></div>
+              <div class="form-group"><label>Link (optional)</label><input type="url" id="ct-link" autocomplete="off" placeholder="YouTube or other web link"/></div>
+              <div class="form-group"><label>Document (optional, PDF or photo)</label><input type="file" id="ct-file" accept="application/pdf,image/jpeg,image/png,image/heic,.pdf,.heic"/></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="form-group"><label>Repeat</label><select id="ct-repeat"><option value="0">Once</option><option value="6">Every 6 months</option><option value="12" selected>Every year</option><option value="24">Every 2 years</option></select></div>
+                <div class="form-group"><label>First due (days after hire)</label><input type="number" id="ct-due" min="0" max="365" value="30"/></div>
+              </div>
+              <div style="font-size:11px;color:var(--text2);margin:-4px 0 8px">For staff already hired, the days count from today.</div>
+              <div class="form-group"><label>Who</label><select id="ct-who" style="width:100%" onchange="document.getElementById('ct-staff-picks').style.display=this.value==='some'?'':'none'"><option value="all">All staff, including new hires</option><option value="some">Selected staff</option></select></div>
+              <div id="ct-staff-picks" style="display:none;margin-bottom:8px"></div>
+              <div class="error-msg" id="ct-error"></div>
+              <button type="button" class="btn btn-primary" id="ct-save" onclick="t22CtAdd()">Add training</button>
+            </div>
+          </details>
+        </div>
         <div class="card">
           <div class="card-title">What each person still needs</div>
           <div class="t22-search"><input type="search" id="training-search" placeholder="Search by staff name (hours and history)" aria-label="Search training by staff name" autocomplete="off" oninput="t22SearchInput('training-search',renderTrainings)"/><span id="training-search-count" class="t22-search-count" aria-live="polite"></span></div>
@@ -1839,6 +1865,7 @@
         <div class="card" id="training-log-card" style="margin-top:16px">
           <div class="card-title">Log training</div>
           <div class="form-group"><label>Staff member</label><select id="tr-staff"><option value="">Select staff...</option></select></div>
+          <div class="form-group" id="tr-ct-wrap" style="display:none"><label>One of your own trainings?</label><select id="tr-ct-item" onchange="t22CtPicked()"></select><div style="font-size:11px;color:var(--text2);margin-top:4px">Marks it complete for this person. Leave hours and topic area empty if it is not state-required training.</div></div>
           <div class="form-group"><label>Course or session</label><input type="text" id="tr-topic" autocomplete="off" placeholder="e.g., Understanding dementia, CPR review..."/></div>
           <!-- Topic area, hands-on, delivery and "counts toward" are stored as
                data (migrations/2026-09-29_title22_training_requirements.sql)
@@ -2037,6 +2064,12 @@
              it on the Training tab. -->
         <!-- Staff logins: the time clock (t22MountClock). -->
         <div id="staff-clock-card" style="height:0;overflow:hidden"></div>
+        <div id="ct-my-slot-lessons">
+          <div class="card" id="ct-my-card" style="display:none;margin-bottom:16px">
+            <div class="card-title">What you still need</div>
+            <div id="ct-my-out"></div>
+          </div>
+        </div>
         <div id="lessons-my-courses-slot"></div>
         <!-- Said plainly and up front, because the rest of this app is the
              compliance record and this is not part of it. -->
@@ -4072,12 +4105,12 @@ function switchTab(name){
   if(name==='incidents')loadIncidents();
   if(name==='documents')loadDocuments();
   if(name==='daily')loadDailyLogs();
-  if(name==='training'){loadTrainings();loadMyCourses();}
+  if(name==='training'){loadTrainings();loadMyCourses();t22CtLoadMine();}
   if(name==='facility')renderFacilityInfo();
   if(name==='medications')loadMedications();
   if(name==='mar')loadMAR();
   if(name==='team')loadTeam();
-  if(name==='lessons'){t22PlaceMyCourses();loadMyCourses();loadLessons();}
+  if(name==='lessons'){t22PlaceMyCourses();loadMyCourses();loadLessons();t22CtLoadMine();}
   if(name==='facility')renderFollowRows(document.getElementById('about-title22-card'));
   // The voice belongs to the dashboard card; leaving it stops the voice rather
   // than leaving it talking with its Stop button out of sight.
@@ -15842,6 +15875,7 @@ async function loadTrainings(){
   trainings=trainingAll.slice(0,TRAINING_HISTORY_MAX).map(t=>({...t,staff:byId[t.staff_id]||null}));
   await loadTrainingCerts();
   await loadPartnerCourses();
+  await t22CtFetch();
   renderTrainings();
 }
 // The partner's courses, as listed in title22_course_catalog (readable when
@@ -15971,6 +16005,17 @@ async function saveTraining(){
   const hours=parseFloat(document.getElementById('tr-hours').value);
   const topicArea=document.getElementById('tr-topic-area').value;
   if(!staffId){err.textContent='Please select a staff member.';err.classList.add('show');return;}
+  // One of the home's own trainings, with no hours and no topic area: mark it
+  // complete and write nothing to the hours record.
+  const ctEl=document.getElementById('tr-ct-item');
+  const ctId=t22CtManager()&&ctEl?ctEl.value:'';
+  if(ctId&&!topicArea&&!document.getElementById('tr-hours').value){
+    const ctFail=await t22CtLog(ctId,staffId,document.getElementById('tr-date').value||t22CtToday(),null);
+    if(ctFail){err.textContent=ctFail;err.classList.add('show');return;}
+    ctEl.value='';document.getElementById('tr-topic').value='';
+    await loadTrainings();t22Toast('Marked complete.');
+    return;
+  }
   if(!topic){err.textContent='Please enter the course or session.';err.classList.add('show');return;}
   if(!topicArea){err.textContent='Please choose a topic area. It is how the dementia and other minimums are counted.';err.classList.add('show');return;}
   if(!hours||hours<=0){err.textContent='Please enter hours.';err.classList.add('show');return;}
@@ -16012,6 +16057,8 @@ async function saveTraining(){
   }
   if(error){err.textContent=error.message;err.classList.add('show');return;}
 
+  const ctFailure=ctId&&data?await t22CtLog(ctId,staffId,row.training_date,data.id):null;
+  if(ctEl)ctEl.value='';
   const cert=pendingTrainingCert;
   clearTrainingCertPick();
   let certFailure=null;
@@ -16027,6 +16074,9 @@ async function saveTraining(){
   await loadTrainings();
   if(certFailure){
     err.textContent='Training logged, but the certificate could not be filed: '+certFailure;
+    err.classList.add('show');
+  }else if(ctFailure){
+    err.textContent='Hours logged, but your own training could not be marked complete: '+ctFailure;
     err.classList.add('show');
   }else if(fieldsDropped){
     err.textContent='Hours logged, but the topic area, hands-on and delivery could not be saved yet. Run migrations/2026-09-29_title22_training_requirements.sql in the Supabase SQL editor.';
@@ -16146,6 +16196,64 @@ function t22TrainingRulesForTello(type){
   ];
   return[];
 }
+// One person's state-required checks. Used by the administrator's list and,
+// read-only, by a staff member's own screen (custom-training.js).
+function trainingPersonBlocks(s,rows,admins,edit,today){
+  const R=T22T.RULES;
+  let blocks='';
+  const need={any:false,dementia:false,postural_hospice:false};
+  const noteNeed=st=>{if(!st||st.status==='complete'||st.status==='needs_hire_date')return;need.any=true;(st.gaps||[]).forEach(g=>{if(/dementia/i.test(g))need.dementia=true;if(/postural/i.test(g))need.postural_hospice=true;});};
+  // An administrator is shown the direct care blocks only if hours have
+  // been logged for them as direct care: they are not a caregiver by role.
+  const directCare=s.role!=='administrator'||rows.some(r=>(r.counts_toward||'direct_care')==='direct_care');
+  if(trainingAppliesHere()&&directCare){
+    const annual=T22T.annualStatus(rows,s.hire_date,today);
+    // Hours in the first four weeks count toward initial training, so the
+    // topic chips under Annual leave them out, as the annual total does.
+    const initialEnd=s.hire_date?new Date(new Date(s.hire_date+'T12:00:00').getTime()+R.initial.within_days_of_hire*86400000).toISOString().slice(0,10):null;
+    const cycleRows=annual.start?rows.filter(r=>r.training_date>=annual.start&&r.training_date<=annual.due&&(!initialEnd||r.training_date>initialEnd)):[];
+    const byTopic=T22T.hoursByTopic(cycleRows.filter(r=>(r.counts_toward||'direct_care')==='direct_care'));
+    const chips=T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--gray-light)">${esc(t.label)} ${byTopic[t.key]} hr</span>`).join('')
+      +(byTopic.untagged?`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--amber-light)">No topic recorded ${byTopic.untagged} hr</span>`:'');
+    const annualHours=annual.hours?`<div style="font-size:12px;margin-top:4px">${annual.hours.total} / ${R.annual.total_hours} hours · dementia ${annual.hours.dementia} / ${R.annual.minimums.dementia} · postural / restricted / hospice ${annual.hours.postural_hospice} / ${R.annual.minimums.postural_hospice}</div>`:'';
+    // Inside the first four weeks the Initial block is the one that applies.
+    if(!initialEnd||today>initialEnd)noteNeed(annual);
+    if(!initialEnd||today>initialEnd)blocks+=trainingBlock('Annual training',annual,annualHours+(chips?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${chips}</div>`:''));
+    const hired=s.hire_date?new Date(s.hire_date+'T12:00:00'):null;
+    // Hidden when the staff record already says initial training is done:
+    // those hours usually predate the log.
+    if(hired&&(Date.now()-hired.getTime())<396*86400000&&!s.initial_training_complete&&!s.initial_training_completed){
+      const firstAidOnFile=!!(s.first_aid_cert_date||s.first_aid_cert_expiry);
+      const ini=T22T.initialStatus(rows,s.hire_date,today,{firstAidOnFile});
+      noteNeed(ini);
+      blocks+=trainingBlock('Initial training',ini,trainingInitialDetail(ini,s,firstAidOnFile));
+    }
+    const ea=T22T.elderAbuseStatus(rows,s.hire_date,today);
+    if(ea.status!=='needs_hire_date'&&(ea.status!=='complete'||hired&&(Date.now()-hired.getTime())<396*86400000))
+      blocks+=trainingBlock('Elder abuse reporting training',ea,`<div style="font-size:12px;margin-top:4px;color:var(--text2)">Within 60 days of the first day of work (${esc(R.elder_abuse.citation)}). Log it with the topic "Recognizing and reporting elder abuse".</div>`);
+    if(s.assists_with_medication){
+      const med=T22T.medicationStatus(rows,s.hire_date,currentFacility&&currentFacility.capacity,today);
+      const mh=med.hours||{};
+      blocks+=trainingBlock('Medication training (assists with self-administration)',med,med.size?`<div style="font-size:12px;margin-top:4px">Licensed for ${esc(currentFacility.capacity)}: ${med.size.total_hours} hours · hands-on shadowing ${mh.hands_on||0} / ${med.size.hands_on} (before assisting) · other ${mh.other||0} / ${med.size.other} (within ${med.size.other_within_days/7} weeks)</div><div style="font-size:11px;margin-top:4px;color:var(--text2)">The course must cover ${esc(R.medication.must_cover)}. Then ${R.medication.annual_hours} hours every year. ${esc(R.medication.citation)}.</div>`:'');
+    }
+  }
+  if(trainingAppliesHere()&&directCare)blocks+=trainingCoursesRow(s,need);
+  if(trainingAppliesHere()&&directCare)blocks+=trainingHandsOnLog(s,rows,edit);
+  if(trainingAppliesHere()&&admins.includes(s)){
+    const exp=trainingAdminExpiry(s,admins);
+    const ce=T22T.adminCeStatus(rows,exp,today);
+    const hh=ce.hours||{};
+    const expInput=edit?`<div style="font-size:12px;margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">Certificate expires <input type="date" value="${esc(exp||'')}" onchange="saveAdminCertExpiry('${esc(s.id)}',this.value)" style="padding:3px 6px;font-size:12px"/></div>`:'';
+    blocks+=trainingBlock('Administrator certificate renewal',ce,(ce.hours?`<div style="font-size:12px;margin-top:4px">${hh.counted} / ${R.admin_ce.total_hours} countable hours · Live (in person or live-stream) ${hh.live} / ${R.admin_ce.min_live_hours} · Self-paced ${hh.self_paced} (up to ${R.admin_ce.max_self_paced_hours} count) · dementia ${hh.dementia} / ${R.admin_ce.minimums.dementia} · laws and regulations ${hh.laws_regs} / ${R.admin_ce.minimums.laws_regs}</div>`:'')+expInput);
+  }
+  if(!trainingAppliesHere()&&t22FacType()==='arf'){
+    blocks=trainingArfBlocks(s,rows,admins,edit,today);
+  }else if(!trainingAppliesHere()){
+    const byTopic=T22T.hoursByTopic(rows);
+    blocks=`<div style="font-size:12px;color:var(--text2);margin-top:4px">${T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>esc(t.label)+' '+byTopic[t.key]+' hr').join(' · ')||'No hours logged yet.'}</div>`;
+  }
+  return blocks;
+}
 function renderTrainings(){
   const summary=document.getElementById('training-summary');
   const note=document.getElementById('training-rules-note');
@@ -16181,62 +16289,12 @@ function renderTrainings(){
       t22SearchCount('training-search-count',q,people.length,trainingStaff.length,'staff');
       summary.innerHTML=!people.length?t22NoMatch(q):people.map(s=>{
         const rows=trainingRowsFor(s.id);
-        let blocks='';
-        const need={any:false,dementia:false,postural_hospice:false};
-        const noteNeed=st=>{if(!st||st.status==='complete'||st.status==='needs_hire_date')return;need.any=true;(st.gaps||[]).forEach(g=>{if(/dementia/i.test(g))need.dementia=true;if(/postural/i.test(g))need.postural_hospice=true;});};
-        // An administrator is shown the direct care blocks only if hours have
-        // been logged for them as direct care: they are not a caregiver by role.
-        const directCare=s.role!=='administrator'||rows.some(r=>(r.counts_toward||'direct_care')==='direct_care');
-        if(trainingAppliesHere()&&directCare){
-          const annual=T22T.annualStatus(rows,s.hire_date,today);
-          // Hours in the first four weeks count toward initial training, so the
-          // topic chips under Annual leave them out, as the annual total does.
-          const initialEnd=s.hire_date?new Date(new Date(s.hire_date+'T12:00:00').getTime()+R.initial.within_days_of_hire*86400000).toISOString().slice(0,10):null;
-          const cycleRows=annual.start?rows.filter(r=>r.training_date>=annual.start&&r.training_date<=annual.due&&(!initialEnd||r.training_date>initialEnd)):[];
-          const byTopic=T22T.hoursByTopic(cycleRows.filter(r=>(r.counts_toward||'direct_care')==='direct_care'));
-          const chips=T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--gray-light)">${esc(t.label)} ${byTopic[t.key]} hr</span>`).join('')
-            +(byTopic.untagged?`<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:var(--amber-light)">No topic recorded ${byTopic.untagged} hr</span>`:'');
-          const annualHours=annual.hours?`<div style="font-size:12px;margin-top:4px">${annual.hours.total} / ${R.annual.total_hours} hours · dementia ${annual.hours.dementia} / ${R.annual.minimums.dementia} · postural / restricted / hospice ${annual.hours.postural_hospice} / ${R.annual.minimums.postural_hospice}</div>`:'';
-          // Inside the first four weeks the Initial block is the one that applies.
-          if(!initialEnd||today>initialEnd)noteNeed(annual);
-          if(!initialEnd||today>initialEnd)blocks+=trainingBlock('Annual training',annual,annualHours+(chips?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${chips}</div>`:''));
-          const hired=s.hire_date?new Date(s.hire_date+'T12:00:00'):null;
-          // Hidden when the staff record already says initial training is done:
-          // those hours usually predate the log.
-          if(hired&&(Date.now()-hired.getTime())<396*86400000&&!s.initial_training_complete&&!s.initial_training_completed){
-            const firstAidOnFile=!!(s.first_aid_cert_date||s.first_aid_cert_expiry);
-            const ini=T22T.initialStatus(rows,s.hire_date,today,{firstAidOnFile});
-            noteNeed(ini);
-            blocks+=trainingBlock('Initial training',ini,trainingInitialDetail(ini,s,firstAidOnFile));
-          }
-          const ea=T22T.elderAbuseStatus(rows,s.hire_date,today);
-          if(ea.status!=='needs_hire_date'&&(ea.status!=='complete'||hired&&(Date.now()-hired.getTime())<396*86400000))
-            blocks+=trainingBlock('Elder abuse reporting training',ea,`<div style="font-size:12px;margin-top:4px;color:var(--text2)">Within 60 days of the first day of work (${esc(R.elder_abuse.citation)}). Log it with the topic "Recognizing and reporting elder abuse".</div>`);
-          if(s.assists_with_medication){
-            const med=T22T.medicationStatus(rows,s.hire_date,currentFacility&&currentFacility.capacity,today);
-            const mh=med.hours||{};
-            blocks+=trainingBlock('Medication training (assists with self-administration)',med,med.size?`<div style="font-size:12px;margin-top:4px">Licensed for ${esc(currentFacility.capacity)}: ${med.size.total_hours} hours · hands-on shadowing ${mh.hands_on||0} / ${med.size.hands_on} (before assisting) · other ${mh.other||0} / ${med.size.other} (within ${med.size.other_within_days/7} weeks)</div><div style="font-size:11px;margin-top:4px;color:var(--text2)">The course must cover ${esc(R.medication.must_cover)}. Then ${R.medication.annual_hours} hours every year. ${esc(R.medication.citation)}.</div>`:'');
-          }
-        }
-        if(trainingAppliesHere()&&directCare)blocks+=trainingCoursesRow(s,need);
-        if(trainingAppliesHere()&&directCare)blocks+=trainingHandsOnLog(s,rows,edit);
-        if(trainingAppliesHere()&&admins.includes(s)){
-          const exp=trainingAdminExpiry(s,admins);
-          const ce=T22T.adminCeStatus(rows,exp,today);
-          const hh=ce.hours||{};
-          const expInput=edit?`<div style="font-size:12px;margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">Certificate expires <input type="date" value="${esc(exp||'')}" onchange="saveAdminCertExpiry('${esc(s.id)}',this.value)" style="padding:3px 6px;font-size:12px"/></div>`:'';
-          blocks+=trainingBlock('Administrator certificate renewal',ce,(ce.hours?`<div style="font-size:12px;margin-top:4px">${hh.counted} / ${R.admin_ce.total_hours} countable hours · Live (in person or live-stream) ${hh.live} / ${R.admin_ce.min_live_hours} · Self-paced ${hh.self_paced} (up to ${R.admin_ce.max_self_paced_hours} count) · dementia ${hh.dementia} / ${R.admin_ce.minimums.dementia} · laws and regulations ${hh.laws_regs} / ${R.admin_ce.minimums.laws_regs}</div>`:'')+expInput);
-        }
-        if(!trainingAppliesHere()&&t22FacType()==='arf'){
-          blocks=trainingArfBlocks(s,rows,admins,edit,today);
-        }else if(!trainingAppliesHere()){
-          const byTopic=T22T.hoursByTopic(rows);
-          blocks=`<div style="font-size:12px;color:var(--text2);margin-top:4px">${T22T.TOPICS.filter(t=>byTopic[t.key]>0).map(t=>esc(t.label)+' '+byTopic[t.key]+' hr').join(' · ')||'No hours logged yet.'}</div>`;
-        }
+        const blocks=trainingPersonBlocks(s,rows,admins,edit,today)+t22CtBlocksFor(s);
         return `<div><div class="t22-name">${esc(s.name||s.full_name||'Staff')}${s.hire_date?`<span style="font-weight:400;color:var(--text2);font-size:12px"> · hired ${esc(new Date(s.hire_date+'T12:00:00').toLocaleDateString())}</span>`:''}${t22ReportButton(s,rows)}</div>${blocks}</div>`;
       }).join('');
     }
   }
+  t22CtRenderManage();
   if(!trainings.length){list.innerHTML='';empty.style.display='block';return;}
   if(!hist.length){list.innerHTML=t22NoMatch(q);empty.style.display='none';return;}
   empty.style.display='none';
