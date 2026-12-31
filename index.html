@@ -1900,8 +1900,8 @@
               <option value="phase2">Phase 2: the rest, within the first 4 weeks</option>
             </select>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 8px;cursor:pointer"><input type="checkbox" id="tr-hands-on" onchange="document.getElementById('tr-supervisor-wrap').style.display=this.checked?'block':'none'" style="width:16px;height:16px;accent-color:var(--teal)"/> <span id="tr-hands-on-text">Hands-on training (counts toward the 16 hands-on hours of the initial 40, and medication shadowing)</span></label>
-          <div class="form-group" id="tr-supervisor-wrap" style="display:none"><label>Confirmed by (supervisor)</label><input type="text" id="tr-supervisor" autocomplete="off" placeholder="Name of the supervisor who watched it"/></div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 8px;cursor:pointer"><input type="checkbox" id="tr-hands-on" style="width:16px;height:16px;accent-color:var(--teal)"/> <span id="tr-hands-on-text">Hands-on training (counts toward the 16 hands-on hours of the initial 40, and medication shadowing)</span></label>
+          <div class="form-group" id="tr-supervisor-wrap"><label>Facilitator / instructor</label><input type="text" id="tr-supervisor" autocomplete="off" placeholder="Name of who taught it"/><div style="font-size:11px;color:var(--text2);margin-top:4px">Shows on the training report. Required for hands-on: the supervisor who watched it.</div></div>
           <div class="form-group"><label>Notes (optional)</label><input type="text" id="tr-notes" placeholder="Provider, certificate #..."/></div>
           <div class="form-group"><label>Certificate (optional)</label>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -16024,7 +16024,7 @@ async function saveTraining(){
   if(!topicArea){err.textContent='Please choose a topic area. It is how the dementia and other minimums are counted.';err.classList.add('show');return;}
   if(!hours||hours<=0){err.textContent='Please enter hours.';err.classList.add('show');return;}
   // Free text leaves the page: refuse identifiers here as in incidents and notes.
-  const trPhi=t22PhiBlock([['Course or session',topic],['Notes',document.getElementById('tr-notes').value],['Confirmed by',document.getElementById('tr-supervisor').value]]);
+  const trPhi=t22PhiBlock([['Course or session',topic],['Notes',document.getElementById('tr-notes').value],['Facilitator / instructor',document.getElementById('tr-supervisor').value]]);
   if(trPhi){err.textContent=trPhi;err.classList.add('show');return;}
   const row={
     facility_id:currentFacility.id,staff_id:staffId,topic,hours,
@@ -16035,7 +16035,7 @@ async function saveTraining(){
     delivery:document.getElementById('tr-delivery').value||null,
     counts_toward:document.getElementById('tr-counts').value||'direct_care',
     phase:document.getElementById('tr-phase').value||null,
-    supervisor:document.getElementById('tr-hands-on').checked?(document.getElementById('tr-supervisor').value.trim()||null):null,
+    supervisor:document.getElementById('tr-supervisor').value.trim()||null,
   };
   if(row.hands_on&&!row.supervisor){err.textContent='Hands-on hours need the name of the supervisor who confirmed them.';err.classList.add('show');return;}
   // .select().single() so the certificate has a training id to file against.
@@ -16072,7 +16072,6 @@ async function saveTraining(){
   document.getElementById('tr-topic-area').value='';
   document.getElementById('tr-hands-on').checked=false;
   document.getElementById('tr-supervisor').value='';
-  document.getElementById('tr-supervisor-wrap').style.display='none';
   document.getElementById('tr-phase').value='';
   document.getElementById('tr-delivery').value='';
   await loadTrainings();
@@ -16119,7 +16118,6 @@ function trainingHandsOnLog(s,rows,edit){
 function startHandsOnEntry(staffId){
   document.getElementById('tr-staff').value=staffId;
   const cb=document.getElementById('tr-hands-on');cb.checked=true;
-  document.getElementById('tr-supervisor-wrap').style.display='block';
   document.getElementById('tr-topic').focus();
   document.getElementById('training-log-card').scrollIntoView({behavior:'smooth',block:'start'});
 }
