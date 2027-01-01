@@ -66,10 +66,16 @@ const db = {
 
 const eq = (q, name) => { const v = q.get(name); return v && v.startsWith('eq.') ? v.slice(3) : null; };
 
+const checkoutSubs = {};  // subscription id -> what Stripe returns for it
+for (const id of ['sub_meta1', 'sub_back2', 'sub_addon']) checkoutSubs[id] = { id, items: { data: [] } };
+
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   const method = init.method || 'GET';
 
+  if (url.startsWith('https://api.stripe.com/v1/subscriptions/') && method === 'GET' && checkoutSubs[url.split('/').pop()]) {
+    return new Response(JSON.stringify(checkoutSubs[url.split('/').pop()]), { status: 200 });
+  }
   if (url.startsWith('https://api.stripe.com/v1/customers/')) {
     const id = decodeURIComponent(url.split('/').pop());
     const key = Object.keys(CUS).find(k => CUS[k] === id);
@@ -1218,6 +1224,76 @@ db.checkoutSessions.length = 0;
     'retired routes: the roster no longer moves the bill and nothing opens free');
 }
 globalThis.fetch = rosterOrigFetch;
+
+// --- Tello Staff: $5 with a package or MAR + ADL, and an add-on never touches
+// the plan (Dec 31, 2026). ---
+{
+  const acct = { packageOnAccount: false, packageActive: false, trainingIncluded: false, binderOnAccount: false, staffOnAccount: false, agreementFiled: true, packageAgreementFiled: true };
+  const price = (cart, a) => computeCheckoutLines({ package: null, trainingTier: null, binderHomes: 0, staffHomes: 1, ...cart }, { ...acct, ...a }).items.find(i => i.kind === 'staff').price;
+  ok(price({}, {}) === CHECKOUT_PRICES.staffRegular, 'staff price: free account pays $10');
+  ok(['pkg1', 'pkg2', 'pkg3'].every(p => price({ package: p }, {}) === CHECKOUT_PRICES.staffBundle), 'staff price: $5 with any package in the same cart');
+  ok(price({}, { packageOnAccount: true, packageActive: true }) === CHECKOUT_PRICES.staffBundle, 'staff price: $5 with a running package');
+  ok(price({}, { packageOnAccount: true, packageActive: false }) === CHECKOUT_PRICES.staffRegular, 'staff price: an ended package pays $10');
+  ok(price({}, { binderOnAccount: true }) === CHECKOUT_PRICES.staffBundle, 'staff price: $5 with MAR + ADL');
+
+  const saved = globalThis.fetch;
+  const buy = async (origin, body, row) => {
+    db.profileRows[U.D] = row;
+    db.lastCheckoutForm = null;
+    let form = null;
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url) === 'https://api.stripe.com/v1/checkout/sessions' && init.method === 'POST') {
+        form = new URLSearchParams(String(init.body));
+        return new Response(JSON.stringify({ id: 'cs_staff', url: 'https://checkout.stripe.test/x' }), { status: 200 });
+      }
+      return saved(url, init);
+    };
+    const req = new Request('https://worker.example/checkout', { method: 'POST', headers: { Authorization: 'Bearer tok-D', 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) });
+    const res = await worker.fetch(req, env);
+    globalThis.fetch = saved;
+    return { res, form };
+  };
+  const cart = { package: null, trainingTier: null, binderHomes: 0, staffHomes: 1 };
+  const free = { title22_package: null, title22_binder_addon: false, title22_staff_addon: false };
+  let r = await buy('https://staff.tello.live', { cart, adjustable_homes: true }, { ...free, title22_package: 'pkg1' });
+  ok(r.res.status === 200 && r.res.headers.get('Access-Control-Allow-Origin') === 'https://staff.tello.live'
+    && r.form.get('line_items[0][price]') === CHECKOUT_PRICES.staffBundle
+    && r.form.get('line_items[0][adjustable_quantity][enabled]') === 'true'
+    && r.form.get('success_url') === 'https://staff.tello.live/app/?checkout=success',
+    'staff button: from Tello Staff, a package holder gets $5, picks homes, and returns to Tello Staff');
+  r = await buy('https://title22.app', { cart }, { ...free, title22_package: 'pkg1', title22_plan_expires_at: '2020-01-01T00:00:00Z' });
+  ok(r.form.get('line_items[0][price]') === CHECKOUT_PRICES.staffRegular && !r.form.get('line_items[0][adjustable_quantity][enabled]'),
+    'staff button: an expired package is read from the account and pays $10');
+
+  const done = (id, extra) => send({ type: 'checkout.session.completed', data: { object: { id: 'cs_' + id, subscription: id, client_reference_id: U.D, ...extra } } });
+  const planWrites = n => patchesSince(n).filter(p => 'title22_subscription_id' in p.body || 'title22_plan_expires_at' in p.body);
+  let n = db.profilePatches.length;
+  let res = await done('sub_cart_staff', { metadata: { cart: 'staff' } });
+  ok(res.status === 200 && !planWrites(n).length, 'add-on: our own Tello Staff checkout leaves the plan date and subscription alone');
+  stripeData.subsById['sub_link_staff'] = { id: 'sub_link_staff', items: { data: [{ price: { id: CHECKOUT_PRICES.staffRegular } }] } };
+  n = db.profilePatches.length;
+  res = await done('sub_link_staff');
+  ok(res.status === 200 && !planWrites(n).length, 'add-on: the old Payment Link does the same');
+  n = db.profilePatches.length;
+  res = await done('sub_cart_pkg', { metadata: { cart: 'package+staff' } });
+  ok(res.status === 200 && planWrites(n).length === 1, 'plan: a package with Tello Staff still records the plan');
+  n = db.profilePatches.length;
+  res = await done('sub_unreadable');
+  ok(res.status === 500 && !planWrites(n).length, 'add-on: when Stripe cannot be read, nothing is written and Stripe retries');
+}
+{
+  // An add-on has no subscriptions row: cancelling it must still find the
+  // account through its checkout session, whatever email paid.
+  const saved = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => String(url).startsWith('https://api.stripe.com/v1/checkout/sessions?subscription=sub_link_gone')
+    ? new Response(JSON.stringify({ data: [{ client_reference_id: U.D, metadata: {} }] }), { status: 200 })
+    : saved(url, init);
+  const n = db.profilePatches.length;
+  const res = await send({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_link_gone', customer: 'cus_nobody', items: { data: [{ price: { id: CHECKOUT_PRICES.staffRegular } }] } } } });
+  globalThis.fetch = saved;
+  ok(res.status === 200 && patchesSince(n).some(p => p.userId === U.D && p.body.title22_staff_addon === false),
+    'add-on: cancelling it turns Tello Staff off even when another email paid');
+}
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL PASS');
 process.exit(fails ? 1 : 0);

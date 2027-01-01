@@ -163,7 +163,7 @@ ok(t22TrainingTierForBeds(6).price === 20 && t22TrainingTierForBeds(7).price ===
 // ---------- the panel's wiring, on the served file ----------
 ok(html.includes('id="checkout-panel"'), 'panel: the Your checkout card is in Billing');
 ok(html.includes("stripe-webhook.infomomtelo.workers.dev/checkout"), 'panel: the checkout route URL is the stripe-webhook Worker');
-ok(html.includes("openStripe('pkg1')") && html.includes('buy.stripe.com/5kQ00ieqC6p0g2fbfUg360v')
+ok(html.includes("openStripe('pkg1')") && html.includes('t22OpenStaffBuy()')
   && html.includes('title22-addon-pay.pages.dev'), 'not yet retired: the separate buy buttons all still stand (removal is the post-walk flip)');
 ok(html.includes("t22CartBinderWanted=false;\n    t22OpenSeats();") && html.includes('src="/t22-mar-seats.js?v='),
   'door in-flow: signing MAR + ADL goes straight to choosing residents and paying');

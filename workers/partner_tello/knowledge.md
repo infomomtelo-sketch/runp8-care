@@ -58,7 +58,7 @@ Published prices, which may be quoted as written:
 - Homes on a plan from before the packages can add the courses with the
   Training Add-On by beds: $20 Small (1–6 beds), $35 Medium (7–15),
   $60 Large (16–49), $100 XL (50+).
-- Tello Staff: free during the trial, then $10 a month per home.
+- Tello Staff: free for 30 days, then $10 a month per home, or $5 a month per home with a Title22 package or MAR + ADL.
 - Free plan: one home, free — no clock, no gate, and it stays free, with
   the staff records and without the online courses. Owners pay only when
   they need the staff training, which comes with a package. Offer the free
