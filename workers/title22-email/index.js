@@ -807,10 +807,16 @@ async function sendEmail(env, to, message) {
   return { ok: true, id: data.id || null };
 }
 
+// Staff sign in with a username and code. Behind that is a made-up login
+// address (workers/title22-learnupon, staffLoginEmail) that is not a mailbox,
+// and a staff login is not a new customer: no alert, no mail.
+const isStaffLogin = email => /@staff\.title22\.app$/i.test(String(email || '').trim());
+
 // Claim -> send -> stamp, the one path every phase-2 email takes. Returns
 // { sent: true, id } or { sent: false, skipped: <why> }. Throws only on a
 // broken claim (a missing log table must be LOUD, not a silent no-send).
 async function sendOnce(env, { dedupeKey, userId, template, to, payload }) {
+  if (isStaffLogin(to)) return { sent: false, skipped: 'staff login' };
   if (!(await claimEmail(env, dedupeKey, userId, template))) {
     return { sent: false, skipped: 'already sent (' + dedupeKey + ')' };
   }
@@ -965,6 +971,8 @@ export default {
         return json({ error: 'Email mismatch' }, 403);
       }
 
+      if (isStaffLogin(to)) return json({ ok: true, skipped: 'staff login' });
+
       const resendRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -1043,6 +1051,8 @@ async function notifySignup(request, env) {
       if (user && user.email) shown = { ...record, email: user.email };
     } catch { /* keep the placeholder */ }
   }
+
+  if (isStaffLogin(shown.email)) return json({ ok: true, skipped: 'staff login' });
 
   const message = signupEmail(event, shown);
   const res = await fetch('https://api.resend.com/emails', {
