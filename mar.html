@@ -3719,16 +3719,52 @@ let t22bResidentSaving=false;
 // Fix a mistyped name or room (Dec 24, 2026): PUT /binder/residents/{id}
 // (§4.3), name and room only. One row is open at a time, and what is typed
 // is kept here so a re-draw of the page does not wipe it.
-let t22bEdit=null;  // {fid,id,name,room,saving}
+let t22bEdit=null;  // {fid,id,name,room,saving,f,was}
+// Resident details (Jan 1, 2027): the cover-sheet fields, written through
+// PUT /binder/residents/{id}/sections (§4.11). The server lets only the owner,
+// administrator or supervisor save them; the fields show only to those roles.
+const T22B_DETAIL_FIELDS=[['allergies','Allergies'],['diagnoses','Diagnoses'],['dob','Date of birth'],
+  ['physician','Physician name'],['phone','Physician phone'],['emergency','Responsible person (name and phone)'],
+  ['ambulatory','Ambulatory status']];
+function t22bCanEditDetails(){return currentUserRole==='administrator'||currentUserRole==='supervisor';}
+function t22bDetailsOf(r){
+  const info=r.info||{},doc=r.doctor||{},out={};
+  T22B_DETAIL_FIELDS.forEach(function(d){out[d[0]]=String(info[d[0]]||'');});
+  out.physician=String(doc.name||info.physician||'');  // the order the MAR sheet reads them in
+  out.phone=String(doc.phone||'');
+  return out;
+}
+// Shown only when something is written: a blank field is not "no allergies".
+function t22bAllergyHTML(res){
+  const a=String((res.info||{}).allergies||'').trim();
+  return a?'<p class="mar-notice err"><b>Allergies:</b> '+esc(a)+'</p>':'';
+}
+function t22bDetailInputsHTML(e,input){
+  if(!e.f)return '';
+  return T22B_DETAIL_FIELDS.map(function(d){
+    const k=d[0],v=e.f[k];
+    let field='<input id="t22b-edit-f-'+k+'" data-t22b-detail="'+k+'" autocomplete="off" style="'+input+'" value="'+esc(v)+'">';
+    if(k==='ambulatory'){
+      const opts=['','Ambulatory','Non-ambulatory'];
+      if(opts.indexOf(v)<0)opts.push(v);
+      field='<select id="t22b-edit-f-'+k+'" data-t22b-detail="'+k+'" style="'+input+'">'+opts.map(function(o){
+        return '<option value="'+esc(o)+'"'+(o===v?' selected':'')+'>'+esc(o||'Not written yet')+'</option>';}).join('')+'</select>';
+    }
+    return '<label style="display:block;max-width:320px;margin-bottom:8px">'+d[1]+field+'</label>';
+  }).join('');
+}
 function t22bEditing(fid,id){return t22bEdit&&t22bEdit.fid===fid&&t22bEdit.id===id?t22bEdit:null;}
 function t22bEditRowHTML(e){
   const input='font-size:16px;width:100%;min-width:140px;padding:8px;border:1.5px solid var(--border);border-radius:8px';
-  return '<tr><td colspan="5"><form id="t22b-form-edit">'
+  // With the details the form is long, so it sits above the table: inside the
+  // table it scrolled within a short box on a phone.
+  return (e.f?'<div class="addbox"><h3>Edit resident</h3>':'<tr><td colspan="5">')+'<form id="t22b-form-edit">'
     +'<label style="display:block;max-width:320px;margin-bottom:8px">Name<input id="t22b-edit-name" style="'+input+'" value="'+esc(e.name)+'"></label>'
     +'<label style="display:block;max-width:320px;margin-bottom:10px">Room<input id="t22b-edit-room" style="'+input+'" value="'+esc(e.room)+'"></label>'
+    +t22bDetailInputsHTML(e,input)
     +'<button class="t22b-btn primary" type="submit"'+(e.saving?' disabled':'')+'>'+(e.saving?'Saving\u2026':'Save')+'</button> '
     +'<button class="t22b-btn" type="button" id="t22b-edit-cancel"'+(e.saving?' disabled':'')+'>Cancel</button>'
-    +'</form></td></tr>';
+    +'</form>'+(e.f?(t22bRosterMsg?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')+'</div>':'</td></tr>');
 }
 async function t22bSaveResidentEdit(){
   const e=t22bEdit;
@@ -3736,31 +3772,60 @@ async function t22bSaveResidentEdit(){
   const name=e.name.trim(),room=e.room.trim();
   const say=function(msg,err){t22bRosterMsg=msg;t22bRosterMsgErr=!!err;if(t22bStillHere(e.fid))t22bRenderBinder();};
   if(!name){say('Write the resident\u2019s name \u2014 nothing was changed.',true);return;}
+  const mine=function(){return t22bActiveResidents().filter(function(r){return r.id===e.id;})[0];};
+  const before=mine();
+  const nameChanged=!before||name!==String(before.name||'')||room!==String(before.room||'');
+  const changed=e.f?T22B_DETAIL_FIELDS.map(function(d){return d[0];}).filter(function(k){return e.f[k].trim()!==e.was[k].trim();}):[];
+  if(!nameChanged&&!changed.length){t22bEdit=null;say('Nothing was changed.',false);return;}
+  const url='/binder/residents/'+encodeURIComponent(e.id);
+  const why=function(x){return x&&x.message?x.message:'connection problem';};
   e.saving=true;say('',false);
-  try{await t22BinderFetch('/binder/residents/'+encodeURIComponent(e.id),{method:'PUT',body:{resident:{name:name,room:room}},facility:e.fid});}
-  catch(x){e.saving=false;say('That change could not be saved \u2014 '+(x&&x.message?x.message:'connection problem')+'. Nothing was changed.',true);return;}
+  if(nameChanged){
+    try{await t22BinderFetch(url,{method:'PUT',body:{resident:{name:name,room:room}},facility:e.fid});}
+    catch(x){e.saving=false;say('That change could not be saved \u2014 '+why(x)+'. Nothing was changed.',true);return;}
+  }
+  if(changed.length){
+    try{
+      // The server replaces each section whole, so start from what it holds now.
+      await t22bEnsureState(true);
+      const cur=t22bStateFid===e.fid?mine():null;
+      if(!cur)throw new Error('this resident could not be re-read');
+      const info=Object.assign({},cur.info),doctor=Object.assign({},cur.doctor),body={};
+      changed.forEach(function(k){
+        const v=e.f[k].trim();
+        if(k!=='phone'){info[k]=v;body.info=info;}
+        if(k==='physician'){doctor.name=v;body.doctor=doctor;}
+        if(k==='phone'){doctor.phone=v;body.doctor=doctor;}
+      });
+      await t22BinderFetch(url+'/sections',{method:'PUT',body:body,facility:e.fid});
+    }catch(x){e.saving=false;say('The resident details could not be saved \u2014 '+why(x)+'.'+(nameChanged?' The name and room were saved.':' Nothing was changed.'),true);return;}
+  }
   // Show what the server holds, not what was typed.
   try{await t22bEnsureState(true);}
   catch(x){t22bEdit=null;say('Saved. Reload the page to see the change.',false);return;}
   if(t22bEdit===e)t22bEdit=null;
-  const now=t22bActiveResidents().filter(function(r){return r.id===e.id;})[0];
-  if(now&&now.name===name)say('Saved: '+name+'.',false);
-  else say('The server did not take that change. The name is unchanged.',true);
+  const now=mine();
+  const held=now?t22bDetailsOf(now):null;
+  if(now&&now.name===name&&changed.every(function(k){return held[k]===e.f[k].trim();}))say('Saved: '+name+'.',false);
+  else say('The server did not take that change. Please check this resident before relying on it.',true);
 }
 function t22bRosterHTML(){
+  let form='';
   const rows=t22bActiveResidents().map(function(r){
     const info=r.info||{};
     const e=t22bEditing(t22bStateFid,r.id);
-    if(e)return t22bEditRowHTML(e);
+    if(e&&e.f)form=t22bEditRowHTML(e);
+    else if(e)return t22bEditRowHTML(e);
     return '<tr><td>'+esc(r.name)+'<br><button type="button" class="t22b-btn" style="margin-top:6px" data-t22b-edit="'+esc(r.id)+'">Edit</button></td><td>'+esc(r.room||'—')+'</td><td>'+esc(info.ambulatory||'—')+'</td><td>'
       +esc(info.physician||'—')+'</td><td>'+esc(info.emergency||'—')+'</td></tr>';
   }).join('');
   const fid=t22bStateFid;
   return '<div class="page-title">Roster</div>'
     +'<p class="form-note">The house register, in the shape of the LIC 9020 roster.</p>'
+    +form
     +'<div class="table-wrap"><table class="form"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'
     +(rows||'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')+'</table></div>'
-    +(t22bRosterMsg?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
+    +(t22bRosterMsg&&!form?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
     +'<div class="addbox"><h3>Add a resident</h3><form id="t22b-form-resident"><div class="cols">'
     +t22bFieldHTML('t22b-res-name','Name','text','',true)
     +t22bFieldHTML('t22b-res-room','Room','text','Optional')
@@ -3827,7 +3892,10 @@ function t22bWireRoster(el){
       const r=t22bActiveResidents().filter(function(x){return String(x.id)===b.getAttribute('data-t22b-edit');})[0];
       if(!r)return;
       t22bEdit={fid:t22bStateFid,id:r.id,name:r.name||'',room:r.room||'',saving:false};
+      if(t22bCanEditDetails()){t22bEdit.was=t22bDetailsOf(r);t22bEdit.f=Object.assign({},t22bEdit.was);}
       t22bRosterMsg='';t22bRenderBinder();
+      const form=document.getElementById('t22b-form-edit');
+      if(form&&t22bEdit&&t22bEdit.f)form.scrollIntoView({block:'start'});
     });
   });
   const ef=document.getElementById('t22b-form-edit');
@@ -3836,6 +3904,10 @@ function t22bWireRoster(el){
   ['name','room'].forEach(function(k){
     const i=document.getElementById('t22b-edit-'+k);
     if(i)i.addEventListener('input',function(){if(t22bEdit)t22bEdit[k]=i.value;});
+  });
+  ef.querySelectorAll('[data-t22b-detail]').forEach(function(i){
+    const keep=function(){if(t22bEdit&&t22bEdit.f)t22bEdit.f[i.getAttribute('data-t22b-detail')]=i.value;};
+    i.addEventListener('input',keep);i.addEventListener('change',keep);
   });
   const c=document.getElementById('t22b-edit-cancel');
   if(c)c.addEventListener('click',function(){t22bEdit=null;t22bRosterMsg='';t22bRenderBinder();});
@@ -4305,6 +4377,7 @@ function t22bEntriesByDate(list){
 function t22bPageMARBody(res){
   return '<div style="font-size:13px;color:var(--text2);background:var(--amber-light);border:1px solid #e6c170;border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;"><svg class="ic"><use href="#i-alert"/></svg> MAR entries reflect what was logged in this system. Always verify administration in person.</div>'
     +'<div class="page-title">MAR — '+esc(res.name)+'</div>'
+    +t22bAllergyHTML(res)
     +'<p class="form-note">One month on a page, like the paper MAR. Medications are down the left, days across the top.</p>'
     +'<p class="todayline">Today — '+esc(t22bFullDateLabel(t22bTodayParts()))+'</p>'
     +t22bTodayByPassHTML(res)
@@ -6873,6 +6946,7 @@ function t22bPrnHTML(res){
       +'</div><p><button class="t22b-btn primary" type="submit">Add entry to the PRN page</button></p></form></div>'
     :'';
   return '<div class="page-title">PRN Medication Sheet — '+esc(res.name)+'</div>'
+    +t22bAllergyHTML(res)
     +'<p class="form-note">NAME: <b>'+esc(res.name)+'</b> &nbsp; MONTH: <b>'+T22B_MONTH_NAMES[t22bMarM]+' '+t22bMarY+'</b> — the when-needed medications for this resident, and the log of every time one was given. Every entry carries the resident\'s response to the dose (the sheet\'s Outcome) — the record is not complete without it.</p>'
     +t22bMonthToolsHTML('prn')
     +status
