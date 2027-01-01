@@ -3756,13 +3756,15 @@ function t22bDetailInputsHTML(e,input){
 function t22bEditing(fid,id){return t22bEdit&&t22bEdit.fid===fid&&t22bEdit.id===id?t22bEdit:null;}
 function t22bEditRowHTML(e){
   const input='font-size:16px;width:100%;min-width:140px;padding:8px;border:1.5px solid var(--border);border-radius:8px';
-  return '<tr><td colspan="5"><form id="t22b-form-edit">'
+  // With the details the form is long, so it sits above the table: inside the
+  // table it scrolled within a short box on a phone.
+  return (e.f?'<div class="addbox"><h3>Edit resident</h3>':'<tr><td colspan="5">')+'<form id="t22b-form-edit">'
     +'<label style="display:block;max-width:320px;margin-bottom:8px">Name<input id="t22b-edit-name" style="'+input+'" value="'+esc(e.name)+'"></label>'
     +'<label style="display:block;max-width:320px;margin-bottom:10px">Room<input id="t22b-edit-room" style="'+input+'" value="'+esc(e.room)+'"></label>'
     +t22bDetailInputsHTML(e,input)
     +'<button class="t22b-btn primary" type="submit"'+(e.saving?' disabled':'')+'>'+(e.saving?'Saving\u2026':'Save')+'</button> '
     +'<button class="t22b-btn" type="button" id="t22b-edit-cancel"'+(e.saving?' disabled':'')+'>Cancel</button>'
-    +'</form></td></tr>';
+    +'</form>'+(e.f?(t22bRosterMsg?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')+'</div>':'</td></tr>');
 }
 async function t22bSaveResidentEdit(){
   const e=t22bEdit;
@@ -3808,19 +3810,22 @@ async function t22bSaveResidentEdit(){
   else say('The server did not take that change. Please check this resident before relying on it.',true);
 }
 function t22bRosterHTML(){
+  let form='';
   const rows=t22bActiveResidents().map(function(r){
     const info=r.info||{};
     const e=t22bEditing(t22bStateFid,r.id);
-    if(e)return t22bEditRowHTML(e);
+    if(e&&e.f)form=t22bEditRowHTML(e);
+    else if(e)return t22bEditRowHTML(e);
     return '<tr><td>'+esc(r.name)+'<br><button type="button" class="t22b-btn" style="margin-top:6px" data-t22b-edit="'+esc(r.id)+'">Edit</button></td><td>'+esc(r.room||'—')+'</td><td>'+esc(info.ambulatory||'—')+'</td><td>'
       +esc(info.physician||'—')+'</td><td>'+esc(info.emergency||'—')+'</td></tr>';
   }).join('');
   const fid=t22bStateFid;
   return '<div class="page-title">Roster</div>'
     +'<p class="form-note">The house register, in the shape of the LIC 9020 roster.</p>'
+    +form
     +'<div class="table-wrap"><table class="form"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'
     +(rows||'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')+'</table></div>'
-    +(t22bRosterMsg?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
+    +(t22bRosterMsg&&!form?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
     +'<div class="addbox"><h3>Add a resident</h3><form id="t22b-form-resident"><div class="cols">'
     +t22bFieldHTML('t22b-res-name','Name','text','',true)
     +t22bFieldHTML('t22b-res-room','Room','text','Optional')
@@ -3889,6 +3894,8 @@ function t22bWireRoster(el){
       t22bEdit={fid:t22bStateFid,id:r.id,name:r.name||'',room:r.room||'',saving:false};
       if(t22bCanEditDetails()){t22bEdit.was=t22bDetailsOf(r);t22bEdit.f=Object.assign({},t22bEdit.was);}
       t22bRosterMsg='';t22bRenderBinder();
+      const form=document.getElementById('t22b-form-edit');
+      if(form&&t22bEdit&&t22bEdit.f)form.scrollIntoView({block:'start'});
     });
   });
   const ef=document.getElementById('t22b-form-edit');
