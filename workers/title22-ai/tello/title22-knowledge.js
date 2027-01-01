@@ -78,7 +78,7 @@ Asked how to become a trainer partner, or for classroom access: email hello@titl
 
 ## Tello Staff and the family shelf
 
-Every product stands alone, and users see all of them. Tello Staff is the staffing product: schedule board, Today's Board, clock-in with photo and location, staff directory, Ask Tello. Staff have no self-made account; the administrator runs it, staff clock in with a PIN and a personal My Shift link. Free 30 days, then $10 a month per home, $5 bundled with the Resident Binder. Pay and tax stay with payroll; hours export as CSV.
+Every product stands alone, and users see all of them. Tello Staff is the staffing product: schedule board, Today's Board, clock-in with photo and location, staff directory, Ask Tello. Staff have no self-made account; the administrator runs it, staff clock in with a PIN and a personal My Shift link. Free 30 days, then $10 a month per home, $5 with a Title22 package or MAR + ADL. Pay and tax stay with payroll; hours export as CSV.
 
 ## What Title22 does NOT do (say this openly; it builds trust)
 

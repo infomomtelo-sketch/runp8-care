@@ -208,22 +208,42 @@ const CHECKOUT_LINE_NAMES = {
   binderWithPackage: 'Resident Binder',
   binderStandalone: 'Resident Binder',
   binderPerResident: 'Resident Binder',
-  staffBundle: 'Tello Staff at the $5 binder price',
+  staffBundle: 'Tello Staff at the $5 price',
 };
+
+// Is this finished checkout for add-ons only? Our own checkouts say what was
+// in the cart; a Payment Link does not, so the subscription is read from
+// Stripe and counts as add-on only when EVERY price on it is a known add-on.
+// Anything else is treated as a plan, as before. null = Stripe could not be
+// read, so the caller asks Stripe to send the event again.
+async function checkoutIsAddonOnly(env, session) {
+  const cart = session.metadata && session.metadata.cart;
+  if (cart) return !cart.split('+').includes('package');
+  const sub = await stripeSubscription(env, session.subscription);
+  if (!sub) return null;
+  const items = (sub.items && sub.items.data) || [];
+  return items.length > 0 && items.every(it => {
+    const id = it.price && it.price.id;
+    return !!id && [STAFF_PRICES, ADDON_PRICES, AGREEMENT_ADDON_PRICES]
+      .some(map => Object.prototype.hasOwnProperty.call(map, id));
+  });
+}
 
 // Pure: a cart + the account's state -> the Stripe line items, or the
 // reasons this cart cannot be checked out. The /checkout route is a
 // thin shell over this; the test suite drives it directly. Prices are
 // COMPUTED here, never taken from the client. MAR + ADL is not sold
-// here (see /mar-seats). Staff is $5/home when the binder is on the
-// account, $10/home otherwise.
+// here (see /mar-seats). Staff is $5/home with a Title22 package (on
+// the account or in the same cart) or with MAR + ADL, $10/home otherwise
+// (Eli, Dec 31, 2026).
 //
 // cart:    { package: 'pkg1'|'pkg2'|'pkg3'|null,
 //            trainingTier: 'small'|'medium'|'large'|'xl'|null,
 //            binderHomes: int >= 0, staffHomes: int >= 0,
 //            binderResidents: int >= 0 }
 // account: { packageOnAccount, trainingIncluded, binderOnAccount,
-//            staffOnAccount, agreementFiled, packageAgreementFiled }
+//            packageActive, staffOnAccount, agreementFiled,
+//            packageAgreementFiled }
 //            (all booleans; the two agreement flags are the two doors —
 //            binder_agreements for the binder line,
 //            title22_package_agreements for a package line)
@@ -263,7 +283,8 @@ function computeCheckoutLines(cart, account) {
     if (account.staffOnAccount) {
       errors.push('Tello Staff is already on for your account.');
     } else {
-      const slot = (cart.binderHomes > 0 || account.binderOnAccount) ? 'staffBundle' : 'staffRegular';
+      const discounted = !!cart.package || account.packageActive === true || account.binderOnAccount || cart.binderHomes > 0;
+      const slot = discounted ? 'staffBundle' : 'staffRegular';
       if (!CHECKOUT_PRICES[slot]) unpriced.push(CHECKOUT_LINE_NAMES[slot]);
       else items.push({ price: CHECKOUT_PRICES[slot], quantity: cart.staffHomes, kind: 'staff' });
     }
@@ -489,6 +510,15 @@ async function resolveSubscriptionUser(env, { subscription, email }) {
     if (byAccountEmail) return byAccountEmail;
   }
   return resolveUserId(env, { email });
+}
+
+// For events that name a subscription by id. An add-on has no row in
+// subscriptions, so its account is found the way a new purchase is: the
+// checkout session says who was signed in.
+async function resolveBySubscriptionId(env, { subscriptionId, subscription, email }) {
+  if (!subscriptionId) return resolveUserId(env, { email });
+  return (await resolveSubscriptionUser(env, { subscription: subscription || { id: subscriptionId }, email }))
+    || resolveUserId(env, { email });
 }
 
 // A subscription event carries a customer, not a Supabase user. Three ways to
@@ -1472,7 +1502,8 @@ const CHECKOUT_ORIGIN = 'https://title22.app';
 // to the binder. No other origin gains anything: the route's auth is
 // still the buyer's own Supabase session, verified the same way.
 const BINDER_CHECKOUT_ORIGIN = 'https://binder.title22.app';
-const CHECKOUT_ORIGINS = [CHECKOUT_ORIGIN, BINDER_CHECKOUT_ORIGIN];
+const STAFF_CHECKOUT_ORIGIN = 'https://staff.tello.live';
+const CHECKOUT_ORIGINS = [CHECKOUT_ORIGIN, BINDER_CHECKOUT_ORIGIN, STAFF_CHECKOUT_ORIGIN];
 
 function checkoutOriginFor(origin) {
   return CHECKOUT_ORIGINS.includes(origin) ? origin : null;
@@ -1499,6 +1530,12 @@ function checkoutReturnUrls(request, body) {
     return {
       success: BINDER_CHECKOUT_ORIGIN + '/app/?checkout=success',
       cancel: BINDER_CHECKOUT_ORIGIN + '/app/?checkout=cancel',
+    };
+  }
+  if (origin === STAFF_CHECKOUT_ORIGIN) {
+    return {
+      success: STAFF_CHECKOUT_ORIGIN + '/app/?checkout=success',
+      cancel: STAFF_CHECKOUT_ORIGIN + '/app/?checkout=cancel',
     };
   }
   return {
@@ -1536,7 +1573,7 @@ async function supabaseUserFromToken(env, token) {
 // also what the stamp does until the column exists.
 async function accountCheckoutState(env, userId) {
   const res = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=title22_package,title22_training_included,title22_binder_addon&limit=1`,
+    `${env.SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=title22_package,title22_training_included,title22_binder_addon,title22_plan_expires_at&limit=1`,
     { headers: sbHeaders(env) }
   );
   if (!res.ok) return null;
@@ -1555,6 +1592,10 @@ async function accountCheckoutState(env, userId) {
   } catch (e) { /* column not migrated yet — staff reads as not on */ }
   return {
     packageOnAccount: !!p.title22_package,
+    // A cancelled package keeps its name on the profile; once its paid time
+    // is over it no longer earns the Tello Staff $5 price.
+    packageActive: !!p.title22_package
+      && !(p.title22_plan_expires_at && Date.parse(p.title22_plan_expires_at) <= Date.now()),
     trainingIncluded: p.title22_training_included === true,
     binderOnAccount: p.title22_binder_addon === true,
     staffOnAccount,
@@ -1677,6 +1718,13 @@ async function handleCheckout(request, env) {
   items.forEach((it, i) => {
     form.set(`line_items[${i}][price]`, it.price);
     form.set(`line_items[${i}][quantity]`, String(it.quantity));
+    // The one-button Tello Staff purchase starts at one home; the buyer
+    // sets the number of homes on Stripe's page.
+    if (it.kind === 'staff' && body.adjustable_homes === true) {
+      form.set(`line_items[${i}][adjustable_quantity][enabled]`, 'true');
+      form.set(`line_items[${i}][adjustable_quantity][minimum]`, '1');
+      form.set(`line_items[${i}][adjustable_quantity][maximum]`, '50');
+    }
   });
   form.set('client_reference_id', user.id);
   form.set('metadata[account_id]', user.id);
@@ -2216,16 +2264,25 @@ export default {
             return new Response('No matching user for checkout session — will retry', { status: 409 });
           }
           if (subscriptionId) {
-            const profileOk = await patchProfile(env, userId, {
-              title22_subscription_id: subscriptionId,
-              title22_plan_expires_at: null,
-            });
-            const subscriptionOk = await upsertSubscription(env, {
-              user_id: userId,
-              status: 'active',
-              stripe_subscription_id: subscriptionId,
-            });
-            if (!profileOk || !subscriptionOk) return saveFailed(profileOk, subscriptionOk, subscriptionId);
+            // An add-on on its own (Tello Staff, training, MAR + ADL) is not
+            // the account's plan. Writing it here cleared the plan's end date
+            // and took over its subscription record (fixed Dec 31, 2026).
+            const addonOnly = await checkoutIsAddonOnly(env, obj);
+            if (addonOnly === null) {
+              return new Response('Could not read subscription ' + subscriptionId + ' from Stripe — will retry', { status: 500 });
+            }
+            if (!addonOnly) {
+              const profileOk = await patchProfile(env, userId, {
+                title22_subscription_id: subscriptionId,
+                title22_plan_expires_at: null,
+              });
+              const subscriptionOk = await upsertSubscription(env, {
+                user_id: userId,
+                status: 'active',
+                stripe_subscription_id: subscriptionId,
+              });
+              if (!profileOk || !subscriptionOk) return saveFailed(profileOk, subscriptionOk, subscriptionId);
+            }
             // One checkout (2026-11-25): walk the checkout record
             // forward — session -> subscription, state completed.
             // Best-effort in the same sense as the insert that
@@ -2800,7 +2857,7 @@ export default {
           const dComponents = [dPlanTier, dAddon, dBagree, dStaff].filter(Boolean).length;
           if (dAddon && dComponents < 2) break;
           const email = await stripeCustomerEmail(env, obj.customer);
-          const userId = await resolveUserId(env, { subscriptionId: obj.id, email });
+          const userId = await resolveBySubscriptionId(env, { subscriptionId: obj.id, subscription: obj, email });
           // Deliberately still 202, and the only one. A cancellation we cannot
           // attribute has nothing to heal: there is no account to unlock and
           // no money at stake, so three days of retries would be noise that
@@ -2895,7 +2952,7 @@ export default {
             ? obj.subscription
             : (obj.subscription && obj.subscription.id) || null;
           const invEmail = obj.customer_email || await stripeCustomerEmail(env, obj.customer);
-          const invUserId = await resolveUserId(env, { subscriptionId: subId, email: invEmail });
+          const invUserId = await resolveBySubscriptionId(env, { subscriptionId: subId, email: invEmail });
           if (!invUserId && !invEmail) {
             const note = 'PAYMENT-FAILED EMAIL SKIPPED — invoice ' + obj.id +
               ' could not be attributed to an account; no email was sent.';
@@ -2997,7 +3054,7 @@ export default {
                     const pSubId = typeof pInvoice.subscription === 'string' ? pInvoice.subscription
                       : (pInvoice.subscription && pInvoice.subscription.id) || null;
                     const pEmail = pInvoice.customer_email || await stripeCustomerEmail(env, pInvoice.customer || obj.customer);
-                    const pUser = await resolveUserId(env, { subscriptionId: pSubId, email: pEmail });
+                    const pUser = await resolveBySubscriptionId(env, { subscriptionId: pSubId, email: pEmail });
                     if (!pUser) {
                       console.error('Unattributed partial refund', obj.id, 'email', pEmail || '(none)');
                       return new Response('No matching user for refund -- will retry', { status: 409 });
@@ -3320,7 +3377,7 @@ export default {
             break;
           }
 
-          const userId = await resolveUserId(env, { subscriptionId: refundSubId, email: refundEmail });
+          const userId = await resolveBySubscriptionId(env, { subscriptionId: refundSubId, email: refundEmail });
           if (!userId) {
             // Fail closed, exactly like the add-on path: nothing is
             // stamped, nothing is swapped, nothing is emailed — and the
@@ -3596,7 +3653,7 @@ async function reconcileTraining(env) {
       if (!live) continue;
       let email = emails.get(sub.customer);
       if (email === undefined) { email = await stripeCustomerEmail(env, sub.customer); emails.set(sub.customer, email); }
-      const userId = await resolveUserId(env, { subscriptionId: sub.id, email });
+      const userId = await resolveBySubscriptionId(env, { subscriptionId: sub.id, subscription: sub, email });
       if (!userId) { lines.push('Paid training with NO matching account: ' + (email || sub.customer) + ' (' + sub.id + ').'); continue; }
       liveByUser.add(userId);
       if (!(Number.isFinite(since) && sub.created >= since)) { legacy++; continue; }

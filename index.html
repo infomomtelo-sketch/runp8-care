@@ -1576,7 +1576,7 @@
         <div style="margin-top:20px" class="card" id="dash-tello-staff-card">
           <div class="card-title">Tello Staff</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Schedule board &amp; Today's Board for your homes.</div>
-          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Free for 30 days, then $10/mo per home, only if you choose it.</div>
+          <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:10px">Free for 30 days, then $10/mo per home ($5 with a Title22 package or MAR + ADL), only if you choose it.</div>
           <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:12px">Opens Tello Staff, signed in with your Title22 account. Staff clock in with their own PIN or Title22 login.</div>
           <a class="btn btn-primary" style="font-size:13px" href="https://staff.tello.live" target="_blank" rel="noopener" onclick="openStaffApp();return false;">Open Tello Staff</a>
         </div>
@@ -2317,8 +2317,8 @@
           <div class="card-title">Add-ons</div>
           <div style="display:grid;gap:12px">
             <div style="border:1.5px solid var(--border);border-radius:var(--radius);padding:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-              <div><div style="font-weight:700;font-size:15px">Tello Staff</div><div style="font-size:13px;color:var(--text2)">Schedule board &middot; Today&rsquo;s Board &middot; staff directory &middot; Ask Tello copilot. Free during your 30-day proof.</div></div>
-              <div style="display:flex;align-items:center;gap:12px"><div style="font-size:1.4rem;font-weight:700">$10<span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span></div><button onclick="t22OpenStaffBuy()" class="btn btn-outline" style="font-size:13px">Add Tello Staff</button></div>
+              <div><div style="font-weight:700;font-size:15px">Tello Staff</div><div style="font-size:13px;color:var(--text2)">Schedule board &middot; Today&rsquo;s Board &middot; staff directory &middot; Ask Tello copilot. Free for your first 30 days.</div><div style="font-size:12px;color:var(--text2);margin-top:4px">Adding it charges you today, then every month until you cancel under Manage subscription &amp; invoices.</div></div>
+              <div style="display:flex;align-items:center;gap:12px"><div id="staff-addon-price" style="text-align:right"><span style="font-size:1.4rem;font-weight:700">$10</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">$5 with a Title22 package or MAR + ADL</div></div><button id="staff-addon-btn" onclick="t22OpenStaffBuy()" class="btn btn-outline" style="font-size:13px">Add Tello Staff</button></div>
             </div>
             <div id="billing-training-addon-row" style="border:1.5px solid var(--border);border-radius:var(--radius);padding:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div><div style="font-weight:700;font-size:15px">Staff Training</div><div style="font-size:13px;color:var(--text2)">Online staff courses from Community Training Connection. Completions land in your staff files.</div></div>
@@ -3529,13 +3529,48 @@ function closeVideoHelp(){
 // Classroom plan with the bought plan and take away the trainer dashboard and
 // page, so the buy buttons stop here and say why.
 const T22_EDU_BUY_MSG='This is a Classroom account for teaching, and a plan payment here would replace it and turn off your trainer page. To subscribe for your own home, create a different account with another email.';
-// The Tello Staff Payment Link carries who is signed in, so the webhook can match
-// the payment to this account even if another email is typed at Stripe.
-function t22OpenStaffBuy(){
-  const link=new URL('https://buy.stripe.com/5kQ00ieqC6p0g2fbfUg360v');
-  if(currentUser?.id)link.searchParams.set('client_reference_id',currentUser.id);
-  if(currentUser?.email)link.searchParams.set('prefilled_email',currentUser.email);
-  window.open(link.toString(),'_blank');
+// A package still inside its paid time, and MAR + ADL: either one makes Tello
+// Staff $5. The checkout server applies the same rule and sets the charge.
+async function t22StaffDiscount(){
+  try{
+    const{data,error}=await sb.from('profiles').select('title22_package,title22_binder_addon,title22_plan_expires_at').eq('id',currentUser.id).maybeSingle();
+    if(error||!data)return null;
+    const pkg=!!data.title22_package&&!(data.title22_plan_expires_at&&Date.parse(data.title22_plan_expires_at)<=Date.now());
+    return{pkg,binder:data.title22_binder_addon===true};
+  }catch(e){return null;}
+}
+
+async function t22RenderStaffBuy(){
+  const price=document.getElementById('staff-addon-price'),btn=document.getElementById('staff-addon-btn');
+  if(!price||!btn||!currentUser||demoMode)return;
+  const d=await t22StaffDiscount();
+  if(d){
+    const five=d.pkg||d.binder;
+    price.innerHTML='<span style="font-size:1.4rem;font-weight:700">$'+(five?5:10)+'</span><span style="font-size:13px;font-weight:400;color:var(--text2)">/mo per Home</span><div style="font-size:12px;color:var(--text2)">'+(five?('Your price with '+(d.pkg?'your Title22 package':'MAR + ADL')):'$5 with a Title22 package or MAR + ADL')+'</div>';
+  }
+  const on=await readStaffAddonActive();
+  btn.disabled=on;
+  btn.textContent=on?'Already on':'Add Tello Staff';
+}
+
+// One home to start; the number of homes can be changed on Stripe's page.
+async function t22OpenStaffBuy(){
+  const btn=document.getElementById('staff-addon-btn');
+  if(btn){btn.disabled=true;btn.textContent='Opening checkout…';}
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session||!session.access_token)throw new Error('Sign in first, then try again.');
+    const res=await fetch(T22_CHECKOUT_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({cart:{package:null,trainingTier:null,binderHomes:0,staffHomes:1},adjustable_homes:true})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.url)throw new Error(data.error||'Checkout could not be opened — nothing was charged.');
+    track('checkout_started',{plan:'staff'});
+    try{sessionStorage.setItem('title22_pay_watch',String(Date.now()));}catch(e){}
+    try{if(currentUser?.email)localStorage.setItem(CHECKOUT_EMAIL_KEY,currentUser.email.toLowerCase());}catch(e){}
+    window.location.href=data.url;
+  }catch(e){
+    t22Toast((e&&e.message)||'Checkout could not be opened — nothing was charged.');
+    if(btn){btn.disabled=false;btn.textContent='Add Tello Staff';}
+  }
 }
 
 function openStripe(plan){
@@ -6066,15 +6101,16 @@ function t22CartCompute(input) {
     haveLines.push({ label: 'Tello Staff', note: 'Already on' });
   } else {
     staffMode = 'offer';
-    const bundled = !!sel.binder || input.binderActive;
+    const packageRuns = input.packageActive === undefined ? !!input.activePackage : input.packageActive;
+    const bundled = !!sel.pkg || packageRuns || !!sel.binder || input.binderActive;
     staffUnit = bundled ? T22_CART_TABLE.staffBundle : T22_CART_TABLE.staffRegular;
     if (sel.staff) {
       lines.push({
         kind: 'staff',
         label: 'Tello Staff — ' + sel.staffHomes + (sel.staffHomes === 1 ? ' home' : ' homes'),
         detail: bundled
-          ? 'Staff: $5 per home — with MAR + ADL. On its own it is $10.'
-          : 'Staff: $10 per home. With MAR + ADL it is $5.',
+          ? 'Staff: $5 per home — with a Title22 package or MAR + ADL. Without either it is $10.'
+          : 'Staff: $10 per home. With a Title22 package or MAR + ADL it is $5.',
         amount: staffUnit * sel.staffHomes,
         unpriced: !(bundled ? T22_CART_PRICE_READY.staffBundle : T22_CART_PRICE_READY.staffRegular),
       });
@@ -6089,7 +6125,7 @@ function t22CartCompute(input) {
   const pkgAgreementBlocked = !!sel.pkg && !!input.pkgAgreementKnown && !input.pkgAgreementFiled;
   const pkgAgreementUnknown = !!sel.pkg && !input.pkgAgreementKnown;
   const total = lines.reduce((sum, l) => sum + l.amount, 0);
-  const unpricedNames = lines.filter(l => l.unpriced).map(l => l.kind === 'binder' ? 'MAR + ADL' : (l.kind === 'staff' ? 'Tello Staff at the $5 binder price' : l.label));
+  const unpricedNames = lines.filter(l => l.unpriced).map(l => l.kind === 'binder' ? 'MAR + ADL' : (l.kind === 'staff' ? 'Tello Staff at the $5 price' : l.label));
   return { bedsMissing, lines, haveLines, total, unpricedNames, modes: { training: trainingMode, binder: binderMode, staff: staffMode }, binderUnit, staffUnit, tier, pkgAgreementBlocked, pkgAgreementUnknown };
 }
 // === END CART LOGIC ===
@@ -6494,6 +6530,7 @@ async function renderCheckoutPanel(force) {
       pooledBeds,
       hasPaidPlan: paidPlans.includes(ent.plan),
       activePackage: t22Package,
+      packageActive: !!(await t22StaffDiscount())?.pkg,
       trainingIncluded: t22TrainingIncluded,
       binderActive: await readBinderAddonActive(),
       staffActive: await readStaffAddonActive(),
@@ -6581,7 +6618,7 @@ async function renderCheckoutPanel(force) {
   } else {
     const on = t22CartSel.staff;
     h += `<div style="${on ? selBox : rowBox}">`
-      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Tello Staff — $${r.staffUnit}/mo per home</div><div style="font-size:12px;color:var(--text2)">${r.staffUnit === 5 ? 'With MAR + ADL. On its own it is $10.' : 'Schedule board · Today&rsquo;s Board · staff directory · Ask Tello copilot. With MAR + ADL it is $5.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('staff')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><div style="font-weight:600;font-size:14px">Tello Staff — $${r.staffUnit}/mo per home</div><div style="font-size:12px;color:var(--text2)">${r.staffUnit === 5 ? 'With a Title22 package or MAR + ADL. Without either it is $10.' : 'Schedule board · Today&rsquo;s Board · staff directory · Ask Tello copilot. With a Title22 package or MAR + ADL it is $5.'}</div></div><button class="btn ${on ? 'btn-primary' : 'btn-outline'}" style="font-size:13px" onclick="t22CartToggle('staff')">${on ? '✓ In your checkout' : 'Add'}</button></div>`
       + (on ? `<div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span style="font-size:13px">Homes covered:</span><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('staff',-1)">−</button><strong>${t22CartSel.staffHomes}</strong><button class="btn btn-outline" style="font-size:13px;padding:2px 10px" onclick="t22CartHomes('staff',1)">+</button></div>` : '')
       + `</div>`;
   }
@@ -11812,7 +11849,7 @@ Three things that hold whatever the question is:
    If online_courses.training_links is false, online courses are not switched on for this account yet: say so plainly, and that hours can be logged by hand meanwhile. Never describe buttons they do not have, and never name the course provider.
 
 5. Finding your way around the app. When someone asks where something is ("where do I find...", "how do I get to..."), give the path in the menu's own words. Everything is in the menu: on a phone, tap the round button with the first letter of their name, at the top right; on a computer there is also a list down the left side, where Staff logins is called "Team access", My home is "Facility info" and Checklist is "Compliance checklist". The phone menu is big buttons in groups:
-   - Tello: the home's owner also has "Tello Staff" under "Every day" (schedule and time clock app; free for 30 days, then $10 per home a month). A staff login has "Tello Clock-in" when the home pays for Tello Staff; it opens the clock already signed in. Nobody else sees either one.
+   - Tello: the home's owner also has "Tello Staff" under "Every day" (schedule and time clock app; free for 30 days, then $10 per home a month, or $5 with a Title22 package or MAR + ADL). A staff login has "Tello Clock-in" when the home pays for Tello Staff; it opens the clock already signed in. Nobody else sees either one.
    - "Every day": Dashboard (the readiness score and what needs attention, with large buttons for MAR + ADL and Training, then Staff, Compliance checklist and Incidents. The "DSS Audit Export (90 days)" button is here, for printing a packet for an analyst.), Staff, Training, Checklist, MAR + ADL, Incidents.
      Staff: add staff with "+ Add staff"; open a person to file CPR, First Aid, Live Scan, TB and other records; "Scan to fill" reads a certificate photo.
      Training: what each person still needs, and "Log training".
@@ -15591,6 +15628,7 @@ async function grantClassroomAccount(){
 async function loadBilling(){
 
   const el=document.getElementById('billing-plan-details');if(!el)return;
+  t22RenderStaffBuy();
   // A return from the one-checkout Stripe session announces itself
   // once, here — success names what happens next, cancel names that
   // nothing was charged. The entitlement itself arrives on the

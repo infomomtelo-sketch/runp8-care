@@ -148,7 +148,7 @@ function emailTemplate(template, payload) {
           <p>Hi ${name}, your <strong>${info.label}</strong> is now active${info.price ? ` at <strong>${info.price}</strong>` : ''}. It renews monthly until you cancel — and nothing else is charged unless you choose an add-on yourself.</p>
           ${info.training ? '<p>Staff training is included in your package: your team can start the courses inside Title22, and every completion files itself into their staff record.</p>' : ''}
           <p>Your staff sign in at <a href="https://title22.app/staff">title22.app/staff</a> with the username and code you give them.</p>
-          <p>One more thing, only if you want it: Tello Staff — the schedule board for your homes — is free during a 30-day proof, then $10/month per home, and only if you turn it on.</p>
+          <p>One more thing, only if you want it: Tello Staff — the schedule board for your homes — is free during a 30-day proof, then $10/month per home ($5 with a Title22 package or MAR + ADL), and only if you turn it on.</p>
           <p><a href="${payload.access_url || appUrl}" style="display:inline-block;background:#0F6E56;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open Title22</a></p>
           <p style="font-size:13px;color:#5b6a63;margin-top:20px">Follow Title22: title-22.com/follow</p>
         </div>
@@ -285,7 +285,7 @@ function emailTemplate(template, payload) {
           </div>
           <div style="border:1px solid #d8e2dc;border-radius:10px;padding:14px 16px;margin-top:16px">
             <p style="margin:0 0 6px"><strong>2. Tello Staff, the daily board.</strong> The schedule and today's shifts in one place, with clock-ins checked by a selfie and a location stamp — so hours are never a guess, and the schedule questions come to the board instead of to you.</p>
-            <p style="margin:0 0 6px">It is free during a 30-day proof, then <strong>$10/month per home</strong> — and only if you turn it on.</p>
+            <p style="margin:0 0 6px">It is free during a 30-day proof, then <strong>$10/month per home</strong> ($5 with a Title22 package or MAR + ADL) — and only if you turn it on.</p>
             <p style="margin:0"><a href="https://staff.tello.live">See Tello Staff</a></p>
           </div>
           <p style="margin-top:20px">Take any of it, or none of it. Your home stays free either way — these are only here for the day they save you a headache.</p>
