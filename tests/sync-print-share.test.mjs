@@ -75,7 +75,8 @@ const printCss = html.slice(html.indexOf('@media print{', html.indexOf('.t22-pri
 ok(/\.t22-print-only\{display:none\}/.test(html), 'print-only header hidden on screen');
 ok(/@media print\{/.test(html) && /#training-sync-out/.test(printCss) && /\.t22-print-only\{display:block!important\}/.test(printCss)
   && /\.t22-no-print\{display:none!important\}/.test(printCss), 'print stylesheet: only the list shows, header appears, buttons hide');
-ok(html.includes('onclick="window.print()"'), 'Print button uses the browser print');
+ok(html.includes("onclick=\"t22PrintMode(\\'t22-print-sync\\')\""), 'Print button asks for the list-only layout');
+ok(!/^\s*body \*\{visibility:hidden\}/m.test(html), 'printing any other page is not blanked');
 ok(html.includes('onclick="shareStaffSync(this)"'), 'Share button calls shareStaffSync');
 ok(html.includes('class="t22-print-only"') && html.includes('Who\\u2019s learning — '), 'printed header carries home name and date');
 ok(html.includes('id="training-sync-btn"') && html.includes('id="training-sync-out"'), 'sync card and list container exist');

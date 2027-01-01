@@ -833,9 +833,11 @@
      a plain header and the rows — and nothing else on the page. */
   .t22-print-only{display:none}
   @media print{
-    body *{visibility:hidden}
-    #training-sync-out,#training-sync-out *{visibility:visible}
-    #training-sync-out{position:absolute;left:0;top:0;width:100%;display:block!important}
+    /* Only when the list's own Print button was used. Unscoped, these rules
+       blanked every other printed page. */
+    body.t22-print-sync *{visibility:hidden}
+    body.t22-print-sync #training-sync-out,body.t22-print-sync #training-sync-out *{visibility:visible}
+    body.t22-print-sync #training-sync-out{position:absolute;left:0;top:0;width:100%;display:block!important}
     .t22-print-only{display:block!important}
     .t22-no-print{display:none!important}
   }
@@ -2816,6 +2818,21 @@ function shareStaffSync(btn){
 // Pull each staff member's courses from the course platform: what they
 // finished (filed onto their training record), and what they're still
 // taking (shown, not filed).
+// Which print layout is wanted. Set just before printing and cleared by the
+// next tap or key press, not on 'afterprint': phone browsers can fire that
+// before the page has been laid out for paper.
+function t22PrintMode(cls){
+  const clear=function(){
+    document.body.classList.remove('t22-print-sync','t22-print-sheet');
+    document.removeEventListener('pointerdown',clear,true);
+    document.removeEventListener('keydown',clear,true);
+  };
+  clear();
+  document.body.classList.add(cls);
+  document.addEventListener('pointerdown',clear,true);
+  document.addEventListener('keydown',clear,true);
+  window.print();
+}
 async function requestStaffSyncCompletions(){
   const btn=document.getElementById('training-sync-btn');
   const msg=document.getElementById('training-sync-msg');
@@ -2852,7 +2869,7 @@ async function requestStaffSyncCompletions(){
         +((c.no_email||0)?' · '+esc(c.no_email)+' without an email':'')
         +((c.failed||0)?' · '+esc(c.failed)+' failed':'')
         +'</div>'
-        +'<div class="t22-no-print" style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="shareStaffSync(this)">Share</button><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="window.print()">Print</button></div></div>'
+        +'<div class="t22-no-print" style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="shareStaffSync(this)">Share</button><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="t22PrintMode(\'t22-print-sync\')">Print</button></div></div>'
         +data.results.map(r=>{
           const badge=r.status==='synced'?'<span class="badge badge-green">Synced</span>'
             :r.status==='no_email'?'<span class="badge badge-gray">No email</span>'
