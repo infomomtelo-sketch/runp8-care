@@ -372,8 +372,8 @@
     #t22b-print-area .printsheet table.sheet-mar .cellini{display:block;font-size:8px;font-weight:700}
     #t22b-print-area .printsheet table.sheet-mar .cellnote{display:block;font-size:8px}
   @media print{
-    body>*:not(#t22b-print-area){display:none!important}
-    #t22b-print-area{display:block;color:#000;font-size:13px}
+    body.t22-print-sheet>*:not(#t22b-print-area){display:none!important}
+    body.t22-print-sheet #t22b-print-area{display:block;color:#000;font-size:13px}
     #t22b-print-area .printsheet{display:block;page:marlandscape}
     #t22b-print-area .printsheet .sheet-head{text-align:center;margin-bottom:6px}
     #t22b-print-area .printsheet .sheet-home{font-size:15px;font-weight:700;letter-spacing:.5px}
@@ -1049,9 +1049,11 @@
      a plain header and the rows — and nothing else on the page. */
   .t22-print-only{display:none}
   @media print{
-    body *{visibility:hidden}
-    #training-sync-out,#training-sync-out *{visibility:visible}
-    #training-sync-out{position:absolute;left:0;top:0;width:100%;display:block!important}
+    /* Only when the list's own Print button was used. Unscoped, these rules
+       blanked every other printed page. */
+    body.t22-print-sync *{visibility:hidden}
+    body.t22-print-sync #training-sync-out,body.t22-print-sync #training-sync-out *{visibility:visible}
+    body.t22-print-sync #training-sync-out{position:absolute;left:0;top:0;width:100%;display:block!important}
     .t22-print-only{display:block!important}
     .t22-no-print{display:none!important}
   }
@@ -2913,6 +2915,21 @@ function shareStaffSync(btn){
 // Pull each staff member's courses from the course platform: what they
 // finished (filed onto their training record), and what they're still
 // taking (shown, not filed).
+// Which print layout is wanted. Set just before printing and cleared by the
+// next tap or key press, not on 'afterprint': phone browsers can fire that
+// before the page has been laid out for paper.
+function t22PrintMode(cls){
+  const clear=function(){
+    document.body.classList.remove('t22-print-sync','t22-print-sheet');
+    document.removeEventListener('pointerdown',clear,true);
+    document.removeEventListener('keydown',clear,true);
+  };
+  clear();
+  document.body.classList.add(cls);
+  document.addEventListener('pointerdown',clear,true);
+  document.addEventListener('keydown',clear,true);
+  window.print();
+}
 async function requestStaffSyncCompletions(){
   const btn=document.getElementById('training-sync-btn');
   const msg=document.getElementById('training-sync-msg');
@@ -2949,7 +2966,7 @@ async function requestStaffSyncCompletions(){
         +((c.no_email||0)?' · '+esc(c.no_email)+' without an email':'')
         +((c.failed||0)?' · '+esc(c.failed)+' failed':'')
         +'</div>'
-        +'<div class="t22-no-print" style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="shareStaffSync(this)">Share</button><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="window.print()">Print</button></div></div>'
+        +'<div class="t22-no-print" style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="shareStaffSync(this)">Share</button><button class="btn btn-outline btn-sm" style="font-size:12px" onclick="t22PrintMode(\'t22-print-sync\')">Print</button></div></div>'
         +data.results.map(r=>{
           const badge=r.status==='synced'?'<span class="badge badge-green">Synced</span>'
             :r.status==='no_email'?'<span class="badge badge-gray">No email</span>'
@@ -4069,7 +4086,7 @@ function t22bPrintMAR(){
   let area=document.getElementById('t22b-print-area');
   if(!area){area=document.createElement('div');area.id='t22b-print-area';document.body.appendChild(area);}
   area.innerHTML=t22bMarSheetHTML(res,t22bMarY,t22bMarM);
-  window.print();
+  t22PrintMode('t22-print-sheet');
 }
 
 // --- Medications: the binder's pageMeds table — the LIC 622
@@ -4111,6 +4128,7 @@ function t22bMedsHTML(res){
   }
   return '<div class="page-title">Centrally Stored Medication and Destruction Record — '+esc(res.name)+'</div>'
     +'<p class="form-note">LIC 622 \u2014 the record of this resident\'s centrally stored medications, and of every medication destroyed.</p>'
+    +'<p><button type="button" class="t22b-btn" data-t22b-printpage="meds622">Print this sheet</button></p>'
     +'<div class="table-wrap"><table class="form"><tr>'+head+'</tr>'+body+'</table></div>'
     +t22bDestructionHTML(res)+t22bMedscanHTML(res)+t22bMedFormHTML(res);
 }
@@ -5962,7 +5980,7 @@ function t22bPrintHTML(html){
   let area=document.getElementById('t22b-print-area');
   if(!area){area=document.createElement('div');area.id='t22b-print-area';document.body.appendChild(area);}
   area.innerHTML=html;
-  window.print();
+  t22PrintMode('t22-print-sheet');
 }
 function t22bSheetHeadHTML(title,res,monthLabel){
   const home=currentFacility?esc(currentFacility.name||''):'';
@@ -6643,11 +6661,11 @@ function t22bWireMarWrites(el,res){
   el.querySelectorAll('[data-t22b-signer]').forEach(function(b){
     b.addEventListener('click',function(){
       t22bSigningInitials=b.getAttribute('data-t22b-signer')||'';
-      t22bRenderMAR();
+      t22bKeepPrnForm(t22bRenderMAR);
     });
   });
   const ini=document.getElementById('t22b-mar-initials');
-  if(ini)ini.addEventListener('change',function(){t22bSigningInitials=ini.value.trim();t22bRenderMAR();});
+  if(ini)ini.addEventListener('change',function(){t22bSigningInitials=ini.value.trim();t22bKeepPrnForm(t22bRenderMAR);});
   el.querySelectorAll('[data-t22b-sign]').forEach(function(b){
     b.addEventListener('click',function(){t22bSignToday(res);});
   });
@@ -6859,8 +6877,16 @@ function t22bPrnHTML(res){
     +t22bMonthToolsHTML('prn')
     +status
     +logHTML
+    +(list.length?t22bSigningAsHTML():'')
     +(t22bPrnMsg?'<p class="mar-notice'+(t22bPrnMsgErr?' err':'')+'">'+esc(t22bPrnMsg)+'</p>':'')
     +form;
+}
+/* Redraw the page without losing a half-written PRN entry. */
+function t22bKeepPrnForm(redraw){
+  const kept={};
+  document.querySelectorAll('#t22b-form-prn input,#t22b-form-prn select').forEach(function(i){if(i.id)kept[i.id]=i.value;});
+  redraw();
+  Object.keys(kept).forEach(function(id){const i=document.getElementById(id);if(i)i.value=kept[id];});
 }
 function t22bAddPrn(res){
   if(!res)return;
@@ -6871,12 +6897,12 @@ function t22bAddPrn(res){
   t22bPrnMeds(res).forEach(function(x){if(x.name+' '+x.strength===medLabel)md=x;});
   const date=t22bFormVal('t22b-p-date')||t22bTodayParts().iso;
   const time=t22bFormVal('t22b-p-time');
-  const refuse=function(msg){t22bPrnMsg=msg;t22bPrnMsgErr=true;t22bRenderMAR();};
+  const refuse=function(msg){t22bPrnMsg=msg;t22bPrnMsgErr=true;t22bKeepPrnForm(t22bRenderMAR);};
   /* a dose is recorded with its time and its initials — no time
      or no initials, no entry */
   if(!time){refuse('Write the time the dose was taken — every dose is timed and signed.');return;}
   const staff=t22bSigningAs();
-  if(!staff){refuse('Write your initials — every dose is signed. Tap your name under Signing as at the top of this page, then write the entry again.');return;}
+  if(!staff){refuse('Write your initials — every dose is signed. Tap your name under Signing as, just above the entry form, then add the entry again.');return;}
   const ts=t22bParseLogStamp(date,time);
   if(ts===null){refuse('That time could not be read — write it like 2:10 PM.');return;}
   /* the countdown is a rule, not a warning: a dose inside the
