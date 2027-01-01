@@ -7337,6 +7337,7 @@ async function initFacility(){
   // built into #page-app, and telloDockAllowed() reads allowedTabs(), which is
   // only meaningful once the role and entitlement are resolved. Re-runs on a
   // facility switch, which is where the per-facility history is picked up.
+  t22StaffHome();
   mountTelloDock();
   maybeIntroNav();
   maybeOpenTelloGuide();
@@ -7369,6 +7370,16 @@ async function initFacility(){
   t22FirstLanding();
 }
 
+// Puts a staff login on Training. The Dashboard is the markup's default tab, so
+// without this a reload left them on it. Called before the first loads and again
+// after them, to redraw with the data. Someone who has moved to another tab in
+// the meantime is left there.
+function t22StaffHome(){
+  if(demoMode||!t22IsStaffLogin()||!allowedTabs().includes('lessons'))return;
+  const shown=id=>{const el=document.getElementById(id);return !!el&&el.style.display!=='none';};
+  if(shown('tab-dashboard')||shown('tab-lessons'))switchTab('lessons');
+}
+
 // Where a trainer and a student each want to be on their first screen, rather
 // than the dashboard both currently get.
 //
@@ -7386,14 +7397,8 @@ async function initFacility(){
 function t22FirstLanding(){
   try{
     if(demoMode||!currentUser)return;
-    // A staff login opens on its own courses, once per person per tab.
-    if(t22IsStaffLogin()){
-      const k='title22_staff_landing_'+currentUser.id;
-      if(sessionStorage.getItem(k)||!allowedTabs().includes('lessons'))return;
-      sessionStorage.setItem(k,'1');
-      switchTab('lessons');
-      return;
-    }
+    // A staff login opens on its own courses, on every load.
+    if(t22IsStaffLogin()){t22StaffHome();return;}
     if(!t22Entitled)return;
     // Came in on a class link: the lessons are what they are here for.
     if(t22ClassJoined&&currentFacility&&currentFacility.id===t22ClassJoined){
@@ -7730,7 +7735,7 @@ function t22GoOwnHome(){
 }
 function applyRoleUI(){
   const allowed=allowedTabs();
-  ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','clock','ai','billing','audit','documents'].forEach(t=>{
+  ['dashboard','launch','checklist','staff','forms','residents','incidents','daily','training','facility','medications','mar','team','lessons','ai','billing','audit','documents'].forEach(t=>{
     const nav=document.getElementById('nav-'+t);
     if(nav)nav.style.display=allowed.includes(t)?'':'none';
     // The dropdown entries had no ids, so this never reached them: a caregiver
