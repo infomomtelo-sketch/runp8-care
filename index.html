@@ -33,7 +33,7 @@
 <script src="/vendor/supabase-js-2.110.5.min.js"></script>
 <!-- Training hours: the RCFE requirements as data, and the arithmetic (tests/training-rules.test.mjs). -->
 <script src="/training-rules.js?v=addf397673"></script>
-<script src="/custom-training.js?v=29a28219fb"></script>
+<script src="/custom-training.js?v=6a2d330e3b"></script>
 <script src="/t22-mar-seats.js?v=c01e5c9278"></script>
 <script>
   if (typeof window.supabase === 'undefined') {
@@ -1839,8 +1839,9 @@
           <div class="card-title">Your own trainings</div>
           <div style="font-size:12px;color:var(--text2);line-height:1.6">Policies, notices and videos staff must read or watch. They see them with due dates and tap to acknowledge. These are kept apart from state-required hours: to count hours, log them below with hours and a topic area. Time staff spend on training you require is generally paid work time.<span id="ct-rcfe-note"> Material used toward required RCFE training needs a qualified trainer's approval (22 CCR §87411).</span></div>
           <div id="ct-list" style="margin-top:8px"></div>
-          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:13px">+ Add a training</summary>
+          <details id="ct-form" style="margin-top:12px"><summary id="ct-form-title" style="cursor:pointer;font-weight:600;font-size:13px">+ Add a training</summary>
             <div style="margin-top:10px">
+              <div id="ct-edit-note" style="display:none;font-size:12px;color:var(--text2);margin-bottom:8px;overflow-wrap:anywhere"></div>
               <div class="form-group"><label>Topic name</label><input type="text" id="ct-title" maxlength="140" autocomplete="off" placeholder="e.g., Phone use policy"/></div>
               <div class="form-group"><label>Description (optional)</label><textarea id="ct-desc" rows="3" style="width:100%"></textarea></div>
               <div class="form-group"><label>Link (optional)</label><input type="url" id="ct-link" autocomplete="off" placeholder="YouTube or other web link"/></div>
@@ -1855,6 +1856,7 @@
               <div id="ct-staff-picks" style="display:none;margin-bottom:8px"></div>
               <div class="error-msg" id="ct-error"></div>
               <button type="button" class="btn btn-primary" id="ct-save" onclick="t22CtAdd()">Add training</button>
+              <button type="button" class="btn btn-outline" id="ct-cancel" style="display:none" onclick="t22CtCancelEdit()">Cancel</button>
             </div>
           </details>
         </div>

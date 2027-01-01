@@ -78,6 +78,8 @@ function t22CtReportRecords(records,staffId){
 const T22_CT_BUCKET='training-materials';
 let t22Ct={ready:false,items:[],records:[],facility:null};
 let t22CtMine=[];
+// The id of the training being edited, or null while the form is adding one.
+let t22CtEditing=null;
 
 function t22CtToday(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function t22CtManager(){return !demoMode&&canEdit()&&(currentUserRole==='administrator'||currentUserRole==='supervisor');}
@@ -157,6 +159,8 @@ function t22CtRenderManage(){
   const wrap=document.getElementById('tr-ct-wrap');
   if(wrap)wrap.style.display=show&&t22Ct.items.length?'':'none';
   if(!show)return;
+  // Another home, or the training was removed: the form goes back to adding.
+  if(t22CtEditing&&!t22Ct.items.some(i=>i.id===t22CtEditing))t22CtResetForm();
   const sel=document.getElementById('tr-ct-item');
   if(sel){const cur=sel.value;sel.innerHTML='<option value="">No, a regular course or session</option>'+t22Ct.items.map(i=>`<option value="${esc(i.id)}">${esc(i.title)}</option>`).join('');sel.value=t22Ct.items.some(i=>i.id===cur)?cur:'';}
   const note=document.getElementById('ct-rcfe-note');
@@ -173,11 +177,50 @@ function t22CtRenderManage(){
     const done=who.filter(s=>['done','due_soon'].includes(t22CtStatus(i,s,t22Ct.records,trainingAll,t22CtToday()).state)).length;
     return `<div style="padding:10px 0;border-bottom:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="font-weight:600;font-size:13px">${esc(i.title)}</div>
-      <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtRemove('${esc(i.id)}')">Remove</button></div>
+      <div style="display:flex;gap:12px;flex-shrink:0"><button type="button" style="border:none;background:none;color:var(--teal);cursor:pointer;font-size:12px;padding:0" onclick="t22CtEdit('${esc(i.id)}')">Edit</button>
+      <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtRemove('${esc(i.id)}')">Remove</button></div></div>
       <div style="font-size:12px;color:var(--text2);margin-top:2px">${T22_CT_REPEAT[i.interval_months]||''}${i.first_due?' · due date '+esc(t22CtDate(i.first_due)):''} · ${i.applies_all?'All staff':who.length+' selected'} · ${done} of ${who.length} up to date</div>
+      <div style="font-size:12px;margin-top:4px;overflow-wrap:anywhere"><span style="color:var(--text2)">Assigned to${i.applies_all?' all staff':''}:</span> ${who.map(p=>esc(p.full_name||p.name||'Staff')).join(', ')||'no one yet'}</div>
       ${t22CtMaterialsHtml(i)}
     </div>`;
   }).join('');
+}
+function t22CtFormMode(item){
+  const set=(id,t)=>{const el=document.getElementById(id);if(el)el.textContent=t;};
+  set('ct-form-title',item?'Edit training':'+ Add a training');
+  set('ct-save',item?'Save changes':'Add training');
+  const c=document.getElementById('ct-cancel'),n=document.getElementById('ct-edit-note');
+  if(c)c.style.display=item?'':'none';
+  if(n){n.style.display=item?'':'none';n.textContent=item?'Staff who already completed it stay complete.'+(item.file_name?' Current document: '+item.file_name+'. Choose a file only to replace it.':''):'';}
+}
+function t22CtFill(v){
+  const set=(id,x)=>{document.getElementById(id).value=x;};
+  set('ct-title',v.title||'');set('ct-desc',v.description||'');set('ct-link',v.link_url||'');set('ct-file','');
+  set('ct-repeat',String(v.interval_months??12));set('ct-due',String(v.due_days??30));
+  set('ct-first-due',v.first_due?String(v.first_due).slice(0,10):'');
+  const some=v.applies_all===false;
+  set('ct-who',some?'some':'all');
+  document.getElementById('ct-staff-picks').style.display=some?'':'none';
+  document.querySelectorAll('#ct-staff-picks input').forEach(x=>{x.checked=some&&(v.staff_ids||[]).includes(x.value);});
+}
+function t22CtResetForm(){
+  t22CtEditing=null;
+  t22CtFill({});
+  document.getElementById('ct-error').classList.remove('show');
+  t22CtFormMode(null);
+}
+function t22CtCancelEdit(){t22CtResetForm();document.getElementById('ct-form').open=false;}
+function t22CtEdit(id){
+  const item=t22Ct.items.find(i=>i.id===id);
+  if(!item||!t22CtManager())return;
+  t22CtEditing=id;
+  t22CtFill(item);
+  document.getElementById('ct-error').classList.remove('show');
+  t22CtFormMode(item);
+  const form=document.getElementById('ct-form');
+  form.open=true;
+  // Centered, so the sticky header does not cover the first field.
+  document.getElementById('ct-title').scrollIntoView({behavior:'smooth',block:'center'});
 }
 async function t22CtAdd(){
   const err=document.getElementById('ct-error'),btn=document.getElementById('ct-save');
@@ -188,14 +231,19 @@ async function t22CtAdd(){
   const title=val('ct-title'),description=val('ct-desc');
   let link=val('ct-link');
   if(!title)return fail('Enter a topic name.');
-  if(t22Ct.items.some(i=>t22CtSame(i.title,title)))return fail('A training with that topic name is already on the list.');
+  const old=t22CtEditing?t22Ct.items.find(i=>i.id===t22CtEditing):null;
+  if(t22Ct.items.some(i=>i!==old&&t22CtSame(i.title,title)))return fail('A training with that topic name is already on the list.');
   if(link&&!/^[a-z][a-z0-9+.-]*:/i.test(link))link='https://'+link;
   if(link&&!/^https?:\/\//i.test(link))return fail('The link must start with http:// or https://.');
   const phi=t22PhiBlock([['Topic',title],['Description',description]]);
   if(phi)return fail(phi);
   const all=document.getElementById('ct-who').value==='all';
   const ids=[...document.querySelectorAll('#ct-staff-picks input:checked')].map(x=>x.value);
+  // Someone assigned who is not on the list right now keeps the assignment.
+  const shown=new Set([...document.querySelectorAll('#ct-staff-picks input')].map(x=>x.value));
+  const kept=old?(old.staff_ids||[]).filter(i=>!shown.has(i)):[];
   if(!all&&!ids.length)return fail('Tick at least one staff member.');
+  if(old&&!t22CtSame(old.title,title)&&!confirm('Rename this training? Past sign-offs keep the old name, and training log entries saved under the old name may stop counting toward it.'))return;
   const file=document.getElementById('ct-file').files[0]||null;
   if(file){const bad=validateUploadFile(file);if(bad)return fail(bad);}
   const days=parseInt(val('ct-due'),10);
@@ -209,18 +257,30 @@ async function t22CtAdd(){
       if(up.error)throw up.error;
     }
     const firstDue=val('ct-first-due');
-    const{error}=await sb.from('title22_ct_items').insert({...(firstDue?{first_due:firstDue}:{}),facility_id:currentFacility.id,title,description:description||null,link_url:link||null,file_path:path,file_name:file?file.name:null,
-      interval_months:Number(document.getElementById('ct-repeat').value)||0,due_days:Number.isFinite(days)?Math.min(365,Math.max(0,days)):30,applies_all:all,staff_ids:all?[]:ids});
-    if(error)throw error;
-    ['ct-title','ct-desc','ct-link','ct-file','ct-first-due'].forEach(id=>{document.getElementById(id).value='';});
-    document.querySelectorAll('#ct-staff-picks input').forEach(x=>{x.checked=false;});
-    track('custom_training_added',{});
+    const fields={title,description:description||null,link_url:link||null,
+      interval_months:Number(document.getElementById('ct-repeat').value)||0,due_days:Number.isFinite(days)?Math.min(365,Math.max(0,days)):30,applies_all:all,staff_ids:all?[]:[...ids,...kept]};
+    // first_due is sent only when set or being cleared, so a project without
+    // that column still saves.
+    if(firstDue||(old&&old.first_due))fields.first_due=firstDue||null;
+    if(file)Object.assign(fields,{file_path:path,file_name:file.name});
+    if(old){
+      // A replaced document is left in storage: past sign-offs point to it.
+      const{data,error}=await sb.from('title22_ct_items').update(fields).eq('id',old.id).eq('facility_id',currentFacility.id).select('id');
+      if(error)throw error;
+      if(!data||!data.length)throw new Error('the change was not saved. Reload and try again.');
+    }else{
+      const{error}=await sb.from('title22_ct_items').insert({...fields,facility_id:currentFacility.id});
+      if(error)throw error;
+    }
+    t22CtResetForm();
+    if(old)document.getElementById('ct-form').open=false;
+    track(old?'custom_training_edited':'custom_training_added',{});
     await t22CtFetch();renderTrainings();
-    t22Toast('Training added.');
+    t22Toast(old?'Training updated.':'Training added.');
   }catch(e){
     if(path)await sb.storage.from(T22_CT_BUCKET).remove([path]).catch(()=>{});
     const msg=String((e&&e.message)||e);
-    fail(/first_due/.test(msg)?'The due date option is not switched on yet. Clear the date to add this training, or try again later.':'Could not add it: '+msg);
+    fail(/first_due/.test(msg)?'The due date option is not switched on yet. Clear the date to save this training, or try again later.':'Could not save it: '+msg);
   }finally{btn.disabled=false;}
 }
 async function t22CtRemove(id){
