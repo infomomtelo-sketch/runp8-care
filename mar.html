@@ -5416,6 +5416,47 @@ function t22bAddElopement(res){
 // list, in the LIC 621 shape — what came in, what changed, what
 // went out. Entries ride the corner's propertyLog list (append
 // field "propertyLog"). ---
+// Resident signature (Jan 1, 2027): the LIC 621 form has the resident sign each
+// entry, or an explanation written where they do not. The unsaved entry is held
+// here so a redraw (auto-refresh, a refusal) never wipes a signature, and it is
+// kept to the one resident it was started on.
+let t22bPropDraft=null;  // {key,vals,sig}
+function t22bPropKey(res){return String(t22bStateFid)+'|'+String(res.id);}
+function t22bPropDraftFor(res){
+  const key=t22bPropKey(res);
+  if(!t22bPropDraft||t22bPropDraft.key!==key)t22bPropDraft={key:key,vals:{},sig:''};
+  return t22bPropDraft;
+}
+function t22bSigCellHTML(e){
+  let h=/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(e.sig||'')?'<img src="'+e.sig+'" alt="Resident signature" style="display:block;max-width:130px;max-height:40px">':'';
+  if(e.sigNote)h+='<div>'+(h?'':'Not signed: ')+esc(e.sigNote)+'</div>';
+  return h||'—';
+}
+function t22bWirePropertySig(el,res){
+  const form=el.querySelector('#t22b-form-property');
+  if(!form)return;
+  const draft=t22bPropDraftFor(res);
+  form.querySelectorAll('input').forEach(function(i){
+    if(draft.vals[i.id]!==undefined)i.value=draft.vals[i.id];
+    i.addEventListener('input',function(){draft.vals[i.id]=i.value;});
+    i.addEventListener('change',function(){draft.vals[i.id]=i.value;});
+  });
+  const c=form.querySelector('#t22b-prop-sig');
+  const x=c&&c.getContext('2d');
+  if(!x)return;
+  x.lineWidth=2;x.lineCap='round';x.strokeStyle='#1a1a18';
+  if(draft.sig){const img=new Image();img.onload=function(){x.drawImage(img,0,0);};img.src=draft.sig;}
+  let last=null;
+  const pos=function(ev){const r=c.getBoundingClientRect();return{x:(ev.clientX-r.left)*c.width/r.width,y:(ev.clientY-r.top)*c.height/r.height};};
+  c.onpointerdown=function(ev){last=pos(ev);try{c.setPointerCapture(ev.pointerId);}catch(e){}};
+  c.onpointermove=function(ev){
+    if(!last)return;
+    const p=pos(ev);x.beginPath();x.moveTo(last.x,last.y);x.lineTo(p.x,p.y);x.stroke();last=p;
+    draft.sig=c.toDataURL('image/png');
+  };
+  c.onpointerup=c.onpointercancel=function(){last=null;};
+  form.querySelector('#t22b-prop-sig-clear').addEventListener('click',function(){x.clearRect(0,0,c.width,c.height);draft.sig='';});
+}
 function t22bPropertyBody(res){
   const monthName=T22B_MONTH_NAMES[t22bMarM];
   const entries=(Array.isArray(res.propertyLog)?res.propertyLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
@@ -5423,9 +5464,9 @@ function t22bPropertyBody(res){
   let h='<p class="form-note">Personal property and valuables (LIC 621) — each item written as it arrives, changes, or leaves. · '+monthName+' '+t22bMarY+'</p>'
     +t22bMonthToolsHTML('property');
   if(entries.length){
-    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th></tr>'
+    h+='<div class="table-wrap"><table class="form"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th><th>Resident signature</th></tr>'
       +entries.map(function(e){
-        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
+        return '<tr><td>'+esc(t22bPrettyDate(e.date))+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td><td>'+t22bSigCellHTML(e)+'</td></tr>';
       }).join('')+'</table></div>';
   }else{
     h+='<p class="empty-note">No property written for '+monthName+'.</p>';
@@ -5436,6 +5477,10 @@ function t22bPropertyBody(res){
     +t22bFieldHTML('t22b-prop-detail','Detail','text')
     +t22bFieldHTML('t22b-prop-action','Action','text','e.g. Received, Returned, Stored')
     +t22bFieldHTML('t22b-prop-initials','Initials','text')
+    +'<div style="margin:8px 0;max-width:360px"><div style="margin-bottom:4px">Resident signature</div>'
+    +'<canvas id="t22b-prop-sig" width="320" height="100" style="display:block;width:100%;border:1.5px solid #999;border-radius:8px;background:#fff;touch-action:none"></canvas>'
+    +'<button type="button" class="t22b-btn" id="t22b-prop-sig-clear" style="margin-top:6px">Clear signature</button></div>'
+    +t22bFieldHTML('t22b-prop-signote','Why not signed','text','Needed only if the resident does not sign')
     +'<button type="submit" class="t22b-btn primary">Add the entry</button>'
     +'</form>';
   return h;
@@ -5443,8 +5488,15 @@ function t22bPropertyBody(res){
 function t22bAddProperty(res){
   const item=t22bFormVal('t22b-prop-item');
   if(!item){t22bLogMsg='Write the item first.';t22bLogMsgErr=true;t22bRenderBinder();return;}
+  const draft=t22bPropDraftFor(res);
+  const sigNote=t22bFormVal('t22b-prop-signote');
+  if(!draft.sig&&!sigNote){t22bLogMsg='Have the resident sign in the box, or write why not signed.';t22bLogMsgErr=true;t22bRenderBinder();return;}
   const fid=t22bState?t22bState.facilityId:null;
   const entry={date:t22bFormVal('t22b-prop-date')||t22bTodayParts().iso,item:item,detail:t22bFormVal('t22b-prop-detail'),action:t22bFormVal('t22b-prop-action'),initials:t22bFormVal('t22b-prop-initials')||t22bSigningAs()};
+  if(draft.sig)entry.sig=draft.sig;
+  if(sigNote)entry.sigNote=sigNote;
+  const draftKey=draft.key;
+  t22bPropDraft=null;
   if(!Array.isArray(res.propertyLog))res.propertyLog=[];
   res.propertyLog.push(entry);
   t22bLogMsg='';t22bLogMsgErr=false;
@@ -5452,7 +5504,11 @@ function t22bAddProperty(res){
   t22bQueueWrite(async function(){
     try{
       await t22BinderFetch('/binder/residents/'+encodeURIComponent(res.id)+'/append',{method:'POST',body:{field:'propertyLog',entry:entry},facility:fid});
-    }catch(e){await t22bWriteFailed5b(fid,e);}
+    }catch(e){
+      // Not saved: give the entry and its signature back to the form.
+      if(!t22bPropDraft||!t22bPropDraft.sig)t22bPropDraft={key:draftKey,sig:entry.sig||'',vals:{'t22b-prop-date':entry.date,'t22b-prop-item':entry.item,'t22b-prop-detail':entry.detail,'t22b-prop-action':entry.action,'t22b-prop-initials':entry.initials,'t22b-prop-signote':entry.sigNote||''}};
+      await t22bWriteFailed5b(fid,e);
+    }
   });
 }
 
@@ -5816,6 +5872,7 @@ function t22bWireTrackerWrites(el,res){
   bind('t22b-form-cash',function(){t22bAddCash(res);});
   bind('t22b-form-elopement',function(){t22bAddElopement(res);});
   bind('t22b-form-property',function(){t22bAddProperty(res);});
+  t22bWirePropertySig(el,res);
   bind('t22b-form-cycle',function(){t22bAddCycle(res);});
   bind('t22b-form-outings',function(){t22bAddOuting(res);});
   bind('t22b-form-seizure',function(){t22bAddSeizure(res);});
@@ -6298,10 +6355,10 @@ function t22bPrintPage(page){
     const prows=(Array.isArray(res.propertyLog)?res.propertyLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
       .slice().sort(function(a,b){return String(a.date||'')<String(b.date||'')?-1:1;});
     html=t22bSheetHeadHTML('PERSONAL PROPERTY (LIC 621)',res,monthLabel)
-      +'<table class="sheet-table"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th></tr>'
+      +'<table class="sheet-table"><tr><th>Date</th><th>Item</th><th>Detail</th><th>Action</th><th>Initials</th><th>Resident signature</th></tr>'
       +(prows.length?prows.map(function(e){
-        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td></tr>';
-      }).join(''):'<tr><td colspan="5">No property written this month.</td></tr>')
+        return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.item||'')+'</td><td>'+esc(e.detail||'')+'</td><td>'+esc(e.action||'')+'</td><td>'+esc(e.initials||'')+'</td><td>'+t22bSigCellHTML(e)+'</td></tr>';
+      }).join(''):'<tr><td colspan="6">No property written this month.</td></tr>')
       +'</table></div>';
   }else if(page==='cycle'){
     const yrows=(Array.isArray(res.cycleLog)?res.cycleLog:[]).filter(function(e){return t22bTrkInMonth(e.date);})
