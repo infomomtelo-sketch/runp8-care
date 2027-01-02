@@ -3809,6 +3809,20 @@ async function t22bSaveResidentEdit(){
   if(now&&now.name===name&&changed.every(function(k){return held[k]===e.f[k].trim();}))say('Saved: '+name+'.',false);
   else say('The server did not take that change. Please check this resident before relying on it.',true);
 }
+// What was saved under Edit, shown back to the roles that can edit it. Only
+// what is written appears; a missing line is not "none".
+function t22bRosterDetailsHTML(){
+  if(!t22bCanEditDetails())return '';
+  const cards=t22bActiveResidents().map(function(r){
+    const v=t22bDetailsOf(r);
+    const lines=T22B_DETAIL_FIELDS.map(function(d){
+      const t=v[d[0]].trim();
+      return t?'<div><b>'+d[1]+':</b> '+esc(t)+'</div>':'';
+    }).join('');
+    return lines?'<div class="t22b-rdetail" style="margin:0 0 12px;break-inside:avoid;white-space:pre-wrap;overflow-wrap:anywhere"><div><b>'+esc(r.name)+'</b>'+(r.room?' · Room '+esc(r.room):'')+'</div>'+lines+'</div>':'';
+  }).join('');
+  return cards?'<h3 style="margin-top:16px">Resident details</h3>'+cards:'';
+}
 function t22bRosterHTML(){
   let form='';
   const rows=t22bActiveResidents().map(function(r){
@@ -3825,7 +3839,9 @@ function t22bRosterHTML(){
     +form
     +'<div class="table-wrap"><table class="form"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'
     +(rows||'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')+'</table></div>'
+    +'<p><button type="button" class="t22b-btn" data-t22b-printpage="roster">Print this sheet</button></p>'
     +(t22bRosterMsg&&!form?'<p class="mar-notice'+(t22bRosterMsgErr?' err':'')+'">'+esc(t22bRosterMsg)+'</p>':'')
+    +t22bRosterDetailsHTML()
     +'<div class="addbox"><h3>Add a resident</h3><form id="t22b-form-resident"><div class="cols">'
     +t22bFieldHTML('t22b-res-name','Name','text','',true)
     +t22bFieldHTML('t22b-res-room','Room','text','Optional')
@@ -6119,6 +6135,18 @@ function t22bSheetHeadHTML(title,res,monthLabel){
     +(monthLabel?'<span>MONTH: <b>'+esc(monthLabel)+'</b></span>':'')+'</div>';
 }
 function t22bPrintPage(page){
+  if(page==='roster'){
+    const home=currentFacility?esc(currentFacility.name||''):'';
+    const list=t22bActiveResidents();
+    t22bPrintHTML('<div class="printsheet"><div class="sheet-head"><div class="sheet-home">'+home+'</div><div class="sheet-title">RESIDENT ROSTER</div></div>'
+      +'<table class="sheet-table"><tr><th>Name</th><th>Room</th><th>Ambulatory status</th><th>Physician</th><th>Responsible person</th></tr>'
+      +(list.length?list.map(function(r){
+        const info=r.info||{};
+        return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.room||'')+'</td><td>'+esc(info.ambulatory||'')+'</td><td>'+esc(info.physician||'')+'</td><td>'+esc(info.emergency||'')+'</td></tr>';
+      }).join(''):'<tr><td colspan="5">No residents on the shelf yet.</td></tr>')
+      +'</table>'+t22bRosterDetailsHTML()+'</div>');
+    return;
+  }
   if(page==='breaks'){
     const fac=(t22bState&&t22bState.facility)||{};
     const home=currentFacility?esc(currentFacility.name||''):'';
