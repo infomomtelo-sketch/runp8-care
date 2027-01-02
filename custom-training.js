@@ -39,14 +39,43 @@ function t22CtDated(item,staff,dates,today){
     if(d<=at(k))k++;else while(at(k)<=d)k++;
   });
   const due=at(k);
-  return{state:today>due?'overdue':(today>=t22CtAddDays(due,-T22_CT_SOON_DAYS)?'due_soon':(met?'done':'due')),last,due};
+  // Once the date before this one has passed, the next one is a new training:
+  // it is done only if something was completed since that date.
+  const open=met&&today>at(k-1)&&last<=at(k-1);
+  return{state:today>due?'overdue':(today>=t22CtAddDays(due,-T22_CT_SOON_DAYS)?'due_soon':(met&&!open?'done':'due')),last,due};
+}
+function t22CtDates(item,staff,records,trainings){
+  const all=(records||[]).filter(r=>r.item_id===item.id&&r.staff_id===staff.id).map(r=>r.done_on)
+    .concat((trainings||[]).filter(t=>t.staff_id===staff.id&&t22CtSame(t.topic,item.title)).map(t=>t.training_date))
+    .filter(Boolean).map(d=>String(d).slice(0,10)).sort();
+  return [...new Set(all)];
+}
+// Every earlier round of a repeating training, oldest first: {due, done}.
+// done is null where a set date passed with nothing recorded. A set date from
+// before the training was added to Title22 is never called missed.
+function t22CtHistory(item,staff,records,trainings,today){
+  const months=Number(item.interval_months)||0;
+  if(!months)return [];
+  const dates=t22CtDates(item,staff,records,trainings);
+  if(!item.first_due)return dates.map((d,i)=>({due:i?t22CtAddMonths(dates[i-1],months):null,done:d}));
+  const first=String(item.first_due).slice(0,10),hired=staff.hire_date||'',added=String(item.created_at||'').slice(0,10);
+  const at=k=>t22CtAddMonths(first,k*months);
+  const out=[];let k=0;
+  while(at(k)<hired)k++;
+  dates.forEach(d=>{
+    if(d<=t22CtAddMonths(first,(k-1)*months)){out.push({due:null,done:d});return;}
+    if(d<=at(k)){out.push({due:at(k),done:d});k++;return;}
+    while(at(k)<d){out.push({due:at(k),done:null});k++;}
+    if(at(k)===d){out.push({due:d,done:d});k++;}
+    else out[out.length-1].done=d;   // late: it clears the date just missed
+  });
+  while(at(k)<today){out.push({due:at(k),done:null});k++;}
+  return out.filter(h=>h.done||h.due>=added);
 }
 // Where one person stands on one item. Done by an acknowledgment, a logged
 // record, or a training log entry whose course name is the item's title.
 function t22CtStatus(item,staff,records,trainings,today){
-  const dates=(records||[]).filter(r=>r.item_id===item.id&&r.staff_id===staff.id).map(r=>r.done_on)
-    .concat((trainings||[]).filter(t=>t.staff_id===staff.id&&t22CtSame(t.topic,item.title)).map(t=>t.training_date))
-    .filter(Boolean).sort();
+  const dates=t22CtDates(item,staff,records,trainings);
   const last=dates.length?dates[dates.length-1]:null;
   if(item.first_due)return t22CtDated(item,staff,dates,today);
   const months=Number(item.interval_months)||0;
@@ -112,13 +141,23 @@ function t22CtRowHtml(item,staff,trainings,opts){
   const label={done:'Complete',due_soon:'Due soon',due:'To do',overdue:'Overdue'}[st.state];
   const color=st.state==='done'?'var(--green)':(st.state==='overdue'?'var(--red)':'var(--amber)');
   const rec=t22Ct.records.find(r=>r.item_id===item.id&&r.staff_id===staff.id&&r.done_on===st.last);
-  const how=st.last?`<div style="font-size:12px;color:var(--text2);margin-top:2px">${rec&&rec.method==='acknowledged'?'Acknowledged':'Logged'} ${esc(t22CtDate(st.last))}${opts.manage&&rec&&rec.method==='logged'&&!rec.training_id?` · <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtUndo('${esc(rec.id)}')">Undo</button>`:''}</div>`:'';
+  // A round that is still open keeps the last completion under "Earlier", not
+  // beside "To do".
+  const shown=st.state==='done'||st.state==='due_soon'?st.last:null;
+  const past=t22CtHistory(item,staff,t22Ct.records,trainings,t22CtToday()).filter(h=>!shown||h.done!==shown).reverse();
+  const history=past.length?`<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px;font-size:12px;color:var(--text2)"><div style="font-weight:600">Earlier</div>${past.map(h=>{
+    const r=h.done&&t22Ct.records.find(x=>x.item_id===item.id&&x.staff_id===staff.id&&x.done_on===h.done);
+    const what=h.done?(r&&r.method==='acknowledged'?'Acknowledged ':'Logged ')+esc(t22CtDate(h.done)):'<span style="color:var(--red)">Not completed</span>';
+    const undo=opts.manage&&r&&r.method==='logged'&&!r.training_id?` · <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtUndo('${esc(r.id)}')">Undo</button>`:'';
+    return `<div style="margin-top:2px">${h.due?'Due '+esc(t22CtDate(h.due))+' · ':''}${what}${undo}</div>`;
+  }).join('')}</div>`:'';
+  const how=shown?`<div style="font-size:12px;color:var(--text2);margin-top:2px">${rec&&rec.method==='acknowledged'?'Acknowledged':'Logged'} ${esc(t22CtDate(st.last))}${opts.manage&&rec&&rec.method==='logged'&&!rec.training_id?` · <button type="button" style="border:none;background:none;color:var(--red);cursor:pointer;font-size:12px;padding:0" onclick="t22CtUndo('${esc(rec.id)}')">Undo</button>`:''}</div>`:'';
   const ack=opts.self&&st.state!=='done'?`<button type="button" class="btn btn-primary" style="font-size:13px;margin-top:8px" onclick="t22CtAck('${esc(item.id)}','${esc(staff.id)}')">I have read / watched this</button>`:'';
   const tags=t22TopicTags(T22T.hoursByTopic(t22CtEntries(item,staff,t22Ct.records,trainings)));
   return tags+`<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius)">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong class="t22-block-title">${esc(item.title)}</strong><span style="color:${color};font-weight:600;font-size:12px">${label}${st.due?' · due '+esc(t22CtDate(st.due)):''}</span></div>
     <div style="font-size:11px;color:var(--text2);margin-top:2px">Home training · ${T22_CT_REPEAT[item.interval_months]||''}</div>
-    ${how}${opts.materials?t22CtMaterialsHtml(item):''}${ack}
+    ${how}${opts.materials?t22CtMaterialsHtml(item):''}${ack}${history}
   </div>`;
 }
 // Appended under each person on the administrator's "What each person still needs".
@@ -140,6 +179,17 @@ function t22CtReportEntries(staffId){
   return t22CtReportRecords(t22Ct.records,staffId).map(r=>{
     const s=r.item_snapshot||t22Ct.items.find(i=>i.id===r.item_id)||{};
     return{record_id:r.id,staff_id:staffId,topic:s.title||'Home training',description:s.description||'',hours:null,training_date:r.done_on};
+  });
+}
+// Puts each round's due date on the report row that completed it.
+function t22CtWithDue(staff,entries){
+  if(!t22Ct.ready||!currentFacility||t22Ct.facility!==currentFacility.id)return entries;
+  const logged=entries.filter(t=>!t.record_id);
+  const rounds=t22Ct.items.filter(i=>t22CtApplies(i,staff.id)).map(i=>({item:i,history:t22CtHistory(i,staff,t22Ct.records,logged,t22CtToday())}));
+  return entries.map(t=>{
+    const hit=rounds.find(x=>t22CtSame(t.topic,x.item.title)||t22Ct.records.some(r=>r.item_id===x.item.id&&(r.id===t.record_id||(t.id&&r.training_id===t.id))));
+    const h=hit&&hit.history.find(h=>h.due&&h.done===String(t.training_date).slice(0,10));
+    return h?{...t,description:[t.description,'Due '+t22CtDate(h.due)].filter(Boolean).join(' · ')}:t;
   });
 }
 async function t22CtAddSignatures(staffId,entries){

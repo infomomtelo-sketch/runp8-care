@@ -33,7 +33,7 @@
 <script src="/vendor/supabase-js-2.110.5.min.js"></script>
 <!-- Training hours: the RCFE requirements as data, and the arithmetic (tests/training-rules.test.mjs). -->
 <script src="/training-rules.js?v=addf397673"></script>
-<script src="/custom-training.js?v=6a2d330e3b"></script>
+<script src="/custom-training.js?v=bb7be2b0a3"></script>
 <script src="/t22-mar-seats.js?v=c01e5c9278"></script>
 <script>
   if (typeof window.supabase === 'undefined') {
@@ -5837,7 +5837,7 @@ async function printStaffTrainingReport(staffId){
   // Signatures are read only when a report is printed. The window is opened
   // first so a phone browser does not block it.
   await t22CtAddSignatures(staffId,mine);
-  w.document.write(t22TrainingReportHtml({facilityName:(currentFacility&&currentFacility.name)||'',staffName:s.full_name||s.name||'Staff',year,entries:mine}));
+  w.document.write(t22TrainingReportHtml({facilityName:(currentFacility&&currentFacility.name)||'',staffName:s.full_name||s.name||'Staff',year,entries:t22CtWithDue(s,mine)}));
   w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},250);
   try{track('staff_training_report_print');}catch(e){}
 }
